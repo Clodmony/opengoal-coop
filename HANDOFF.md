@@ -7,28 +7,38 @@ memory is not read by a session that starts in another worktree. State goes
 here; stable recipes go into `docs/splitscreen/`; personal data and hardware
 never.
 
-Last updated 2026-10-18 (#180 part 1 done, PR #182 merged; next: the owner's Sentinel Beach recording, then #180 part 2).
+Last updated 2026-12-28 (issue audit and owner decisions; next: the upstream sync, #184).
 
-## This session (2026-10-18, second)
+## This session (2026-12-28)
 
-- **#180 part 1, PR #182** (`coop/180-autopilot`, merged, verify all passed; "Part of #180", #180 stays open):
-  - Game: Misc option "Co-op: record route" (off, `coop-settings.gc`, text id `#x1720` in all 25
-    languages) writes `[coop-rec]` lines (10/s per player, single player too) and a `[coop-rec] start
-    ... continue <name>` line per recording (option on, player 1 back after boot/load, a checkpoint
-    reload). `*cpad-override*` in `service-cpads` (`pad.gc`, `#f` in play): the harness autopilot's pad
-    hook. ARCHITECTURE.md "Input", TESTING.md 70.
-  - Harness (tools checkout, committed `f6e64cc`, its README "Autopilot (#180)"): `autopilot.gc`
-    (route walker with jumps/waits/re-aim/stuck report, follow mode on the other player's trail),
-    `demo/route.py` (game log -> route), scenarios `autopilot-beach` (17 checks) and `route-recorder` (4).
-  - Found and fixed in the branch: the recorder crashed single player at once (player 2's stale
-    context handle); now player 2 is read only in co-op.
-  - The hand route for `autopilot-beach` is player 1's 1 Hz status lines from the owner's last playtest
-    log (t 1471-1516: Sandover's canyon to the beach's entrance). Enemies along it are removed.
-- Playtest package of the branch (with the record option): `builds/coop-180-110083135/jak1-coop.tar.gz`
-  in the tools folder (binaries `scratch/build-play`). Not yet looked at in a screenshot: the new Misc
-  line's text (`coop-settings` drove the menu and passed).
+No code change. All open issues, the feature completeness, a Jak 2 port and upstream were checked by
+reading code, docs and history (no build, no game run).
 
-## Done this run (step 2, coordinated)
+- **Closed:** #1 (installed and played from the launcher), #7 (upstream won't be asked: this stays a
+  mod), #146 (1080p MSAA 4 is enough for integrated GPUs), #153, #157.
+- **Opened:** #183 (launcher doors may stay shut for the second player, from code reading only),
+  #184 (upstream sync, with the trial merge's conflicts and resolutions).
+- **Completeness (judgement):** playable start to finish 80-90%, ready for a public release 55-70%.
+  Every area has a scripted pass; nobody has played the game through in co-op by hand.
+- **Ponytail plugin** (owner's wish) for this project: `.claude/settings.json`, committed on
+  `coop/184-upstream-sync`. It asks for the smallest complete change; the rules in AGENTS.md and the
+  in-game tests still apply in full. Leave its webhook option empty.
+
+Owner decisions:
+- The goal is a public mod in this repository. Replace the public v0.1.1 (2026-10-11, far behind)
+  after the owner's playtest. Label Windows and macOS builds untested (no tester).
+- Music, hints and checkpoints keep following player 1.
+- #178: fix all three checks in one small PR.
+- Players extracting their level data again and shipping the ffmpeg libraries are fine (#184).
+- #8: one controller worked as far as the owner remembers; the second controller is still open.
+- Jak 2 comes after the Jak 1 release, in this repository on its own branch. Estimate: 2 to 3.5 times
+  the Jak 1 work, low confidence until a proof of concept (two players and views in one level, then
+  the city; 0.15-0.3x) with a go/no-go. Free roam before missions, with a distance limit at first;
+  separate and shared vehicles; a dead player respawns, the mission fails when both die; everything
+  shared but ammo and dark eco; player 2 waits in mech, turret and solo sections at first; hardware
+  target set after the proof of concept.
+
+## Campaign run (2026-10-17, step 2, coordinated)
 
 One coordinator session started a fresh worker session per issue (Superset workspaces, one test
 instance per stream) and merged each PR when its verify summary passed and the diff held up. All
@@ -67,35 +77,25 @@ on a detached HEAD at `origin/feature/jak1-local-splitscreen`, then
 
 ## Next
 
-**Step 3 (alone, no other test game running):** #146 (iGPU frame time: needs the GPU to itself),
-then #11 (launcher non-debug build) on the merged result.
-
-Open and waiting on the owner:
-- **#163 black sky on the beach**: not reproduced by `sky-beach`. Needs the owner's moment (which
-  view, does it stay or flicker, time of day, camera direction). Lead: #58 found player 2's view
-  drawing a level with the vis player 1's camera picked (sky and black around player 2); that is
-  fixed now, so a new playtest from the tip may already answer #163.
-- Owner decisions 2026-10-17: #164's respawn camera keeps the partner's direction; #52's Rock
-  Village elevator keeps pulling the partner along both ways. Open: #58, a chain mine costs a zoomer
-  rider no health (vanilla, unchanged).
-- Filed from the run: #175 (spool buffers with two players: Daxter `sidekick-clone` crash, gambler
-  intro stall; likely the shared `*art-control*`), #176 (flaky harness checks), #177 (Boggy Swamp
-  spike gates), #178 (nearest-player checks left, low). Not filed: the sage's beach intro leaves
-  Sandover's warp gate hidden (single player too).
-
-Next for #180 (owner wants all three parts, first area Sentinel Beach):
-1. **The owner's recording** (the owner said 2026-10-18 they will record it): install the package above, Misc Options > "Co-op: record route" on, play
-   Sentinel Beach from Sandover (alone, or co-op with only their pad moving), send the game log
-   (`game-jak1-jak1-coop.log`). Then `demo/route.py <log> -o ...` and a scenario that walks it.
-2. **Part 2, combat rules**: in `autopilot.gc`, a nav enemy within a few metres ahead: face it,
+1. **#184 upstream sync**, on `coop/184-upstream-sync` (exists, holds the Ponytail setting; the owner
+   approved the sync and the push of `master`). `tip/` is gone, see "Verify and build".
+2. **#175** (Daxter `sidekick-clone` crash, gambler intro stall; likely the shared `*art-control*`),
+   then **#183** and #178.
+3. **A new playtest package, then the owner plays it.** One session can cover #163 (sky black? which
+   view, time of day), #11 (non-debug build), #8 (two controllers: rumble, light, triggers) and the
+   #180 recording: Misc Options > "Co-op: record route" on, play Sentinel Beach from Sandover, alone
+   is fine, then the game log. The owner hasn't really played with two people since 2026-10-16.
+4. **A new public release** after the playtest.
+5. #180 part 2, combat rules in `autopilot.gc`: a nav enemy within a few metres ahead: face it,
    punch/spin, back to the route; hit: wait out the invulnerability; knocked out: resume after the
-   co-op respawn (the nearest-waypoint re-aim is already there); log each encounter. Test on the canyon
-   route with its enemies left alive (`AB_KILL` off).
-3. Follower variations from #180's comment: trail 5-20 s, wait / run ahead then catch up.
-4. Part 3, per-area rules (gnawers, bosses), area by area.
+   co-op respawn; log each encounter. Test on the canyon route with its enemies alive (`AB_KILL`
+   off); needs no recording. Then follower variations (trail 5-20 s, wait / run ahead) and part 3,
+   per-area rules. A recording goes through `demo/route.py <log> -o ...`.
+6. #176 (flaky harness checks), #177 (spike gates: one single-player run; close if they stay up there
+   too).
 
-Owner only: #1, #3, #8 (need a person), #7 (decision). Low priority: #157 (listener crash seen
-once), #153 (turbo while waiting).
+Needs a person: #3 (Windows), #8. Not filed: the sage's beach intro leaves Sandover's warp gate
+hidden (single player too); the "record route" menu line hasn't been looked at in a screenshot.
 
 ## Verify and build
 
