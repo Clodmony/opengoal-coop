@@ -13,8 +13,8 @@
 
 void kmemcard_init_globals();
 
-constexpr PerGameVersion<s32> SAVE_SIZE(692, 1204, 1060, 1060);  // 691 for jak 1 v1
-constexpr PerGameVersion<s32> BANK_SIZE(0x10000, 0x20000, 0x1e000, 0x1e000);
+constexpr PerGameVersion<s32> SAVE_SIZE(692, 1204, 1060, 984);  // 691 for jak 1 v1
+constexpr PerGameVersion<s32> BANK_SIZE(0x10000, 0x20000, 0x1e000, 0x6400);
 
 // each card can be in one of these states:
 enum class MemoryCardState : u32 {
@@ -148,6 +148,7 @@ u64 MC_load(s32 card_idx, s32 file_idx, Ptr<u8> data);
 void MC_makefile(s32 port, s32 size);
 void MC_get_status(s32 slot, Ptr<mc_slot_info> info);
 u32 MC_check_result();
+bool pc_game_has_save(GameVersion version);
 
 // PC port: per-mode save folder (Jak 1 local co-op).
 s32 mc_set_namespace(const std::string& name);
