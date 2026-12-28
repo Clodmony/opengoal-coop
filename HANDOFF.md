@@ -75,8 +75,8 @@ row (56-67). Tools README's campaign list names them all.
 
 ## Open pull requests
 
-- **#185** (`coop/184-upstream-sync`, #184): the upstream merge. Waits for the owner's word.
-- `coop/audit-fixes` (on top of it, not pushed yet): 12 fixes from a code audit: checkpoint levels after
+- #185 (`coop/184-upstream-sync`, #184, the upstream merge) was merged on 2026-12-28.
+- `coop/audit-fixes` (off that merge, not pushed yet): 12 fixes from a code audit: checkpoint levels after
   a death on foot, import backups, release workflow (start each bundle, tag last), `coop-log.gc`. Its
   full suite is running; the pull request follows. The release workflow needs a dry run on GitHub.
 
@@ -151,7 +151,7 @@ hidden (single player too); the "record route" menu line hasn't been looked at i
   binaries from it).
 - The Superset workspace of #180 (`coop/180-autopilot`, merged): archive it.
 - Worktrees `~/dev-scratch/jak-project/audit-fixes` (the audit branch) and `pre-merge` (the version before
-  the merge, for comparison; remove when both pull requests are merged).
+  the merge, for comparison; remove when the audit pull request is merged).
 - A REPL call that crashes the game shows up as "Runtime is not responding", then every call as
   "Compilation generated code, but wasn't supposed to" (goalc lost the listener): `boot fresh=True`.
   Reading `(-> lev info ...)` of an inactive slot crashes the game.
