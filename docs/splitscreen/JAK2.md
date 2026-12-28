@@ -21,7 +21,8 @@ The design is Jak 1's (see [ARCHITECTURE.md](ARCHITECTURE.md)); only the differe
 
 ## What was tried
 
-Two virtual pads, hidden test game, debug build, 1920x1080.
+Two virtual pads, hidden test game, debug build, 1920x1080. `scripts/splitscreen/jak2_test.py` repeats the
+pads, views and bike checks (its docstring says how).
 
 | Test | Result |
 | --- | --- |
@@ -38,7 +39,9 @@ a non-debug build, other hardware, two people.
 
 ## Known gaps
 
-- Player 2 doesn't come back after dying, has no hud, and their rumble goes to pad 1 outside vehicles.
+- When player 2 dies, the whole session resets to the checkpoint, player 1 too, and co-op loses player 2
+  (found by reading: `target-death-reset` ends in `stop`, which removes everyone called "target").
+- Player 2 has no hud, and their rumble goes to pad 1 outside vehicles.
 - Traffic, citizens and level loading follow player 1 (`traffic-engine.gc`, the cell update uses
   `math-camera-pos`). Two of the six level slots were free in the slums.
 - Precomputed visibility is off with co-op, everything loaded is drawn twice.
