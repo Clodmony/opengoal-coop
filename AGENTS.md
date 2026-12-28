@@ -25,11 +25,12 @@ in this section apply on top of it and win where they differ.
   directly: it is the one file that may land there without a pull request.
   Per-checkout agent memory is not read from another worktree, so state goes
   into this file, not into memory.
-- **Worktrees.** One worktree per issue: a Superset workspace, or
-  `git worktree add` under `~/dev-scratch/jak-project/`. Superset runs
-  `.superset/setup.sh` when it creates a workspace; run it by hand in any
-  other worktree (identity, upstream remote, tool check). Remove a worktree
-  when its pull request is merged.
+- **Worktrees.** One worktree per issue: an Orca workspace, or
+  `git worktree add` under `~/dev-scratch/jak-project/`. Orca runs
+  `scripts/splitscreen/setup_worktree.sh` when it creates a workspace
+  (`orca.yaml`); run it by hand in any other worktree (identity, upstream
+  remote, tool check, test binaries and game data). Remove a worktree when its
+  pull request is merged.
 - **Merging.** Only when the owner says so, locally as Claude with
   `git merge --no-ff` and a push; never `gh pr merge` (its merge commit would
   carry the owner's identity). Do not stack pull requests on each other's

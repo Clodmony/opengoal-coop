@@ -1,0 +1,3 @@
+# Orca workspace hooks. Orca asks the owner to approve them once, and again when this file changes.
+scripts:
+  setup: bash scripts/splitscreen/setup_worktree.sh
