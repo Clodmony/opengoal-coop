@@ -431,11 +431,13 @@ the same behaviour as the existing PC "force actors" option, without changing th
   - the file being played stays in its buffer when its owner asks for nothing in a frame
     (`coop-keep-spool-file`), and `sidekick-clone` stands instead of playing a channel whose frame
     group isn't an `art-joint-anim`;
-  - a scene that starts while another animation holds the lock sets its level commands once it has the
-    lock, and `ja-abort-spooled-anim` cleans up (load state, stream, lock) only for the lock's owner.
+  - a spooled animation sets its level commands once it has the lock (upstream: before it waits for
+    it), and `ja-abort-spooled-anim` cleans up (stream, lock, and once the load state) only for the
+    lock's owner, so a cancelled wait leaves nothing backed up.
     Before, the end of the idle animation threw the new scene's commands away: the gambler's
     introduction played without loading Precursor Basin. Single player has the same bug when a talk
-    starts during the idle animation; it is left as upstream has it.
+    starts during the idle animation; it is left as upstream has it;
+  - a player's idle animation ends on their own stick (it read pad 0, player 1's).
 - Pause: right before `determine-pause-mode`, player 2's Start/Select are merged into pad 0, and a
   player 2 controller loss injects a pause (`coop-merge-pause-buttons`; player 1's loss pauses as in
   single player). While a player's controller is disconnected the screen says so ("Player 2 /
