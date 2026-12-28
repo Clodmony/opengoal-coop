@@ -451,6 +451,36 @@ def test_passenger(pads):
         check(f"{car}: both are out after the driver leaves", not any("pilot" in x or x == "gone" for x in names()), names())
 
 
+def test_ridedeath(pads):
+    """A death while both ride one car: the passenger comes back once the driver stands, a dead driver beside the passenger."""
+    for dead in (2, 1):
+        go("ctysluma-start")
+        park("carb")
+        ev("(begin (send-event (coop-player-target 0) 'change-mode 'pilot *coop-parked-car* 0 #f) 0)")
+        time.sleep(3)
+        beside_car(2, -3, 0.5, 0)
+        time.sleep(0.5)
+        press(pads[1], "triangle")
+        time.sleep(3)
+        deaths = settings()[5]
+        both = [state().get(i, ("gone",))[0] for i in (1, 2)]
+        check("both ride", both == ["target-pilot-stance"] * 2, both)
+        kill(dead, "generic")
+        time.sleep(5)
+        if dead == 2:
+            s = state().get(1, ("gone",))[0]
+            check("the passenger dies: the driver stays in the car", s == "target-pilot-stance", s)
+            press(pads[0], "triangle")
+        s = standing(12, 1, 2)
+        gap = dist({1: s[1]}, {1: s[2]}, 1) if len(s) == 2 else -1
+        who = "passenger" if dead == 2 else "driver"
+        # beside the partner's last ground, which may be 8 m away (coop-place-beside): the car moved since they got in
+        check(f"the {who} dies: both stand near each other again", all(v[0] == "target-stance" for v in s.values()) and 0 <= gap < 9.5,
+              f"({gap:.1f} m apart, {[v[0] for v in s.values()]})")
+        after = settings()
+        check(f"the {who} dies: nothing reset, settings back", after == NORMAL + [deaths], f"({deaths}: {after})")
+
+
 TESTS = {k[5:]: v for k, v in list(globals().items()) if k.startswith("test_")}
 
 
