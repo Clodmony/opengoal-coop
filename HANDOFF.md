@@ -100,7 +100,10 @@ scenarios: 1489 of 1502 checks, goalc-test 1694, compat ok. The failures:
   minutes. Not explained; 5 later runs pass. `sv_unheld` now prints the players' states when it happens.
 #197 (#196: no macOS in the release workflow, dry runs from any branch) merged the same day. Its dry run
 passed every job: Linux and Windows built, bundled and started, release put together, nothing published.
-New issues: #193 (macOS ARM test crash), #195 (player 2's first spawn while player 1 hangs).
+#198 (#177: the swamp gates stay up in single player too, docs only) and #199 (#195: player 2's first
+spawn no longer waits while player 1 hangs) merged after it: 157 of 157 checks in 12 scenarios,
+goalc-test 1694, compat ok; not the whole suite. New: #200 (player 2's camera in the sage's hut).
+New issues before that: #193 (macOS ARM test crash), #195 (player 2's first spawn while player 1 hangs).
 
 The harness's games run hidden (headless gamescope); `SHOW_GAMES=1` or the file
 `~/dev-scratch/jak-project/show-games` shows them. Orca may add a remote `pr-...` and point a branch at
@@ -121,7 +124,8 @@ on a detached HEAD at `origin/jak1-coop`, then
    build), #8 (two controllers: rumble, light, triggers), a player who gets stuck (place and time) and
    the #180 recording: Misc Options > "Co-op: record route" on, play Sentinel Beach from Sandover,
    alone is fine, then the game log.
-2. Fix what the playtest finds; #195 and #177 are small and could go in before the release.
+2. Fix what the playtest finds; #200 (camera in the sage's hut) is small and could go in before the
+   release. The owner's package is older than #199: build a new one after the fixes.
 3. **A new public release** after the playtest, with the owner's OK (proposed: v0.2.0, bump `minor`).
    The notes should name the Visual C++ Redistributable for Windows.
 4. #180 part 2, combat rules in `autopilot.gc`: a nav enemy within a few metres ahead: face it,
@@ -129,8 +133,7 @@ on a detached HEAD at `origin/jak1-coop`, then
    co-op respawn; log each encounter. Test on the canyon route with its enemies alive (`AB_KILL`
    off); needs no recording. Then follower variations (trail 5-20 s, wait / run ahead) and part 3,
    per-area rules. A recording goes through `demo/route.py <log> -o ...`.
-5. #176 (flaky harness checks), #177 (spike gates: one single-player run; close if they stay up there
-   too).
+5. #176 (flaky harness checks).
 
 Needs a person: #3 (Windows), #8. Not filed: the sage's beach intro leaves Sandover's warp gate
 hidden (single player too); the "record route" menu line hasn't been looked at in a screenshot.
