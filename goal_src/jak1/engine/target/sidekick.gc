@@ -99,6 +99,13 @@
           (set! (-> self anim-seed) (-> self parent-override 0 anim-seed))
           (set! (-> self draw status) (-> self parent-override 0 draw status))
           (joint-control-copy! (-> self skel) (-> self parent-override 0 skel))
+          ;; og:preserve-this coop: a channel can point into a spool buffer whose file is gone (#175); stand instead
+          (dotimes (i (-> self skel active-channels))
+            (let ((chan (-> self skel channel i)))
+              (when (and (-> chan frame-group) (!= (-> chan frame-group type) art-joint-anim))
+                (set! (-> chan frame-group)
+                      (the-as art-joint-anim (lookup-art (-> self parent-override 0 draw art-group) "eichar-stance-loop" art-joint-anim)))
+                (set! (-> chan frame-num) 0.0))))
           (joint-control-remap! (-> self skel)
                                 (-> self draw art-group)
                                 (-> self parent-override 0 draw art-group)
