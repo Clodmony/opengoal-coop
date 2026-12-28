@@ -62,7 +62,7 @@ import zlib
 from pathlib import Path
 
 # --------------------------------------------------------------------------------------------------
-# Layout (keep in sync with .github/scripts/releases/extract_mod_build_unix.sh, lines 23-35)
+# Layout (keep in sync with .github/scripts/releases/extract_mod_build_unix.sh, lines 25-40)
 # --------------------------------------------------------------------------------------------------
 
 # (path in the repository, path in the archive); only git-tracked files below these are packaged
@@ -74,6 +74,8 @@ DATA_TREES = [
     ("custom_assets", "data/custom_assets"),
 ]
 DATA_FILES = [
+    # the LGPL wants its text shipped with the ffmpeg libraries
+    ("third-party/ffmpeg/COPYING.LGPLv2.1", "data/licenses/ffmpeg-COPYING.LGPLv2.1"),
     (".github/scripts/releases/error-code-metadata.json", "data/launcher/error-code-metadata.json"),
 ]
 EMPTY_DIRS = ["data/log"]
@@ -705,7 +707,8 @@ def assess_portability(platform, images, folder_files=None, cache=None):
             for key, value in max_symbol_versions(versions).items():
                 requirements[key] = max(requirements.get(key, ()), value)
             odd = [lib for lib in needed if not SYSTEM_LIB_RE.match(lib) and lib not in shipped]
-            # CMake adds the source folder of the ffmpeg libraries after $ORIGIN: never reached
+            # CMake adds the source folder of the ffmpeg libraries after $ORIGIN;
+            # it holds nothing else gk needs
             abs_rp = [] if runpath[:1] == ["$ORIGIN"] else [
                 r for r in runpath if not r.startswith("$ORIGIN")]
             if odd or abs_rp:

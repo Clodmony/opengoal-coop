@@ -37,13 +37,14 @@ data/goal_src/...
 data/game/assets/...
 data/game/graphics/opengl_renderer/shaders/...
 data/custom_assets/...
+data/licenses/ffmpeg-COPYING.LGPLv2.1
 data/log/                       (empty)
 ```
 
 The three ffmpeg libraries are upstream's prebuilt ones (`third-party/ffmpeg`, for Jak X's videos).
 Every `gk` links them, also a static one, and loads them from its own folder, so it doesn't start
 without them. The build copies them next to `gk`; `package_mod.py` and the release's bundle scripts
-put them into the archive.
+put them into the archive, with their licence text (LGPL 2.1).
 
 The launcher passes no custom arguments to a mod, so co-op is switched on in game: on the title
 screen "Local co-op" > "New co-op game" / "Load co-op game", or during play Options > Game Options >
@@ -474,6 +475,7 @@ ISC licence, Copyright (c) OpenGOAL Team, the same licence and copyright holder 
 | `.github/workflows/cut-release.yaml` | adapted: binaries always built from this repository (the `binary_source` input is gone), `releaseBranches` set and limited to `master` / `feature/jak1-local-splitscreen`, merge check for the co-op branch, version computed from the bump and passed as `customTag` |
 | `.github/workflows/mod-release-pipeline.yml` | copied; `actions/checkout`, `upload-artifact`, `download-artifact` at the versions this repository uses; optional `customTag` input passed to the tag action as `custom_tag`; `dryRun` input (no tag, no release, assets as a workflow artifact); bundle jobs download their build artifact by name |
 | `.github/scripts/create-mod-release/*.py` | copied unchanged (`bundle-*.py` and `common.py` are only used by the "no build" path, which `cut-release.yaml` no longer selects) |
-| `.github/scripts/releases/extract_mod_build_{unix,windows}.sh`, `replace-mod-version-timestamp.py` | copied unchanged |
+| `.github/scripts/releases/extract_mod_build_{unix,windows}.sh` | copied, plus the ffmpeg libraries and their licence |
+| `.github/scripts/releases/replace-mod-version-timestamp.py` | copied unchanged |
 | `.github/schemas/README.md`, `.github/schemas/mods/v2/*` | copied unchanged |
 | `scripts/coop-mod/package_mod.py` | new (AI-assisted), reproduces the layout of `extract_mod_build_unix.sh` |
