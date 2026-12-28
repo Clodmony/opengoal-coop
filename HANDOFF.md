@@ -76,7 +76,7 @@ row (56-67). Tools README's campaign list names them all.
 ## Open pull requests
 
 - 2026-12-28: the co-op branch `feature/jak1-local-splitscreen` is now `jak1-coop`. It and `master` are
-  protected on GitHub: no force push, no deletion; direct pushes still work.
+  protected on GitHub: no force push, no deletion; direct pushes still work (#187).
 - #185 (`coop/184-upstream-sync`, #184, the upstream merge) was merged on 2026-12-28.
 - #186 (`coop/audit-fixes`, 12 fixes from a code audit, results in TESTING.md) was merged on 2026-12-28.
   The release workflow still needs a dry run on GitHub.
