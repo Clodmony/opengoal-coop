@@ -280,6 +280,14 @@ the same behaviour as the existing PC "force actors" option, without changing th
   3 s). If both are down, the original
   single checkpoint reload runs once. If co-op is stopped while a player waits to respawn, that
   player finishes the original death (checkpoint reload).
+- Where a dead player comes back is decided every frame of the wait (`coop-respawn-place`): at the
+  checkpoint when it is nearer to where they died, also while the partner is in the air; else next to
+  the partner once they stand on something. A partner can hang from a ledge or a swing pole for as long
+  as they like, or be in the air for long (a launcher, a dive): after 3 s of that it is the partner's last safe
+  ground (`coop-last-safe-ground`: level ground that is still there, not a platform, not deadly, not
+  under a rising hazard), or the checkpoint when there is none or it is nearer (#191). The 3 s don't
+  run while a scene, a talk, a warp gate or a death has the partner (`coop-target-free?`): the dead
+  player waits until they are free again.
 - A death on a zoomer or flut flut is noted (`coop-racer-note-death`) so the respawn puts the player
   back on one. The note belongs to that target: `init-target` drops it (`coop-racer-forget-death`), so
   a reload after both died doesn't leave it for a later death in another level. A zoomer remount with
@@ -353,7 +361,7 @@ the same behaviour as the existing PC "force actors" option, without changing th
   either player is in it (#52).
 - A hazard that rises over the last checkpoint (the helix's dark eco, `helix-water`) reports its
   surface every frame while it rises (`coop-flood-at`). A player who dies meanwhile comes back next to
-  the other player, not at a checkpoint below it (`coop-checkpoint-flooded?`): in single player the
+  the other player, not at a checkpoint below it (`coop-flooded?`): in single player the
   death resets the helix, in co-op the other player climbs on and the dark eco stays, so the
   checkpoint at the bottom killed the respawned player again and again (#52).
 - A lightning mole's dive scene freezes the nearest player and wakes `*target*` at its end; the mole
