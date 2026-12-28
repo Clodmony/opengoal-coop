@@ -344,6 +344,44 @@
   "Is name a state a grabbed player waits in: on foot, on the zoomer or on the flut flut."
   (or (= name 'target-grab) (= name 'target-racing-grab) (= name 'target-flut-grab)))
 
+;; Both players and every npc share one *art-control*: two buffers and one spool-lock (#175).
+
+(defun coop-running? ()
+  "coop-active? for loader.gc, which is compiled before this file."
+  (coop-active?))
+
+(defun coop-spool-owner? ((proc process))
+  "May proc's abort clean up after the playing spooled animation? In co-op only if it is proc's own."
+  (or (not (coop-active?)) (= (handle->process (-> *art-control* spool-lock)) proc)))
+
+(define *coop-spool-backup?* #f) ;; the lock's owner has the load state backed up
+
+(defun coop-spool-backup? ((proc process))
+  "Does proc's abort have a load state to restore? In co-op the lock's owner has one until its first
+   abort: the blend out after it keeps the lock, and a second restore would undo a crossing made since."
+  (or (not (coop-active?)) (and (coop-spool-owner? proc) *coop-spool-backup?*)))
+
+(defun coop-keep-spool-file ((ctl external-art-control))
+  "Co-op: a lock holder that didn't run this frame (asleep) asked for nothing. Ask for its playing file
+   again, or the buffer goes to a preload while the holder's and their daxter's channels point into it."
+  (let ((holder (handle->process (-> ctl spool-lock))))
+    (when (and (coop-active?) holder)
+      (dotimes (i 3)
+        (if (and (-> ctl rec i name) (= (handle->process (-> ctl rec i owner)) holder)) (return #f)))
+      (dotimes (i 2)
+        (let ((buf (-> ctl buffer i)))
+          (when (and (-> buf load-file) (= (-> buf status) 'active) (= (handle->process (-> buf load-file-owner)) holder))
+            (spool-push ctl (-> buf load-file) (-> buf load-file-part) holder SPOOL_PRIORITY_HIGHEST)
+            (return #f))))))
+  (none))
+
+(defun coop-end-ambient ((tgt target))
+  "End tgt's streamed idle animation before tgt is put to sleep: asleep they would keep the spool-lock,
+   and the scene they sleep for waits for it. #t while it hasn't ended yet."
+  (when (and (-> tgt state) (= (-> tgt state name) 'target-stance-ambient))
+    (send-event tgt 'movie)
+    #t))
+
 (define-extern coop-minigame-host? (function process symbol))
 
 (defun coop-player-in-minigame? ((tgt target))
