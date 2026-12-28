@@ -14,6 +14,8 @@ if [ "$PREP_BIN" = "true" ]; then
   cp $BIN_SOURCE/game/gk $DEST
   cp $BIN_SOURCE/goalc/goalc $DEST
   cp $BIN_SOURCE/decompiler/extractor $DEST
+  # the ffmpeg libraries gk loads from its own folder
+  cp $BIN_SOURCE/game/libav* $DEST
 
   chmod +x $DEST/gk
   chmod +x $DEST/goalc

@@ -11,6 +11,8 @@ mkdir -p $DEST
 cp $BIN_SOURCE/gk.exe $DEST
 cp $BIN_SOURCE/goalc.exe $DEST
 cp $BIN_SOURCE/extractor.exe $DEST
+# the ffmpeg libraries gk loads from its own folder
+cp $BIN_SOURCE/av*.dll $DEST
 
 mkdir -p $DEST/data
 mkdir -p $DEST/data/launcher/

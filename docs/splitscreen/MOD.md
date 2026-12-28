@@ -13,8 +13,8 @@ from) the official Jak 1:
    mod source.
 
 A local package installed the way the launcher installs it boots the game (see
-[Validation](#validation)). The first release, v0.1.0, was cut on GitHub on 2026-10-11 (#2). Not
-done yet: an install through the launcher's own UI (#1), Windows (#3).
+[Validation](#validation)), and an install through the launcher's own UI has been played from there
+(#1). The first release, v0.1.0, was cut on GitHub on 2026-10-11 (#2). Not done yet: Windows (#3).
 
 ## What a launcher mod is
 
@@ -30,6 +30,7 @@ root, no top-level folder):
 
 ```text
 gk, goalc, extractor            (gk.exe, goalc.exe, extractor.exe on Windows)
+libavcodec.so.63, libavformat.so.63, libavutil.so.61    (ffmpeg, see below; other names per OS)
 data/launcher/error-code-metadata.json
 data/decompiler/config/...
 data/goal_src/...
@@ -38,6 +39,11 @@ data/game/graphics/opengl_renderer/shaders/...
 data/custom_assets/...
 data/log/                       (empty)
 ```
+
+The three ffmpeg libraries are upstream's prebuilt ones (`third-party/ffmpeg`, for Jak X's videos).
+Every `gk` links them, also a static one, and loads them from its own folder, so it doesn't start
+without them. The build copies them next to `gk`; `package_mod.py` and the release's bundle scripts
+put them into the archive.
 
 The launcher passes no custom arguments to a mod, so co-op is switched on in game: on the title
 screen "Local co-op" > "New co-op game" / "Load co-op game", or during play Options > Game Options >
@@ -163,7 +169,8 @@ What it checks (each problem stops the run before anything is written, unless th
   commit rule above is what keeps them out.
 - **The binaries are portable.** Executables for the target platform (x86-64 ELF, PE or Mach-O;
   arm64 for `macos-arm`), and, read from the binaries themselves, linked only against system
-  libraries: on Linux only libc, libstdc++, zlib and the like and no absolute RUNPATH, on Windows
+  libraries and the packaged ffmpeg ones: on Linux only libc, libstdc++, zlib and the like and no
+  absolute RUNPATH (except behind `$ORIGIN`, where CMake puts the ffmpeg source folder), on Windows
   no DLL imported from the build folder (other non-system DLLs give a warning), on macOS no dylib
   outside `/usr/lib` and `/System/Library`. On Linux it
   prints the minimum glibc and libstdc++ versions (see above). Stripped on Linux and macOS (copies,
@@ -354,7 +361,6 @@ by the launcher; it is for mod lists that collect releases.
 
 ## Limitations
 
-- No install through the launcher UI yet (#1).
 - The Windows `.exe` files import the Microsoft Visual C++ runtime (`MSVCP140.dll`,
   `VCRUNTIME140.dll`, `VCRUNTIME140_1.dll`), which is not in the archive: it must be installed on
   the machine (the "Microsoft Visual C++ Redistributable", present on most Windows PCs). Not checked
