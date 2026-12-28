@@ -405,7 +405,9 @@
 ;; og:preserve-this coop: in splitscreen-h.gc
 (define-extern coop-keep-spool-file (function external-art-control none))
 (define-extern coop-spool-owner? (function process symbol))
-(define-extern coop-spool-busy? (function symbol))
+(define-extern coop-spool-backup? (function process symbol))
+(define-extern coop-running? (function symbol))
+(define-extern *coop-spool-backup?* symbol)
 
 (defmethod update ((this external-art-control) (debug-print symbol))
   "Update this external-art-control. This validates the spool buffers, sorts the spools and queues the highest priority one, and does some other things.
@@ -645,9 +647,10 @@
             (sv-48 0)
             (sv-56 0)
             (spool-sound (new-sound-id))
-            (coop-late-cmds? (coop-spool-busy?)))
-        ;; og:preserve-this coop: while another animation runs its commands are in the load state, and
-        ;; its end would throw ours away: wait for the lock first
+            (coop-late-cmds? (coop-running?)))
+        ;; og:preserve-this coop: set the commands once we have the lock. While another animation runs its
+        ;; commands are in the load state and its end would throw ours away, and a wait that is cancelled
+        ;; must not leave the load state backed up
         (if (not coop-late-cmds?) (backup-load-state-and-set-cmds *load-state* (-> arg0 command-list)))
         (set-setting! 'spooling (process->ppointer self) 0.0 0)
         (logior! (-> self skel status) (janim-status inited drawn done))
@@ -666,6 +669,7 @@
             (if arg1 (ja :num! (loop!)))))
         (set! (-> *art-control* spool-lock) (process->handle self))
         (if coop-late-cmds? (backup-load-state-and-set-cmds *load-state* (-> arg0 command-list))) ;; og:preserve-this coop
+        (set! *coop-spool-backup?* #t) ;; og:preserve-this coop
         (set! sv-48 (the-as int (current-time)))
         (while (< spool-part (-> arg0 parts))
           (spool-push *art-control* (-> arg0 name) spool-part self -20.0)
@@ -732,8 +736,10 @@
 (defbehavior ja-abort-spooled-anim process-drawable ((arg0 spool-anim) (arg1 art-joint-anim) (arg2 int))
   "Abort a spooled animation."
   ;; og:preserve-this coop: a player whose idle animation never got the lock leaves the running one alone
+  (when (coop-spool-backup? self)
+    (set! *coop-spool-backup?* #f)
+    (restore-load-state-and-cleanup *load-state*))
   (when (coop-spool-owner? self)
-    (restore-load-state-and-cleanup *load-state*)
     (str-play-stop (-> arg0 name))
     (set! (-> *art-control* active-stream) #f))
   (logclear! (-> self skel status) (janim-status drawn done))

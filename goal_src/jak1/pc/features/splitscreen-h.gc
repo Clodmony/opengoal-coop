@@ -346,13 +346,20 @@
 
 ;; Both players and every npc share one *art-control*: two buffers and one spool-lock (#175).
 
-(defun coop-spool-busy? ()
-  "Co-op: is a spooled animation playing right now?"
-  (and (coop-active?) (the-as symbol (handle->process (-> *art-control* spool-lock))) #t))
+(defun coop-running? ()
+  "coop-active? for loader.gc, which is compiled before this file."
+  (coop-active?))
 
 (defun coop-spool-owner? ((proc process))
   "May proc's abort clean up after the playing spooled animation? In co-op only if it is proc's own."
   (or (not (coop-active?)) (= (handle->process (-> *art-control* spool-lock)) proc)))
+
+(define *coop-spool-backup?* #f) ;; the lock's owner has the load state backed up
+
+(defun coop-spool-backup? ((proc process))
+  "Does proc's abort have a load state to restore? In co-op the lock's owner has one until its first
+   abort: the blend out after it keeps the lock, and a second restore would undo a crossing made since."
+  (or (not (coop-active?)) (and (coop-spool-owner? proc) *coop-spool-backup?*)))
 
 (defun coop-keep-spool-file ((ctl external-art-control))
   "Co-op: a lock holder that didn't run this frame (asleep) asked for nothing. Ask for its playing file
