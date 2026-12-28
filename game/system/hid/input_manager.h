@@ -156,9 +156,7 @@ class InputManager {
   // device, and the saved single-player port mapping is left untouched.
   void coop_set_enabled(const bool enabled);
   bool coop_enabled() const { return m_coop_enabled; }
-  bool coop_assign_keyboard(const int slot);
   bool coop_assign_controller(const int slot, const int controller_id);
-  void coop_unassign(const int slot);
   void coop_begin_join(const int slot);
   void coop_cancel_join();
   void coop_auto_assign();

@@ -348,5 +348,6 @@
   "ticky.o"
   "hud-classes-pc.o" ;; added
   "splitscreen.o" ;; added (coop)
+  "coop-log.o" ;; added (coop)
   "coop-menu.o" ;; added (coop, debug only)
  ))

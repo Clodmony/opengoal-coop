@@ -840,14 +840,6 @@ void InputManager::coop_set_enabled(const bool enabled) {
   }
 }
 
-bool InputManager::coop_assign_keyboard(const int slot) {
-  const std::lock_guard<std::mutex> lock(m_coop_mtx);
-  const bool ok = m_coop_slots.assign_keyboard(slot);
-  m_coop_explicit_assignment = true;
-  m_coop_mapping_dirty = true;
-  return ok;
-}
-
 bool InputManager::coop_assign_controller(const int slot, const int controller_id) {
   const std::lock_guard<std::mutex> lock(m_coop_mtx);
   if (controller_id < 0 || controller_id >= (int)m_coop_controllers.size()) {
@@ -858,13 +850,6 @@ bool InputManager::coop_assign_controller(const int slot, const int controller_i
   m_coop_explicit_assignment = true;
   m_coop_mapping_dirty = true;
   return ok;
-}
-
-void InputManager::coop_unassign(const int slot) {
-  const std::lock_guard<std::mutex> lock(m_coop_mtx);
-  m_coop_slots.unassign(slot);
-  m_coop_explicit_assignment = true;
-  m_coop_mapping_dirty = true;
 }
 
 void InputManager::coop_begin_join(const int slot) {

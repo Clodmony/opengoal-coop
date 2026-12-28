@@ -297,7 +297,21 @@
         (logior! (-> p1-pad button0-rel 0) pause-buttons))))
   (none))
 
+;; coop-log.gc
 (define-extern coop-record-tick (function none))
+
+(define-extern coop-record-stop (function none))
+
+(define-extern coop-log-tick (function none))
+
+(define-extern coop-log-reset (function none))
+
+(defmacro coop-goal-address? (ptr)
+  "Is ptr an address inside the game's memory (so it can be read without crashing)? The runtime
+   protects the first 512 KB (EE_MAIN_MEM_LOW_PROTECT, runtime.cpp): a stale particle launcher
+   pointer of #x10008 crashed coop-sprite-owner in Fire Canyon (#49)."
+  `(let ((coop-addr (the-as uint ,ptr)))
+     (and (>= coop-addr #x80000) (< coop-addr #x8000000))))
 
 ;; the menu shows the join screen (co-op input is on, co-op not started yet)
 (define *coop-join-screen?* #f)

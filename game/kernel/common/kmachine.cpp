@@ -836,28 +836,6 @@ u32 pc_coop_input_enabled() {
   return bool_to_symbol(false);
 }
 
-u32 pc_coop_assign_keyboard(u32 slot) {
-  if (Display::GetMainDisplay()) {
-    return bool_to_symbol(
-        Display::GetMainDisplay()->get_input_manager()->coop_assign_keyboard((int)slot));
-  }
-  return bool_to_symbol(false);
-}
-
-u32 pc_coop_assign_controller(u32 slot, u32 controller_id) {
-  if (Display::GetMainDisplay()) {
-    return bool_to_symbol(Display::GetMainDisplay()->get_input_manager()->coop_assign_controller(
-        (int)slot, (int)controller_id));
-  }
-  return bool_to_symbol(false);
-}
-
-void pc_coop_unassign(u32 slot) {
-  if (Display::GetMainDisplay()) {
-    Display::GetMainDisplay()->get_input_manager()->coop_unassign((int)slot);
-  }
-}
-
 void pc_coop_begin_join(s32 slot) {
   if (Display::GetMainDisplay()) {
     if (slot < 0) {
@@ -1308,9 +1286,6 @@ void init_common_pc_port_functions(
   // local co-op (split-screen) device -> player slot assignment
   make_func_symbol_func("pc-coop-set-input-enabled!", (void*)pc_coop_set_input_enabled);
   make_func_symbol_func("pc-coop-input-enabled?", (void*)pc_coop_input_enabled);
-  make_func_symbol_func("pc-coop-assign-keyboard!", (void*)pc_coop_assign_keyboard);
-  make_func_symbol_func("pc-coop-assign-controller!", (void*)pc_coop_assign_controller);
-  make_func_symbol_func("pc-coop-unassign!", (void*)pc_coop_unassign);
   make_func_symbol_func("pc-coop-begin-join!", (void*)pc_coop_begin_join);
   make_func_symbol_func("pc-coop-auto-assign!", (void*)pc_coop_auto_assign);
   make_func_symbol_func("pc-coop-slot-status", (void*)pc_coop_slot_status);

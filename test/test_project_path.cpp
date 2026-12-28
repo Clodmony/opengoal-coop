@@ -27,6 +27,17 @@ TEST(ProjectPath, FoundByMarkersUnderAnotherFolderName) {
   fs::remove_all(tmp);
 }
 
+TEST(ProjectPath, WorktreeBelowAFolderNamedJakProject) {
+  const auto tmp = fs::temp_directory_path() / "opengoal-project-path-test-worktree";
+  fs::remove_all(tmp);
+  const auto repo = make_repo(tmp / "jak-project" / "worktree");
+  const auto found =
+      file_util::try_get_jak_project_path((repo / "build" / "goalc" / "goalc").string());
+  ASSERT_TRUE(found.has_value());
+  EXPECT_EQ(fs::path(*found), repo);
+  fs::remove_all(tmp);
+}
+
 TEST(ProjectPath, NoRepoAbove) {
   const auto tmp = fs::temp_directory_path() / "opengoal-project-path-test-none";
   fs::remove_all(tmp);

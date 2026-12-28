@@ -185,7 +185,7 @@ Route recorder (#180): with the Misc option "Co-op: record route" (off by defaul
 `coop-settings.gc`) each player in play gets a `[coop-rec]` line in the game log every 0.1 s of game
 time, in single player too: position, facing and camera heading in degrees, the raw sticks, the
 buttons held and those pressed since the line before, the state, the level and whether the player
-stands on ground (`coop-record-tick`, called from the display loop right after `service-cpads`). A
+stands on ground (`coop-record-tick` in `coop-log.gc`, called from the display loop right after `service-cpads`). A
 `[coop-rec] start` line with the continue point opens each recording: the option turned on, player 1
 there again (a boot, a loaded save) or sent to a checkpoint (`target-continue`). The harness's `demo/route.py` turns one player's lines into a route.
 
