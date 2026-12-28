@@ -385,8 +385,8 @@ the same behaviour as the existing PC "force actors" option, without changing th
 - The doors over the blue eco launchers (`launcherdoor.gc`: jungle temple, robot cave, Lost Precursor City) open for
   any player launched below them, within 10 m of their axis, and stay open until nobody is on the way up. Before,
   the door asked only the nearest player: with the first one up standing on it, the partner hit it and fell back. A
-  launched player lands on the closed door, so while it is open a player on it is put on its rim
-  (`launcherdoor-coop-clear-player`); otherwise they fall down the shaft into the partner. In the jungle, passing
+  launched player lands on the closed door, so while it is open a player on it is put on the
+  ground around it (`launcherdoor-coop-clear-player`; 3.7 m from the axis, 5 m in Spider Cave's wider shaft); otherwise they fall down the shaft into the partner. In the jungle, passing
   the door wants Sandover and the jungle for the players up there only (`*coop-want-player*`): before, the temple
   unloaded under the partner still in it, who fell to their death. The door's checkpoint follows player 1 (#183).
 - Spider Cave's dark crystals (`dark-crystal.gc`): the blast hurts every player within its radius (7 m, no
