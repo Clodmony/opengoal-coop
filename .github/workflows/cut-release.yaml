@@ -2,12 +2,12 @@
 # ISC licence, OpenGOAL Team). Changes for this fork (AI-assisted):
 # - The binaries are always built from this repository. The co-op mod changes the C++ runtime, so
 #   the template's "vanilla" and "modbase" binary sources (prebuilt upstream binaries) were removed.
-# - Releases can only be cut from the branches in ALLOWED_BRANCHES.
+# - Releases can only be cut from the branches in ALLOWED_BRANCHES; a dry run from any branch.
 # - A release stops if REQUIRE_MERGED_BRANCH (the co-op development branch) has commits that the
 #   release commit does not contain, so a release cannot miss fixes made there.
 # - The version is computed here from the highest vX.Y.Z tag and the chosen bump, and passed to the
 #   pipeline as `customTag`.
-# - Input `dry_run`: build and bundle all platforms without a tag or a release, to check the assets
+# - Input `dry_run`: build and bundle without a tag or a release, to check the assets
 #   before cutting the real one.
 # The "Run workflow" button only appears while this file is on the repository's default branch.
 # See docs/splitscreen/MOD.md.
@@ -76,6 +76,7 @@ jobs:
           # into the release branch before releasing. Set to "" to turn this check off.
           REQUIRE_MERGED_BRANCH: "jak1-coop"
           CURRENT_BRANCH: ${{ github.ref_name }}
+          DRY_RUN: ${{ inputs.dry_run }}
           BUMP: ${{ inputs.bump }}
         run: |
           GAMES=
@@ -90,7 +91,7 @@ jobs:
           for BRANCH in $ALLOWED_BRANCHES; do
             if [[ "$BRANCH" == "$CURRENT_BRANCH" ]]; then ON_RELEASE_BRANCH=true; fi
           done
-          if [[ "$ON_RELEASE_BRANCH" != "true" ]]; then
+          if [[ "$ON_RELEASE_BRANCH" != "true" && "$DRY_RUN" != "true" ]]; then
             echo "::error::Releases can only be cut from: $ALLOWED_BRANCHES (this run is on '$CURRENT_BRANCH')"
             exit 1
           fi

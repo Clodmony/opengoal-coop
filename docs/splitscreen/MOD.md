@@ -8,9 +8,10 @@ from) the official Jak 1:
 
 1. **Local package**: build on your machine, run `scripts/coop-mod/package_mod.py`, then use
    "Add from File" in the launcher.
-2. **GitHub release**: run the "Cut Mod Release" workflow on the fork. It builds Windows, Linux and
-   macOS (Intel) binaries and publishes them as release assets, ready for "Add from File" or a
-   mod source.
+2. **GitHub release**: run the "Cut Mod Release" workflow on the fork. It builds Windows and
+   Linux binaries and publishes them as release assets, ready for "Add from File" or a mod source.
+   No macOS since #196 (v0.1.1 was the last): nobody tests it, and without a free hosted Mac no
+   release went out.
 
 A local package installed the way the launcher installs it boots the game (see
 [Validation](#validation)), and an install through the launcher's own UI has been played from there
@@ -93,7 +94,7 @@ packaging script therefore does not trust `CMakeCache.txt` (it only shows the la
 reads the import table of each `.exe` and refuses the build when an `.exe` imports a DLL from its
 folder (a normal build, or a static configure whose build did not finish).
 
-macOS: `Release-macos-x86_64-clang-static` (Intel, what the release ships; runs on Apple Silicon
+macOS: `Release-macos-x86_64-clang-static` (Intel, what the releases up to v0.1.1 shipped; runs on Apple Silicon
 through Rosetta) or `Release-macos-arm64-clang-static` for a local Apple Silicon package
 (`--platform macos-arm`), both into `build/Release/bin`. The script reads the dylibs each binary
 loads (the same list as `otool -L`) and refuses the build when one is outside `/usr/lib` and
@@ -240,11 +241,11 @@ Files (adapted from OG-Mod-Base, see [Attribution](#attribution)):
   only, so leave them off). Its "Prep Variables" job checks the branch, checks that the co-op
   branch is merged, and computes the version.
 - `.github/workflows/mod-release-pipeline.yml`: validates `metadata.json`, builds with the existing
-  `windows-build-clang.yaml`, `linux-build-clang.yaml` and `macos-build.yaml` using the
+  `windows-build-clang.yaml` and `linux-build-clang.yaml` using the
   `Release-*-clang-static` presets (tests included), bundles with
   `.github/scripts/releases/extract_mod_build_{windows,unix}.sh`, starts the programs of each bundle
   on its own system ("Start the ... bundle"), and only then creates the tag and the release with
-  `windows-<tag>.zip`, `linux-<tag>.tar.gz`, `macos-intel-<tag>.tar.gz` and `metadata.json`.
+  `windows-<tag>.zip`, `linux-<tag>.tar.gz` and `metadata.json`.
 
 The shared build workflows have one added input, `versionTag`: the version the binaries report. It is
 set as a tag in the build's own checkout, because the real tag doesn't exist yet.
@@ -279,14 +280,15 @@ Actions > "Cut Mod Release ⭐" > Run workflow > branch `jak1-coop` (or
 `master`) > bump > Run.
 
 With **Dry run** checked, the same builds and bundles run but nothing is tagged or released: the
-three archives and `metadata.json` end up in the run's workflow artifact `release-dry-run`, named
+two archives and `metadata.json` end up in the run's workflow artifact `release-dry-run`, named
 like the release assets with the version `v<next version>-dry-run`. Use it to check the assets
 before cutting the real release (`gh run download <run id> -n release-dry-run`, then
 `package_mod.py --check <asset>`). From the command line:
 `gh workflow run cut-release.yaml -R <fork> --ref jak1-coop -f bump=minor -f dry_run=true`.
 
 - Releases can only be cut from `master` and `jak1-coop`
-  (`ALLOWED_BRANCHES` in `cut-release.yaml`); a run on any other branch stops in "Prep Variables".
+  (`ALLOWED_BRANCHES` in `cut-release.yaml`); a run on any other branch stops in "Prep Variables",
+  except a dry run.
 - The bump you pick decides the version: "Prep Variables" takes the highest `vX.Y.Z` tag
   (pre-release tags such as `v1.0.0-rc.1` are ignored) and applies the bump. Its run log shows
   `Latest release tag: ...; <bump> bump: v<version>`.
@@ -296,7 +298,7 @@ before cutting the real release (`gh run download <run id> -n release-dry-run`, 
 - The binaries report the version as their revision (`BUILT_TAG`: `gk --version`, and the build
   revision the game draws on screen). This fork has no OG-Mod-Base `mod-settings.gc`, so
   `replace-mod-version-timestamp.py` finds nothing to replace.
-- Expect a long run: three builds with tests (Windows up to 60 min, macOS Intel up to 120 min). A
+- Expect a long run: two builds with tests (Windows up to 60 min). A
   failing test on any platform blocks the release.
 - If a job fails, nothing was tagged or released: use "Re-run failed jobs", or start a new run, which
   gets the same version.
@@ -355,7 +357,7 @@ by the launcher; it is for mod lists that collect releases.
   `VCRUNTIME140.dll`, `VCRUNTIME140_1.dll`), which is not in the archive: it must be installed on
   the machine (the "Microsoft Visual C++ Redistributable", present on most Windows PCs). Not checked
   on a real Windows machine (#3).
-- One macOS asset (Intel); the launcher has a single `macos` key, so Apple Silicon runs it through
+- One macOS asset (Intel) up to v0.1.1, none after it (#196); the launcher has a single `macos` key, so Apple Silicon runs it through
   Rosetta.
 - Each mod install keeps its own decompiled and compiled copy of the game inside the mod folder
   (disk space and install time like a second Jak 1 install).
