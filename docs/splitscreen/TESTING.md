@@ -22,6 +22,13 @@ scenarios. The 15 failures (7 scenarios) were rerun: six scenarios then passed, 
 Tube) after a correction to the scenario; Rock Village failed one check again, at a spot where it also
 failed in most runs before the merge.
 
+After the audit fixes (2026-12-28, #186): 1694 tests passed, compatibility check ok, 16 scenarios passed
+in a first run, the other 71 with 1261 of 1269 checks. The 8 failures are in 4 scenarios: Precursor Basin
+(a lightning mole that kept missing its hole; also seen without the fixes), the final boss (the scenario
+left both players at the arena's edge; corrected), foliage wind (the recorder dropped a frame with several
+games running) and Rock Village (see above). The first three passed when rerun.
+GitHub builds and unit tests pass on Linux and Windows (clang, gcc, msvc); macOS got no runner.
+
 The test suite builds the engine and loads it into a real GOAL runtime (`WithGameTests`), which runs
 the load-time code of every edited engine file (this caught a load-order crash during development).
 It also compiles all Jak 2/3/X code, which caught an edit to a file shared with Jak 2/3.

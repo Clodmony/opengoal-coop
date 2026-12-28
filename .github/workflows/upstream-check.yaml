@@ -98,3 +98,6 @@ jobs:
 
       - name: Co-op add-on rules
         run: python3 scripts/splitscreen/check_upstream_compat.py
+
+      - name: Save import keeps backups
+        run: python3 scripts/coop-mod/test_import_saves.py

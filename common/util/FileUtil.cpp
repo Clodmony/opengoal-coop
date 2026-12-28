@@ -196,15 +196,12 @@ std::optional<std::string> try_get_project_path_by_markers(const fs::path& path)
 }
 
 /*!
- * See if the current executable is somewhere in jak-project/. If so, return the path to jak-project.
- * Otherwise, the repository folder above it (whatever its name).
+ * The repository folder above an executable (whatever its name), otherwise the folder named
+ * jak-project. The name comes second: a worktree can be in a folder below one named jak-project.
  */
-std::optional<std::string> try_get_jak_project_path() {
-  const auto by_name = try_get_project_path_from_path(get_current_executable_path());
-  if (by_name) {
-    return by_name;
-  }
-  return try_get_project_path_by_markers(fs::path(get_current_executable_path()));
+std::optional<std::string> try_get_jak_project_path(const std::string& executable_path) {
+  const auto by_markers = try_get_project_path_by_markers(fs::path(executable_path));
+  return by_markers ? by_markers : try_get_project_path_from_path(executable_path);
 }
 
 std::optional<fs::path> try_get_data_dir(bool skip_logs) {
@@ -245,7 +242,7 @@ bool setup_project_path(std::optional<fs::path> project_path_override, bool skip
     return true;
   }
 
-  auto development_repo_path = try_get_jak_project_path();
+  auto development_repo_path = try_get_jak_project_path(get_current_executable_path());
   if (development_repo_path) {
     g_file_path_info.path_to_data_folder = *development_repo_path;
     g_file_path_info.initialized = true;

@@ -431,7 +431,7 @@
 (defmacro coop-subtitle-address? (ptr)
   "Can ptr be followed (not #f, not 0 or a small number, inside game memory)?"
   `(let ((p ,ptr))
-    (and p (let ((a (the-as uint p))) (and (>= a #x10000) (< a #x8000000))))))
+    (and p (coop-goal-address? p))))
 
 (defun coop-subtitle-player-pos ((idx int))
   "Player idx's position, or #f when there is no usable player."

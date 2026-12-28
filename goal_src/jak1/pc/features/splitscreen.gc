@@ -254,31 +254,9 @@
     (if (= user 1) (logior! (-> proc mask) (process-mask coop-p2-near)) (logclear! (-> proc mask) (process-mask coop-p2-near))))
   (none))
 
-(defun coop-nearest-player-for ((proc process-drawable))
-  (let ((root (-> proc root)))
-    (cond
-      ((not (-> *coop-players* valid 1)) 0)
-      ((not (-> *coop-players* valid 0)) 1)
-      ((zero? root) 0)
-      ;; a player touching it uses it
-      ((and (process-mask? (-> proc mask) coop-touched) (>= (coop-touch-player proc) 0))
-       (let ((user (coop-touch-player proc)))
-         (if (= user 1) (logior! (-> proc mask) (process-mask coop-p2-near)) (logclear! (-> proc mask) (process-mask coop-p2-near)))
-         user))
-      (else
-       (let ((d1 (vector-vector-distance (-> root trans) (-> *coop-players* pos 0)))
-             (d2 (vector-vector-distance (-> root trans) (-> *coop-players* pos 1)))
-             (margin (-> *coop* near-hysteresis)))
-         (cond
-           ((process-mask? (-> proc mask) coop-p2-near)
-            (cond
-              ((< d1 (- d2 margin)) (logclear! (-> proc mask) (process-mask coop-p2-near)) 0)
-              (else 1)))
-           ((< d2 (- d1 margin)) (logior! (-> proc mask) (process-mask coop-p2-near)) 1)
-           (else 0)))))))
-
 (defun coop-nearest-player-at ((proc process) (pos vector))
-  "The player nearest to pos, with the same hysteresis as coop-nearest-player-for (coop-p2-near bit)."
+  "The player nearest to pos: proc only changes player when the other one is near-hysteresis
+   closer (coop-p2-near bit)."
   (cond
     ((not (-> *coop-players* valid 1)) 0)
     ((not (-> *coop-players* valid 0)) 1)
@@ -293,6 +271,19 @@
             (else 1)))
          ((< d2 (- d1 margin)) (logior! (-> proc mask) (process-mask coop-p2-near)) 1)
          (else 0))))))
+
+(defun coop-nearest-player-for ((proc process-drawable))
+  (let ((root (-> proc root)))
+    (cond
+      ((not (-> *coop-players* valid 1)) 0)
+      ((not (-> *coop-players* valid 0)) 1)
+      ((zero? root) 0)
+      ;; a player touching it uses it
+      ((and (process-mask? (-> proc mask) coop-touched) (>= (coop-touch-player proc) 0))
+       (let ((user (coop-touch-player proc)))
+         (if (= user 1) (logior! (-> proc mask) (process-mask coop-p2-near)) (logclear! (-> proc mask) (process-mask coop-p2-near)))
+         user))
+      (else (coop-nearest-player-at proc (-> root trans))))))
 
 (defun coop-owner-player ((proc process))
   "0 or 1 for processes owned by a player (target, daxter, cameras), -1 for world processes."
@@ -1192,6 +1183,7 @@
                  ((and (< to-cp to-other) (not flooded))
                   (set! (-> pos quad) (-> cp trans quad))
                   (quaternion-copy! quat (-> cp quat))
+                  (coop-wants-checkpoint (coop-process-player self) cp)
                   (set! cam-cp cp)
                   (format 0 "[coop] player ~D respawns at the checkpoint ~S (~,,1m away, player ~D ~,,1m)~%"
                           (+ 1 (coop-process-player self)) (-> cp name) to-cp (- 2 (coop-process-player self)) to-other))
@@ -1252,13 +1244,6 @@
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;; player 2's view
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-
-(defmacro coop-goal-address? (ptr)
-  "Is ptr an address inside the game's memory (so it can be read without crashing)? The runtime
-   protects the first 512 KB (EE_MAIN_MEM_LOW_PROTECT, runtime.cpp): a stale particle launcher
-   pointer of #x10008 crashed coop-sprite-owner in Fire Canyon (#49)."
-  `(let ((coop-addr (the-as uint ,ptr)))
-     (and (>= coop-addr #x80000) (< coop-addr #x8000000))))
 
 (defun coop-sprite-owner ((info sparticle-cpuinfo))
   "The player a 2d particle belongs to (0 or 1), or -1: the player bit of its launcher's process, or
@@ -1648,399 +1633,6 @@
        (-> tgt state)
        (!= (-> tgt state name) 'target-death)
        (!= (-> tgt state name) 'target-coop-respawn)))
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;; event log for playtests
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-
-;; Lines starting with "[coop-log]" go to the game log (also in release builds), so a playtester only
-;; has to send that file. Per player: health changes with the attacker, deaths, state changes worth
-;; knowing, level changes, and a status line every *coop-log-status-interval*.
-
-(define *coop-log?* #t)
-
-(define *coop-log-status-interval* (seconds 1))
-
-(deftype coop-log-state (structure)
-  ((health      float 2)
-   (state       symbol 2)
-   (level       symbol 2)
-   (flags       uint32 2) ;; bit 0 grabbed, bit 1 dying, bit 2 zoomer, bit 3 flut flut
-   (exists      symbol 2)
-   (levels      symbol 4) ;; names in the four *level* slots, for load/unload lines
-   (last-status time-frame)))
-
-(define *coop-log-state* (new 'global 'coop-log-state))
-
-(defun coop-log-reset ()
-  (dotimes (i 2)
-    (set! (-> *coop-log-state* health i) -1.0)
-    (set! (-> *coop-log-state* state i) #f)
-    (set! (-> *coop-log-state* level i) #f)
-    (set! (-> *coop-log-state* flags i) (the-as uint 0))
-    (set! (-> *coop-log-state* exists i) #f))
-  (dotimes (i COOP_LEVEL_SLOTS)
-    (set! (-> *coop-log-state* levels i) #f))
-  (set! (-> *coop-log-state* last-status) 0)
-  (none))
-
-(coop-log-reset)
-
-(defmacro coop-log-time ()
-  "Game time in seconds, for the start of a log line."
-  `(* 0.0033333334 (the float (current-time))))
-
-(defun coop-log-attacker-name ((tgt target))
-  "Name of the process that last attacked tgt, or ?. The handle can be 0 (an attack sent without a
-   process), so it is checked before it is followed."
-  (let ((h (-> tgt attack-info attacker)))
-    (if (and (nonzero? h) (!= h (the-as handle #f)) (coop-goal-address? (-> h process)))
-      (let ((proc (handle->process h)))
-        (if proc (-> proc name) (quote ?)))
-      (quote ?))))
-
-(defun coop-log-attack-mode ((tgt target))
-  "The mode of the last attack on tgt (a symbol), or - if there is none yet."
-  (let ((m (-> tgt attack-info mode)))
-    (if (and (coop-goal-address? m) (= (rtype-of m) symbol)) m '-)))
-
-(defun coop-log-flags ((tgt target))
-  (let ((f 0))
-    (if (logtest? (-> tgt state-flags) (state-flags grabbed)) (logior! f 1))
-    (if (logtest? (-> tgt state-flags) (state-flags dying)) (logior! f 2))
-    (if (coop-player-racing? tgt) (logior! f 4))
-    (if (coop-player-on-flut? tgt) (logior! f 8))
-    (the-as uint f)))
-
-(defun coop-log-flag-change ((i int) (old uint) (new uint) (bit int) (on string) (off string))
-  (when (!= (logtest? old bit) (logtest? new bit))
-    (format 0 "[coop-log] t=~,,1f player ~D ~S~%" (coop-log-time) (+ i 1) (if (logtest? new bit) on off)))
-  (none))
-
-;; The sky per view (#179, for #163's black sky): a line when a view's sky trouble starts, changes and
-;; ends, with the sky state, the levels and their vis in that view, and both cameras. Trouble bits:
-;; 1 a sky wanted but none drawn, 2 a level using another vis than the rule picks for this view's
-;; camera (the vis-info flag bit 31, #58), 4 the camera inside no active level's boxes. A trouble
-;; shorter than *coop-log-sky-hold* is not logged (the frame a sky is first wanted has no textures yet).
-(define *coop-log-sky-hold* (seconds 0.25))
-
-(deftype coop-log-sky-state (structure)
-  ((kinds  uint32 2) ;; trouble bits per view, this frame
-   (logged uint32 2) ;; the bits the last line logged, 0 when none is open
-   (since  time-frame 2))) ;; when the current kinds started
-
-(define *coop-log-sky* (new 'global 'coop-log-sky-state))
-
-(defun coop-log-sky-vis-used ((i int) (view int))
-  "The vis-info index the level in slot i uses in view (0 player 1, 1 player 2), or -1. Player 1's
-   choice is in the level's vis-info flags, player 2's in *coop-view-vis* outside player 2's pass."
-  (let ((lev (level-slot i)))
-    (dotimes (k 8)
-      (when (-> lev vis-info k)
-        (if (logtest? (if (zero? view) (-> lev vis-info k flags) (-> *coop-view-vis* slot i vis-use k)) #x80000000)
-          (return k)))))
-  -1)
-
-(defun coop-log-sky-inside? ((i int) (view int))
-  "Is view's camera inside the boxes of the level in slot i?"
-  (if (zero? view) (-> (level-slot i) inside-boxes?) (-> *coop-view-vis* slot i inside-boxes?)))
-
-(defun coop-log-sky-vis-want ((i int) (view int))
-  "The vis-info index the rule of level-group update picks for the level in slot i with view's
-   camera, or -1."
-  (let ((lev (level-slot i))
-        (other-inside #f))
-    (dotimes (j (-> *level* length))
-      (if (and (!= j i) (= (-> (level-slot j) status) 'active) (coop-log-sky-inside? j view)) (set! other-inside #t)))
-    (let ((k (cond
-               ((= (-> lev display?) 'display-self) (-> lev vis-self-index))
-               ((and (coop-log-sky-inside? i view) (not other-inside)) (-> lev vis-self-index))
-               (other-inside (-> lev vis-adj-index))
-               (else -1))))
-      (if (and (>= k 0) (< k 8) (-> lev vis-info k)) k -1))))
-
-(defun coop-log-sky-view-ok? ((view int))
-  "Does view have a vis state of its own for every active level (player 2's is set up in its pass)?"
-  (or (zero? view)
-      (and (coop-split-frame?)
-           (begin
-             (dotimes (i (-> *level* length))
-               (let ((lev (level-slot i))
-                     (vv (-> *coop-view-vis* slot i)))
-                 (if (and (= (-> lev status) 'active) (or (!= (-> vv bsp) (-> lev bsp)) (!= (-> vv name) (-> lev name))))
-                   (return #f))))
-             #t))))
-
-(defun coop-log-sky-kinds ((view int))
-  "The trouble bits of view this frame."
-  (let ((kinds 0)
-        (inside-any #f)
-        (vis-any #f))
-    (if (and (-> *time-of-day-context* sky) (not *sky-drawn*)) (logior! kinds 1))
-    (dotimes (i (-> *level* length))
-      (let ((lev (level-slot i)))
-        (when (= (-> lev status) 'active)
-          (if (coop-log-sky-inside? i view) (set! inside-any #t))
-          (if (-> lev vis-info 0) (set! vis-any #t)))))
-    (cond
-      ;; outside every level's boxes the choice is kept, so there is no rule to compare with
-      ((not inside-any) (if vis-any (logior! kinds 4)))
-      (else
-       (dotimes (i (-> *level* length))
-         (let ((lev (level-slot i)))
-           (if (and (= (-> lev status) 'active) (-> lev display?) (!= (coop-log-sky-vis-used i view) (coop-log-sky-vis-want i view)))
-             (logior! kinds 2))))))
-    (the-as uint kinds)))
-
-(defun coop-log-sky-camera ((view int))
-  (if (zero? view)
-    (if (nonzero? (-> *coop-context-p1* math-camera)) (-> *coop-context-p1* math-camera) *math-camera*)
-    *coop-p2-math-camera*))
-
-(defun coop-log-sky-vis-name ((lev level) (k int))
-  (cond
-    ((< k 0) "none")
-    ((= k (-> lev vis-self-index)) "own")
-    ((= k (-> lev vis-adj-index)) "adjacent")
-    (else "other")))
-
-(defun coop-log-sky-details ((view int))
-  "The rest of a sky line: the sky, the levels in view's vis, both cameras."
-  (let ((tod (the-as coop-time-of-day-context *time-of-day-context*)))
-    (format 0
-            " | sky wanted ~A drawn ~A active ~D pair ~A/~A"
-            (-> tod sky)
-            *sky-drawn*
-            (-> tod active-count)
-            (-> (level-slot (-> tod blend-slot-a)) name)
-            (-> (level-slot (-> tod blend-slot-b)) name))
-    (format 0 " interp ~,,2f tod ~,,2f" (-> tod current-interp) (-> tod time)))
-  (dotimes (i (-> *level* length))
-    (let ((lev (level-slot i)))
-      (when (!= (-> lev status) 'inactive)
-        (format 0 " | slot ~D ~A ~A ~A" i (-> lev name) (-> lev status) (-> lev display?))
-        (when (= (-> lev status) 'active)
-          (format 0
-                  " vis ~S (rule ~S) inside ~A"
-                  (coop-log-sky-vis-name lev (coop-log-sky-vis-used i view))
-                  (coop-log-sky-vis-name lev (coop-log-sky-vis-want i view))
-                  (coop-log-sky-inside? i view))))))
-  (dotimes (v 2)
-    (let ((cam (coop-log-sky-camera v)))
-      (format 0
-              " | cam~D ~,,1m ~,,1m ~,,1m"
-              (+ v 1)
-              (-> cam trans x)
-              (-> cam trans y)
-              (-> cam trans z))
-      (format 0
-              " dir ~,,2f ~,,2f ~,,2f"
-              (-> cam inv-camera-rot vector 2 x)
-              (-> cam inv-camera-rot vector 2 y)
-              (-> cam inv-camera-rot vector 2 z))))
-  (format 0 "~%")
-  (none))
-
-(defun coop-log-sky-tick ()
-  "Once per gameplay frame (coop-log-tick), after the frame before was drawn: the sky trouble of each view."
-  (let ((st *coop-log-sky*))
-    (dotimes (view 2)
-      (let ((kinds (if (coop-log-sky-view-ok? view) (coop-log-sky-kinds view) (the-as uint 0))))
-        (when (!= kinds (-> st kinds view))
-          (set! (-> st kinds view) kinds)
-          (set-time! (-> st since view)))
-        (cond
-          ((and (zero? kinds) (nonzero? (-> st logged view)))
-           (format 0 "[coop-log] t=~,,1f view ~D sky trouble over~%" (coop-log-time) (+ view 1))
-           (set! (-> st logged view) (the-as uint 0)))
-          ((and (nonzero? kinds) (!= kinds (-> st logged view)) (time-elapsed? (-> st since view) *coop-log-sky-hold*))
-           (format 0
-                   "[coop-log] t=~,,1f view ~D sky trouble~S~S~S since t=~,,1f"
-                   (coop-log-time)
-                   (+ view 1)
-                   (if (logtest? kinds 1) " no-sky" "")
-                   (if (logtest? kinds 2) " vis" "")
-                   (if (logtest? kinds 4) " outside" "")
-                   (* 0.0033333334 (the float (-> st since view))))
-           (coop-log-sky-details view)
-           (set! (-> st logged view) kinds))))))
-  (none))
-
-(defun coop-log-tick ()
-  "Once per gameplay frame (coop-update): log what changed for each player since the last frame."
-  (when *coop-log?*
-    (let ((st *coop-log-state*))
-      ;; levels loaded and unloaded
-      (dotimes (k (-> *level* length))
-        (let* ((lev (level-slot k))
-               (name (if (= (-> lev status) 'inactive) #f (-> lev name))))
-          (when (!= name (-> st levels k))
-            (format 0 "[coop-log] t=~,,1f level slot ~D: ~A -> ~A~%" (coop-log-time) k (-> st levels k) name)
-            (set! (-> st levels k) name))))
-      (dotimes (i 2)
-        (let ((tgt (coop-player-target i)))
-          (cond
-            ((not tgt)
-             (when (-> st exists i)
-               (format 0 "[coop-log] t=~,,1f player ~D is gone~%" (coop-log-time) (+ i 1))
-               (set! (-> st exists i) #f)))
-            (else
-             (when (not (-> st exists i))
-               (format 0 "[coop-log] t=~,,1f player ~D is here, health ~,,1f~%" (coop-log-time) (+ i 1) (-> tgt fact health))
-               (set! (-> st exists i) #t)
-               (set! (-> st health i) (-> tgt fact health)))
-             ;; health
-             (let ((hp (-> tgt fact health))
-                   (old (-> st health i)))
-               (when (!= hp old)
-                 (if (< hp old)
-                   (begin
-                     (format 0
-                             "[coop-log] t=~,,1f player ~D hurt: health ~,,1f -> ~,,1f by ~A (mode ~A)"
-                             (coop-log-time)
-                             (+ i 1)
-                             old
-                             hp
-                             (coop-log-attacker-name tgt)
-                             (coop-log-attack-mode tgt))
-                     (format 0 " at ~,,1m ~,,1m ~,,1m~%" (-> tgt control trans x) (-> tgt control trans y) (-> tgt control trans z)))
-                   (format 0 "[coop-log] t=~,,1f player ~D health ~,,1f -> ~,,1f~%" (coop-log-time) (+ i 1) old hp))
-                 (set! (-> st health i) hp)))
-             ;; states worth knowing
-             (let ((name (if (-> tgt next-state) (-> tgt next-state name) #f)))
-               (when (and name (!= name (-> st state i)))
-                 (case name
-                   (('target-death 'target-coop-respawn 'target-hit 'target-grab 'target-continue)
-                    (format 0 "[coop-log] t=~,,1f player ~D state ~A (was ~A)" (coop-log-time) (+ i 1) name (-> st state i))
-                    (format 0 ", last attack ~A by ~A~%" (coop-log-attack-mode tgt) (coop-log-attacker-name tgt))))
-                 (set! (-> st state i) name)))
-             ;; flags
-             (let ((old (-> st flags i))
-                   (new (coop-log-flags tgt)))
-               (when (!= old new)
-                 (coop-log-flag-change i old new 1 "is grabbed (cinematic, door, npc)" "is free again")
-                 (coop-log-flag-change i old new 2 "is dying" "is no longer dying")
-                 (coop-log-flag-change i old new 4 "is on the zoomer" "left the zoomer")
-                 (coop-log-flag-change i old new 8 "is on the flut flut" "left the flut flut")
-                 (set! (-> st flags i) new)))
-             ;; the level the player stands in
-             (let ((lev (if (-> tgt current-level) (-> tgt current-level name) #f)))
-               (when (!= lev (-> st level i))
-                 (format 0 "[coop-log] t=~,,1f player ~D enters ~A~%" (coop-log-time) (+ i 1) lev)
-                 (set! (-> st level i) lev)))))))
-      ;; status line
-      (when (time-elapsed? (-> st last-status) *coop-log-status-interval*)
-        (set-time! (-> st last-status))
-        (format 0 "[coop-log] t=~,,1f status" (coop-log-time))
-        (dotimes (i 2)
-          (let ((tgt (coop-player-target i)))
-            (if tgt
-              (begin
-                (format 0
-                        " | p~D ~A ~,,1m ~,,1m ~,,1m"
-                        (+ i 1)
-                        (-> st level i)
-                        (-> tgt control trans x)
-                        (-> tgt control trans y)
-                        (-> tgt control trans z))
-                (format 0 " hp ~,,1f ~A" (-> tgt fact health) (if (-> tgt next-state) (-> tgt next-state name) #f)))
-              (format 0 " | p~D none" (+ i 1)))))
-        (format 0 "~%"))
-      (coop-log-sky-tick)))
-  (none))
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;; route recorder (#180)
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-
-;; With the Misc option "Co-op: record route" (coop-settings.gc, off by default), every player in play
-;; gets a "[coop-rec]" line in the game log every *coop-record-interval* of game time, in single
-;; player too: position and facing, the camera's heading, the raw sticks, the buttons held and the
-;; ones pressed since the line before, the state, the level and whether the player stands on ground.
-;; The test harness turns a log into a route its autopilot walks. A "[coop-rec] start" line gives the
-;; continue point each time the recording starts: the option turned on, player 1 there again (after a
-;; boot or a loaded save) or sent to a checkpoint (target-continue).
-(define *coop-record-interval* (seconds 0.1))
-
-(defconstant COOP_RECORD_VERSION 1)
-
-(deftype coop-record-state (structure)
-  ((pressed uint32 2) ;; buttons pressed since the last line, per player
-   (last    time-frame)
-   (on?     symbol) ;; a start line was written and the option is still on
-   (state   symbol))) ;; player 1's state the frame before
-
-(define *coop-record* (new 'global 'coop-record-state))
-
-(set! (-> *coop-record* on?) #f)
-
-(set! (-> *coop-record* state) #f)
-
-(defmacro coop-record-deg (angle)
-  "An angle (65536 a turn) in degrees."
-  `(* 0.0054931640625 ,angle))
-
-(defun coop-record-camera ((i int))
-  "The camera of player i's view (player 1 in single player: the game's own)."
-  (if (and (zero? i) (not (coop-active?))) *math-camera* (coop-log-sky-camera i)))
-
-(defun coop-record-line ((i int) (tgt target))
-  (let* ((cs (-> tgt control))
-         (pad (-> cs cpad))
-         (cam-f (-> (coop-record-camera i) inv-camera-rot vector 2)))
-    (format 0
-            "[coop-rec] t=~,,2f p=~D x=~,,3f y=~,,3f z=~,,3f"
-            (coop-log-time)
-            (+ i 1)
-            (* 0.00024414062 (-> cs trans x))
-            (* 0.00024414062 (-> cs trans y))
-            (* 0.00024414062 (-> cs trans z)))
-    (format 0
-            " yaw=~,,1f cam=~,,1f lx=~D ly=~D rx=~D ry=~D"
-            (coop-record-deg (quaternion-y-angle (-> cs quat)))
-            (coop-record-deg (atan (-> cam-f x) (-> cam-f z)))
-            (-> pad leftx)
-            (-> pad lefty)
-            (-> pad rightx)
-            (-> pad righty))
-    (format 0
-            " held=#x~X pr=#x~X st=~A lev=~A gnd=~D~%"
-            (-> pad button0-abs 0)
-            (logior (-> *coop-record* pressed i) (-> pad button0-rel 0))
-            (if (-> tgt next-state) (-> tgt next-state name) #f)
-            (if (-> tgt current-level) (-> tgt current-level name) #f)
-            (if (logtest? (-> cs status) (cshape-moving-flags onsurf)) 1 0)))
-  (none))
-
-(defun coop-record-tick ()
-  "Once per frame, right after the pads are read, while the option is on (drawable.gc)."
-  (let ((st *coop-record*))
-    ;; no player 1 (title screen, loading) or player 1 sent to a checkpoint: a new start line, naming
-    ;; the continue point they come back at
-    (let* ((p1 (coop-player-target 0))
-           (name (if (and p1 (-> p1 next-state)) (-> p1 next-state name) #f)))
-      (if (or (not p1) (and (= name 'target-continue) (!= name (-> st state)))) (set! (-> st on?) #f))
-      (set! (-> st state) name))
-    (when (and (= *master-mode* 'game) (coop-player-target 0))
-      (when (not (-> st on?))
-        (set! (-> st on?) #t)
-        (set! (-> st last) 0)
-        (format 0
-                "[coop-rec] start t=~,,2f version ~D coop ~A continue ~A~%"
-                (coop-log-time)
-                COOP_RECORD_VERSION
-                (coop-active?)
-                (if (-> *game-info* current-continue) (-> *game-info* current-continue name) #f)))
-      (dotimes (i 2)
-        ;; player 2's context is only set up in co-op (its target handle is stale in single player)
-        (let ((tgt (if (or (zero? i) (coop-active?)) (coop-player-target i) (the-as target #f))))
-          (when tgt
-            (logior! (-> st pressed i) (-> tgt control cpad button0-rel 0))
-            (when (time-elapsed? (-> st last) *coop-record-interval*)
-              (coop-record-line i tgt)
-              (set! (-> st pressed i) (the-as uint 0))))))
-      (if (time-elapsed? (-> st last) *coop-record-interval*) (set-time! (-> st last)))))
-  (none))
 
 (defun coop-clone-anim-state? ((name symbol))
   "Is name a state a player is in while a cinematic animates them: on foot, on the zoomer or on the
@@ -2459,7 +2051,7 @@
   (none))
 
 (defun coop-wants-checkpoint ((p int) (cp continue-point))
-  "Player p comes back alone at the checkpoint cp (a death on a zoomer): their pair becomes cp's two
+  "Player p comes back alone at the checkpoint cp: their pair becomes cp's two
    levels, and a level cp displays is displayed, as a reload there wants them. The respawn is a
    teleport, which crosses no boundary, and the level boxes at a checkpoint can hold only one of its
    levels (firecanyon-start: Sandover stayed unloaded behind player 2, who fell through on the way
@@ -3169,7 +2761,7 @@
 (defun coop-save-settings ()
   "Write the split layout, co-op options and camera controls per player to coop-settings.gc."
   ;; the recorder writes a new start line when the option comes back on
-  (if (not (-> *coop* record-route?)) (set! (-> *coop-record* on?) #f))
+  (if (not (-> *coop* record-route?)) (coop-record-stop))
   (let ((path (coop-settings-path)))
     (pc-mkdir-file-path path)
     (let ((file (new 'stack 'file-stream path 'write)))

@@ -212,7 +212,7 @@ OpenGOAL's own save folder (`~/.config/OpenGOAL/jak1/saves` on Linux, `%APPDATA%
 on Windows, `~/Library/Application Support/OpenGOAL/jak1/saves` on macOS) to the mod's, which it finds
 through the launcher's `settings.json` (`installationDir`). It copies only single-player save files,
 never touches `saves/coop/`, and skips saves the mod already has unless `--force` (then the old file is
-kept as `.bak`). `--dry-run` shows what it would do. In the mod, load the save from "Load game", then
+kept as `.bak`, then `.bak2`, `.bak3`, ...). `--dry-run` shows what it would do. In the mod, load the save from "Load game", then
 turn co-op on in Misc Options: co-op goes on from that progress, and saving then offers the co-op
 slots.
 
@@ -239,18 +239,15 @@ Files (adapted from OG-Mod-Base, see [Attribution](#attribution)):
   (patch/minor/major) and the supported games (Jak 1 on, others off by default; co-op is Jak 1
   only, so leave them off). Its "Prep Variables" job checks the branch, checks that the co-op
   branch is merged, and computes the version.
-- `.github/workflows/mod-release-pipeline.yml`: validates `metadata.json`, tags the commit
-  (`mathieudutour/github-tag-action`, with the computed version as `custom_tag`), creates a draft
-  release, builds with the existing
+- `.github/workflows/mod-release-pipeline.yml`: validates `metadata.json`, builds with the existing
   `windows-build-clang.yaml`, `linux-build-clang.yaml` and `macos-build.yaml` using the
   `Release-*-clang-static` presets (tests included), bundles with
-  `.github/scripts/releases/extract_mod_build_{windows,unix}.sh`, uploads
-  `windows-<tag>.zip`, `linux-<tag>.tar.gz`, `macos-intel-<tag>.tar.gz` and `metadata.json`, and
-  publishes the release.
+  `.github/scripts/releases/extract_mod_build_{windows,unix}.sh`, starts the programs of each bundle
+  on its own system ("Start the ... bundle"), and only then creates the tag and the release with
+  `windows-<tag>.zip`, `linux-<tag>.tar.gz`, `macos-intel-<tag>.tar.gz` and `metadata.json`.
 
-The shared build workflows were not changed: they already have the inputs (`cmakePreset`,
-`cachePrefix`, `uploadArtifacts`) and the artifact names (`opengoal-<os>-static`) the pipeline
-uses.
+The shared build workflows have one added input, `versionTag`: the version the binaries report. It is
+set as a tag in the build's own checkout, because the real tag doesn't exist yet.
 
 ### One-time setup on GitHub
 
@@ -266,8 +263,8 @@ uses.
 3. **Permissions.** The workflow asks for `contents: write` itself, which is enough to create the
    tag and the release with the default "Read repository contents" setting. Only if tagging fails
    with HTTP 403, set Settings > Actions > General > Workflow permissions to "Read and write".
-4. If you restrict which actions may run, allow `actions/*`, `mathieudutour/github-tag-action`,
-   `hendrikmuhs/ccache-action` and `ilammy/msvc-dev-cmd`.
+4. If you restrict which actions may run, allow `actions/*`, `hendrikmuhs/ccache-action` and
+   `ilammy/msvc-dev-cmd`.
 
 ### What gets released
 
@@ -291,26 +288,18 @@ before cutting the real release (`gh run download <run id> -n release-dry-run`, 
 - Releases can only be cut from `master` and `feature/jak1-local-splitscreen`
   (`ALLOWED_BRANCHES` in `cut-release.yaml`); a run on any other branch stops in "Prep Variables".
 - The bump you pick decides the version: "Prep Variables" takes the highest `vX.Y.Z` tag
-  (pre-release tags such as `v1.0.0-rc.1` are ignored), applies the bump and passes the result to
-  the tag action as `custom_tag`. Without that, `github-tag-action` would let commit messages since
-  the last tag decide whenever one follows the conventional-commit style (`fix:` gives patch,
-  `feat:` minor, `BREAKING CHANGE` major; upstream has such commits, e.g. "fix: typo in
-  decompression error checking (#4370)"), and the choice would only be a fallback. The run log of
-  "Prep Variables" shows `Latest release tag: ...; <bump> bump: v<version>`.
+  (pre-release tags such as `v1.0.0-rc.1` are ignored) and applies the bump. Its run log shows
+  `Latest release tag: ...; <bump> bump: v<version>`.
 - The fork has no tags yet, so the first release is `v0.0.1`, `v0.1.0` or `v1.0.0` for
   patch/minor/major. If you ever push upstream's tags to the fork, versions continue from
   upstream's latest `vX.Y.Z`.
-- The allowed branches are also passed to the tag action as `releaseBranches`, as in the template
-  (it only matters if `custom_tag` is ever left empty: the action would then treat other branches
-  as pre-release branches and tag `v0.0.1-<branch>.0`, `.1`, ...).
-- The tag is created before the builds, so the binaries report it as their revision (`BUILT_TAG`:
-  `gk --version`, and the build revision the game draws on screen). This fork has no OG-Mod-Base
-  `mod-settings.gc`, so `replace-mod-version-timestamp.py` finds nothing to replace.
+- The binaries report the version as their revision (`BUILT_TAG`: `gk --version`, and the build
+  revision the game draws on screen). This fork has no OG-Mod-Base `mod-settings.gc`, so
+  `replace-mod-version-timestamp.py` finds nothing to replace.
 - Expect a long run: three builds with tests (Windows up to 60 min, macOS Intel up to 120 min). A
   failing test on any platform blocks the release.
-- If a build or bundle job fails, use "Re-run failed jobs" in the same run: it reuses the tag. A
-  new run bumps the version again (the failed run's tag counts as the latest) and leaves the failed
-  draft release and its tag behind; delete both first.
+- If a job fails, nothing was tagged or released: use "Re-run failed jobs", or start a new run, which
+  gets the same version.
 - Don't run upstream's "🏭 Draft Release" workflow on the fork.
 
 ### Installing a release
@@ -472,9 +461,9 @@ ISC licence, Copyright (c) OpenGOAL Team, the same licence and copyright holder 
 
 | File | Origin |
 | --- | --- |
-| `.github/workflows/cut-release.yaml` | adapted: binaries always built from this repository (the `binary_source` input is gone), `releaseBranches` set and limited to `master` / `feature/jak1-local-splitscreen`, merge check for the co-op branch, version computed from the bump and passed as `customTag` |
-| `.github/workflows/mod-release-pipeline.yml` | copied; `actions/checkout`, `upload-artifact`, `download-artifact` at the versions this repository uses; optional `customTag` input passed to the tag action as `custom_tag`; `dryRun` input (no tag, no release, assets as a workflow artifact); bundle jobs download their build artifact by name |
-| `.github/scripts/create-mod-release/*.py` | copied unchanged (`bundle-*.py` and `common.py` are only used by the "no build" path, which `cut-release.yaml` no longer selects) |
+| `.github/workflows/cut-release.yaml` | adapted: binaries always built from this repository (the `binary_source` input is gone), releases limited to `master` / `feature/jak1-local-splitscreen`, merge check for the co-op branch, version computed from the bump and passed as `customTag` |
+| `.github/workflows/mod-release-pipeline.yml` | adapted: `actions/*` at the versions this repository uses; always builds the binaries (the "no build" path and the skip inputs are gone); version from `customTag`; `dryRun` input; bundle jobs download their build artifact by name; every bundle is started before the release; tag and release are created last, by `gh` |
+| `.github/scripts/create-mod-release/emit-metadata.py` | copied unchanged |
 | `.github/scripts/releases/extract_mod_build_{unix,windows}.sh` | copied, plus the ffmpeg libraries and their licence |
 | `.github/scripts/releases/replace-mod-version-timestamp.py` | copied unchanged |
 | `.github/schemas/README.md`, `.github/schemas/mods/v2/*` | copied unchanged |

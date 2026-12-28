@@ -13,7 +13,7 @@ saves of the Jak 1 you played before. This script copies them over:
 In the mod, load the save from the normal "Load game" menu, then turn co-op on (Options > Game
 Options > Misc Options > Local co-op). Co-op saves stay in their own folder (saves/coop/) and are
 never touched by this script. Existing saves in the mod are only replaced with --force (the old file
-is kept as <name>.bak).
+is kept as <name>.bak, then .bak2, .bak3, ...).
 
 Python 3.9+ and the standard library only. Examples (from the repository root):
 
@@ -76,6 +76,14 @@ def save_files(saves_dir: Path) -> list[Path]:
     return out
 
 
+def free_backup_name(save: Path) -> Path:
+    """<save>.bak, or <save>.bak2, .bak3, ...: an earlier backup is never overwritten."""
+    bak, n = save.with_name(save.name + ".bak"), 2
+    while bak.exists():
+        bak, n = save.with_name(f"{save.name}.bak{n}"), n + 1
+    return bak
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--from-dir", type=Path, help="saves folder of the official Jak 1 (default: OpenGOAL's own)")
@@ -110,7 +118,7 @@ def main() -> int:
         if not args.dry_run:
             dest.parent.mkdir(parents=True, exist_ok=True)
             if dest.exists():
-                shutil.copy2(dest, dest.with_name(dest.name + ".bak"))
+                shutil.copy2(dest, free_backup_name(dest))
             shutil.copy2(f, dest)
         copied += 1
     print(f"{copied} file(s) {'to copy' if args.dry_run else 'copied'}, {skipped} skipped."
