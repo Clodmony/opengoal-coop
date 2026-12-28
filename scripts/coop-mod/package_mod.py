@@ -6,6 +6,7 @@ The archive has the same layout as the GitHub release assets made by
 .github/workflows/mod-release-pipeline.yml with .github/scripts/releases/extract_mod_build_*.sh:
 
     gk, goalc, extractor                    (gk.exe, goalc.exe, extractor.exe on Windows)
+    libavcodec, libavformat, libavutil      (the ffmpeg libraries gk loads from its own folder)
     data/launcher/error-code-metadata.json
     data/decompiler/config/...
     data/goal_src/...
@@ -61,7 +62,7 @@ import zlib
 from pathlib import Path
 
 # --------------------------------------------------------------------------------------------------
-# Layout (keep in sync with .github/scripts/releases/extract_mod_build_unix.sh, lines 23-35)
+# Layout (keep in sync with .github/scripts/releases/extract_mod_build_unix.sh, lines 25-40)
 # --------------------------------------------------------------------------------------------------
 
 # (path in the repository, path in the archive); only git-tracked files below these are packaged
@@ -73,6 +74,8 @@ DATA_TREES = [
     ("custom_assets", "data/custom_assets"),
 ]
 DATA_FILES = [
+    # the LGPL wants its text shipped with the ffmpeg libraries
+    ("third-party/ffmpeg/COPYING.LGPLv2.1", "data/licenses/ffmpeg-COPYING.LGPLv2.1"),
     (".github/scripts/releases/error-code-metadata.json", "data/launcher/error-code-metadata.json"),
 ]
 EMPTY_DIRS = ["data/log"]
@@ -80,6 +83,16 @@ EMPTY_DIRS = ["data/log"]
 BINARIES = ["gk", "goalc", "extractor"]
 # where CMake puts each binary when it does not use a flat bin/ folder (Linux, macOS)
 BINARY_SUBDIR = {"gk": "game", "goalc": "goalc", "extractor": "decompiler"}
+
+# the prebuilt ffmpeg libraries (third-party/ffmpeg) gk loads from its own folder; the build copies
+# them next to gk. The versions are in third-party/ffmpeg/CMakeLists.txt.
+_MACOS_LIBS = ["libavcodec.63.dylib", "libavformat.63.dylib", "libavutil.61.dylib"]
+RUNTIME_LIBS = {
+    "linux": ["libavcodec.so.63", "libavformat.so.63", "libavutil.so.61"],
+    "windows": ["avcodec-63.dll", "avformat-63.dll", "avutil-61.dll"],
+    "macos-intel": _MACOS_LIBS,
+    "macos-arm": _MACOS_LIBS,
+}
 
 PLATFORMS = {
     # name: (executable suffix, archive extension, expected binary format)
@@ -226,7 +239,7 @@ def check_entry(name, is_dir, platform):
             return None
     else:
         if "/" not in name:
-            if name in [b + exe for b in BINARIES]:
+            if name in [b + exe for b in BINARIES] + RUNTIME_LIBS[platform]:
                 return None
             return "unexpected file at the archive root"
         if name in [dst for _, dst in DATA_FILES]:
@@ -323,6 +336,11 @@ def find_binary(bin_dir, name, exe):
         if cand.is_file():
             return cand
     return None
+
+
+def needed_runtime_libs(platform, gk_image):
+    """The RUNTIME_LIBS this gk loads (their names are in its import table)."""
+    return [lib for lib in RUNTIME_LIBS[platform] if lib.encode() in gk_image]
 
 
 def read_cmake_cache(bin_dir):
@@ -667,18 +685,16 @@ VERDICT_TEXT = {
 
 def assess_portability(platform, images, folder_files=None, cache=None):
     """Judge from the binaries themselves which libraries they need.
-    images: {name: bytes}; folder_files: {name: lower-case file names next to that binary} when
+    images: {name: bytes}, the RUNTIME_LIBS of the package included; folder_files: {name: lower-case file names next to that binary} when
     packaging from a build folder; cache: CMakeCache values (only used when the binaries cannot
     be read). Returns (verdict, notes, warnings, requirements): verdict is 'static' (only system
     libraries), 'dynamic' or 'unknown'; requirements the highest GLIBC/GLIBCXX versions (Linux)."""
     notes, warnings, requirements = [], [], {}
     verdict = None
     exe = PLATFORMS[platform][0]
-    for name in BINARIES:
-        img = images.get(name)
-        if img is None:
-            continue
-        label = name + exe
+    shipped = [n for n in images if n in RUNTIME_LIBS[platform]]
+    for name, img in images.items():
+        label = name if name in shipped else name + exe
         try:
             parsed = (elf_dynamic_info(img) if platform == "linux" else pe_imports(img)
                       if platform == "windows" else macho_dylibs(img, PLATFORMS[platform][2]))
@@ -690,8 +706,11 @@ def assess_portability(platform, images, folder_files=None, cache=None):
             needed, runpath, versions = parsed
             for key, value in max_symbol_versions(versions).items():
                 requirements[key] = max(requirements.get(key, ()), value)
-            odd = [lib for lib in needed if not SYSTEM_LIB_RE.match(lib)]
-            abs_rp = [r for r in runpath if not r.startswith("$ORIGIN")]
+            odd = [lib for lib in needed if not SYSTEM_LIB_RE.match(lib) and lib not in shipped]
+            # CMake adds the source folder of the ffmpeg libraries after $ORIGIN;
+            # it holds nothing else gk needs
+            abs_rp = [] if runpath[:1] == ["$ORIGIN"] else [
+                r for r in runpath if not r.startswith("$ORIGIN")]
             if odd or abs_rp:
                 verdict = "dynamic"
                 notes.append("{} needs {} (RUNPATH {})".format(
@@ -699,7 +718,7 @@ def assess_portability(platform, images, folder_files=None, cache=None):
             elif verdict is None:
                 verdict = "static"
         elif platform == "windows":
-            imports = parsed
+            imports = [d for d in parsed if d.lower() not in shipped]
             local = [d for d in imports if folder_files and d.lower() in folder_files.get(name, ())]
             other = [d for d in imports if d not in local and d.lower() not in WINDOWS_SYSTEM_DLLS
                      and not re.match(r"^(api|ext)-ms-", d, re.IGNORECASE)]
@@ -714,7 +733,8 @@ def assess_portability(platform, images, folder_files=None, cache=None):
                                 .format(label, shorten(other, 6)))
         else:
             dylibs, rpaths = parsed
-            odd = [d for d in dylibs if not d.startswith(("/usr/lib/", "/System/Library/"))]
+            odd = [d for d in dylibs if not d.startswith(("/usr/lib/", "/System/Library/"))
+                   and d not in ["@rpath/" + lib for lib in shipped]]
             if odd:
                 verdict = "dynamic"
                 rp = " (LC_RPATH {})".format(shorten(rpaths)) if rpaths else ""
@@ -833,11 +853,13 @@ def list_data_files(repo):
     return present, missing, errors
 
 
-def build_plan(repo, files, binaries, platform, version, timestamp):
+def build_plan(repo, files, binaries, libs, platform, version, timestamp):
     errors, entries = [], []
     exe = PLATFORMS[platform][0]
     for name in BINARIES:
         entries.append(Entry(name + exe, source=binaries[name], mode=0o755))
+    for name, path in libs.items():
+        entries.append(Entry(name, source=path, mode=0o755))
 
     for path, mode, dst in files:
         if mode in ("120000", "160000"):
@@ -958,6 +980,10 @@ def check_entries(records, platform, games, content_reader=None):
     for r in required:
         if by_name.get(r, (None,))[0] != "file":
             errors.append("missing required file: " + r)
+    if content_reader is not None and by_name.get("gk" + exe, (None,))[0] == "file":
+        for lib in needed_runtime_libs(platform, content_reader("gk" + exe, None)):
+            if by_name.get(lib, (None,))[0] != "file":
+                errors.append("missing library that gk{} loads: {}".format(exe, lib))
     if content_reader is not None:
         for g in games:
             gp = "data/goal_src/{}/game.gp".format(g)
@@ -976,7 +1002,7 @@ def check_entries(records, platform, games, content_reader=None):
         for name, kind, _, _ in records:
             if kind != "file":
                 continue
-            if name in [b + exe for b in BINARIES]:
+            if name in [b + exe for b in BINARIES] + RUNTIME_LIBS[platform]:
                 fmt = binary_format_bytes(content_reader(name, 4096))
                 if not format_matches(fmt, fmt_expected):
                     errors.append("{}: {} binary, expected {}".format(name, fmt, fmt_expected))
@@ -1156,6 +1182,7 @@ def verify_archive(path, platform, games, extract_test, verbose):
         exe = PLATFORMS[platform][0]
         names = {r[0] for r in records if r[1] == "file"}
         images = {b: reader.read(b + exe) for b in BINARIES if b + exe in names}
+        images.update({lib: reader.read(lib) for lib in RUNTIME_LIBS[platform] if lib in names})
         if not errors and extract_test:
             with tempfile.TemporaryDirectory(prefix="coop-mod-check-") as tmp:
                 reader.extract_to(tmp)
@@ -1364,6 +1391,12 @@ def run_package(args):
     for name, path in binaries.items():
         with open(path, "rb") as f:
             images[name] = f.read()
+    libs = {lib: binaries["gk"].parent / lib
+            for lib in needed_runtime_libs(platform, images["gk"])}
+    absent = [str(path) for path in libs.values() if not path.is_file()]
+    if absent:
+        raise PackageError("gk loads libraries that are not next to it: " + ", ".join(absent))
+    images.update({lib: path.read_bytes() for lib, path in libs.items()})
     folder_files = None
     if platform == "windows":
         folder_files = {name: {p.name.lower() for p in path.parent.iterdir()
@@ -1503,7 +1536,7 @@ def run_package(args):
             info("NOTE: {} contain the build path {} (compiled-in source file names), which shows "
                  "your user name. Fine for your own use; to share, prefer the GitHub release.".format(
                      ", ".join(n + exe for n in leaked), repo))
-        entries, plan_errors = build_plan(repo, files, staged_bins, platform, version, timestamp)
+        entries, plan_errors = build_plan(repo, files, staged_bins, libs, platform, version, timestamp)
 
         records = plan_records(entries)
         plan_files = [e for e in entries if not e.is_dir]

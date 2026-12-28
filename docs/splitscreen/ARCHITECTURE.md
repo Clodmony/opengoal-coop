@@ -1,7 +1,8 @@
 # Jak 1 local split-screen co-op: architecture
 
 > Written with AI assistance (AI-assisted). Paths and line numbers were verified against upstream
-> commit `efb21c3e` (open-goal/jak-project, 2026-09-30) plus the commits on this branch.
+> commit `efb21c3e` (open-goal/jak-project, 2026-09-30) plus the commits on this branch; upstream was
+> last merged at `b41d85cd` (2026-12-27, #184), which can shift line numbers.
 
 ## Requirements this design satisfies
 

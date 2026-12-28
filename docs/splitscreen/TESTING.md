@@ -16,6 +16,12 @@ still unverified.
 | Test suite | `./test.sh` | 1669 passed | 1689 passed |
 | Type consistency (Jak 1/2/3/X) | part of `./test.sh` | pass | pass |
 
+After the merge of upstream `b41d85cd` (2026-12-28, #184; static build in an Ubuntu 22.04 container):
+1320 Jak 1 targets, 1693 tests passed, compatibility check ok, 1393 of 1408 checks in the 86
+scenarios. The 15 failures (7 scenarios) were rerun: six scenarios then passed, two of them (Snowy Mountain, Lava
+Tube) after a correction to the scenario; Rock Village failed one check again, at a spot where it also
+failed in most runs before the merge.
+
 The test suite builds the engine and loads it into a real GOAL runtime (`WithGameTests`), which runs
 the load-time code of every edited engine file (this caught a load-order crash during development).
 It also compiles all Jak 2/3/X code, which caught an edit to a file shared with Jak 2/3.
@@ -55,6 +61,10 @@ cmake -B build --preset=Release-linux-clang && cmake --build build -j8
 ./build/goalc/goalc --game jak1     # then at the g > prompt: (mi)
 ./build/game/gk -v --game jak1 -- -boot -fakeiso -debug    # task boot-game
 ```
+
+The decompiler takes a parent folder named `jak-project` for the repository (a worktree under
+`.../jak-project/<name>/`). It has no `--proj-path`: put a link `data` to the worktree next to the
+binary (`ln -s <worktree> build/decompiler/data`).
 
 PAL (or another non-NTSC) disc: the decompiler config and the folder names differ.
 `goalc --cmd` ignores `goal_src/user/<name>/repl-config.json`, and the test-zone custom level
