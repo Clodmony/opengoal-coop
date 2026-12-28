@@ -288,6 +288,11 @@ the same behaviour as the existing PC "force actors" option, without changing th
   under a rising hazard), or the checkpoint when there is none or it is nearer (#191). The 3 s don't
   run while a scene, a talk, a warp gate or a death has the partner (`coop-target-free?`): the dead
   player waits until they are free again.
+- A missing player 2 (co-op just started, or the level they were in went away) appears by the same rule
+  (`coop-update` calls `coop-respawn-place` with player 1 as both players): next to player 1 once they
+  stand on something, after 3 s of player 1 hanging or in the air on their last safe ground, or at the
+  checkpoint when there is none (#195). While player 1 rides a zoomer or flut flut it waits for them to
+  touch the ground.
 - A death on a zoomer or flut flut is noted (`coop-racer-note-death`) so the respawn puts the player
   back on one. The note belongs to that target: `init-target` drops it (`coop-racer-forget-death`), so
   a reload after both died doesn't leave it for a later death in another level. A zoomer remount with
