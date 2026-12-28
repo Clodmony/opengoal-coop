@@ -340,16 +340,7 @@
   (let ((frame (-> *display* frames (-> *display* on-screen))))
     (with-coop-player2-group frame
       (upload-textures *texture-pool*)
-      (let ((bucket 6))
-        (while (>= (bucket-id debug2) bucket)
-          (default-end-buffer
-            (the-as bucket-id bucket)
-            (new 'static 'gs-zbuf :zbp #x130 :psm (gs-psm ct24))
-            (new 'static 'gs-test :zte #x1 :ztst (gs-ztest greater-equal))
-            )
-          (+! bucket 1)
-          )
-        )
+      (end-normal-buckets)
       )
     )
   (none)

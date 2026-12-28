@@ -14,10 +14,9 @@
 (deftype coop-settings (structure)
   ((active? symbol) ;; player contexts installed, player 2 may exist
    (views   int32)  ;; views of the frame being drawn
-   (p2-pad  int32)  ;; cpad index of player 2
    ))
 
-(define *coop* (new 'static 'coop-settings :active? #f :views 1 :p2-pad 1))
+(define *coop* (new 'static 'coop-settings :active? #f :views 1))
 
 (defmacro coop-active? ()
   "Is local co-op running?"
@@ -25,7 +24,7 @@
 
 (defmacro coop-pad ()
   "The pad number of the player whose context the code runs in (0 without co-op)."
-  `(if (zero? *coop-player*) 0 (-> *coop* p2-pad))
+  `*coop-player*
   )
 
 (defmacro coop-player-cpad ()
