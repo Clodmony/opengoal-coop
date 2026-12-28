@@ -500,6 +500,10 @@
        ;; onsurf too: a flut flut standing in shallow water (Boggy Swamp) is onsurf but never onground
        (logtest? (-> tgt control status) (cshape-moving-flags onground onsurf))))
 
+;; How far above the ground a player is put. Not more: half a metre up reached into the camera zone of the
+;; sage's hut over a ledge outside it, and the view started inside the hut (#200).
+(defconstant COOP_SPAWN_LIFT (meters 0.1))
+
 (defun coop-safe-position-near ((tgt target) (result vector))
   "A safe position next to tgt: its last known safe ground, or its own position when that is unset or
    stale (it isn't updated on platforms, elevators, boats or water, and can be far behind)."
@@ -538,7 +542,7 @@
                      (< (fabs (- (-> tri intersect y) (-> result y))) (meters 1)))
             (set! (-> result quad) (-> tri intersect quad))
             (set! found #t))))))
-  (+! (-> result y) (meters 0.5))
+  (+! (-> result y) COOP_SPAWN_LIFT)
   result)
 
 (defun coop-spawn-player2 ((pos vector))
@@ -974,6 +978,8 @@
   "Is tgt coming out of a warp gate?"
   (and tgt (-> tgt state) (= (-> tgt state name) 'target-warp-in)))
 
+(define-extern coop-respawn-place-camera (function target target continue-point vector none))
+
 (defstate target-coop-spawn (target)
   :event target-generic-event-handler
   :exit
@@ -995,18 +1001,17 @@
       (cam-start #f)
       (suspend)
       (suspend)
-      ;; start the camera where player 1's camera is relative to player 1
-      (let ((p1 (coop-player-target 0))
-            (p1-cam (the-as camera-combiner (handle->process (-> *coop-context-p1* combiner-handle)))))
-        (when (and *camera-combiner* p1 p1-cam)
-          (vector+! (-> *camera-combiner* trans) (-> self control trans) (vector-! (new 'stack-no-clear 'vector) (-> p1-cam trans) (-> p1 control trans)))
-          (matrix-copy! (-> *camera-combiner* inv-camera-rot) (-> p1-cam inv-camera-rot))))
+      ;; start the camera where player 1's camera is relative to player 1, as after a respawn
+      (let ((p1 (coop-player-target 0)))
+        (if (and p1 (handle->process (-> *coop-context-p1* combiner-handle)))
+          (coop-respawn-place-camera self p1 (the-as continue-point #f) (the-as vector #f))))
       (send-event *camera* 'change-target self)
       (send-event *camera* 'no-intro)
       (send-event *camera* 'clear-entity)
       (send-event *camera* 'force-blend 0)
       (send-event *camera* 'change-state cam-fixed 0)
       (send-event *camera* 'change-state cam-string 0)
+      (send-event *camera* 'teleport)
       (ja-channel-set! 1)
       (ja :group! eichar-stance-loop-ja)
       (suspend)
@@ -1080,10 +1085,46 @@
        (if sidekick (logclear! (-> (the-as process-drawable sidekick) draw status) (draw-status hidden))))))
   (none))
 
+(defun coop-camera-turn-to-open ((tgt target) (cam camera-combiner))
+  "Turn cam around tgt, by as little as possible, to a side where a wall doesn't come between them. The
+   camera's own search (cam-string-find-position-rel!) only looks from the player outwards, and walls are
+   one-sided: over a ledge by the sage's hut the camera went through the wall and stayed behind it for
+   10 s (#200). So look both ways, as wide as its line of sight is (1 m) and past the camera: a wall
+   just behind it draws it through too. No open side: left as it is."
+  (let ((head (new 'stack-no-clear 'vector))
+        (back (new 'stack-no-clear 'vector))
+        (move (new 'stack-no-clear 'vector))
+        (end (new 'stack-no-clear 'vector))
+        (turn (new 'stack-no-clear 'matrix))
+        (rot (new 'stack-no-clear 'matrix))
+        (tri (new 'stack-no-clear 'collide-tri-result))
+        (pat (new 'static 'pat-surface :nocamera #x1))
+        (kinds (collide-kind background cak-3 wall-object ground-object cak-14)))
+    (set! (-> head quad) (-> tgt control trans quad))
+    (+! (-> head y) (-> *CAMERA_MASTER-bank* target-height))
+    (vector-negate! back (-> cam inv-camera-rot vector 2))
+    (set! (-> back y) 0.0)
+    (vector-normalize! back (+ (meters 2) (-> *CAMERA-bank* default-string-min-z)))
+    (set! (-> back y) (-> *CAMERA-bank* default-string-min-y))
+    ;; 0, 30, -30, 60, -60, ... 180 degrees
+    (dotimes (i 12)
+      (matrix-axis-angle! turn (new 'static 'vector :y -1.0 :w 1.0) (* (if (logtest? i 1) 5461.3335 -5461.3335) (the float (/ (+ i 1) 2))))
+      (vector-matrix*! move back turn)
+      (vector+! end head move)
+      (when (< (fill-and-probe-using-line-sphere *collide-cache* head move (meters 1) kinds tgt tri pat) 0.0)
+        (vector-negate! move move)
+        (when (< (fill-and-probe-using-line-sphere *collide-cache* end move (meters 1) kinds tgt tri pat) 0.0)
+          (when (> i 0)
+            (set! (-> cam trans quad) (-> end quad))
+            (matrix*! rot (-> cam inv-camera-rot) turn)
+            (matrix-copy! (-> cam inv-camera-rot) rot))
+          (return #t)))))
+  #f)
+
 (defun coop-respawn-place-camera ((tgt target) (other target) (cp continue-point) (offset vector))
-  "Before a respawned player's camera starts over (cam-string, teleport): put their camera combiner where
-   a camera belongs at the new spot. Next to the other player: where the other player's camera is
-   relative to them, with its rotation (the respawn faces their way). At a checkpoint: its camera.
+  "Before a spawned or respawned player's camera starts over (cam-string, teleport): put their camera
+   combiner where a camera belongs at the new spot. Next to the other player: where the other player's
+   camera is relative to them, with its rotation (the respawn faces their way), turned away from a wall. At a checkpoint: its camera.
    Otherwise (a vehicle death's checkpoint): offset from the new spot, rotation kept. The combiner had
    stayed at the death spot, and its teleport aimed from there: the view came back looking up from the
    ground, or rose more than 20 m over the player first after a long move (#164)."
@@ -1102,7 +1143,8 @@
            (set-vector! (-> rot vector 2) (-> src 6) (-> src 7) (-> src 8) 0.0)))
         ((and other-cam (not cp))
          (vector+! (-> cam trans) (-> tgt control trans) (vector-! (new 'stack-no-clear 'vector) (-> other-cam trans) (-> other control trans)))
-         (matrix-copy! (-> cam inv-camera-rot) (-> other-cam inv-camera-rot)))
+         (matrix-copy! (-> cam inv-camera-rot) (-> other-cam inv-camera-rot))
+         (coop-camera-turn-to-open tgt cam))
         (else (vector+! (-> cam trans) (-> tgt control trans) offset)))))
   (none))
 
@@ -1156,7 +1198,7 @@
                    0.0)
                (= (-> tri pat event) (pat-event none)))
       (set! (-> result quad) (-> tri intersect quad))
-      (+! (-> result y) (meters 0.5))
+      (+! (-> result y) COOP_SPAWN_LIFT)
       #t)))
 
 (defun coop-respawn-place ((tgt target) (other target) (waited symbol) (ground vector))

@@ -276,7 +276,10 @@ the same behaviour as the existing PC "force actors" option, without changing th
   #164). On the move `coop-respawn-place-camera` puts the player's camera combiner where the other
   player's camera is relative to them (at a checkpoint: its camera; after a vehicle death: the old
   offset), then the camera starts over (`cam-fixed`, `cam-string`, `teleport`, as a checkpoint
-  continue does). The respawn gives the game's invulnerability after a hit (`hit-invulnerable-timeout`,
+  continue does). Player 2's first spawn places its camera with the same function. Next to the other
+  player it is turned to a side with no wall in between (`coop-camera-turn-to-open`: walls are one-sided,
+  the game's own search looks only from the player outwards), and players are put 0.1 m above the
+  ground (`COOP_SPAWN_LIFT`): higher up they can be in a camera zone that starts over the ground (#200). The respawn gives the game's invulnerability after a hit (`hit-invulnerable-timeout`,
   3 s). If both are down, the original
   single checkpoint reload runs once. If co-op is stopped while a player waits to respawn, that
   player finishes the original death (checkpoint reload).
