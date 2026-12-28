@@ -48,6 +48,12 @@
      )
   )
 
+(declare-type continue-point basic)
+(define-extern *coop-continue* continue-point) ;; init-target's mark for a player who comes back beside the other one
+(define-extern coop-dies-alone? (function process symbol object))
+(define-extern coop-respawn (function process none))
+(define-extern coop-start-player2 (function none))
+(define-extern coop-switch-context (function int int))
 (define-extern coop-kill-camera-processes (function none))
 (define-extern coop-want-split? (function symbol))
 (define-extern coop-draw-player2-view (function none))

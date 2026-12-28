@@ -4,7 +4,7 @@
   JAK2_TEST_INSTANCE=<4-7> jak2_test.py serve &       compiler and game of this worktree, until `quit`
   jak2_test.py boot                                   compile what changed, (re)start the game, connect
   jak2_test.py eval '<goal form>' [seconds]           run one form, print its output
-  jak2_test.py test [pads views drive]                the checks (all without names); exit code 1 on a failure
+  jak2_test.py test [pads views drive death]          the checks (all without names); exit code 1 on a failure
   jak2_test.py shot <out.png>                         a picture of the running game
   jak2_test.py quit
 
@@ -226,6 +226,89 @@ def test_drive(pads):
     time.sleep(3)
     s = state().get(2, ("gone",))[0]
     check("player 2 gets off", s != "gone" and "pilot" not in s, s)
+
+
+def settings():
+    """The shared settings and the session's death count"""
+    return ev("""(begin (format #t "@S ~A ~A ~A" (-> *setting-control* user-current allow-progress)
+      (-> *setting-control* user-current allow-pause) (-> *setting-control* cam-current mode-name))
+      (format #t " ~D ~f ~D~%" (logand (-> *setting-control* user-current process-mask) (process-mask enemy platform projectile death))
+      (-> *setting-control* user-current bg-a) (-> *game-info* total-deaths)))""").split("@S ")[-1].split("\n")[0].split()
+
+
+NORMAL = ["#t", "#t", "cam-string", "0", "0.0000"]
+
+
+def kill(player, mode):
+    ev(f"""(let ((p (coop-player-target {player - 1}))) (set! (-> p fact health) 0.0)
+      (send-event p 'attack-invinc #f (static-attack-info ((id (new-attack-id)) (mode '{mode}) (damage 10.0)))) 0)""")
+
+
+def standing(limit, *players):
+    """The state as soon as these players stand, or after `limit` seconds"""
+    end = time.monotonic() + limit
+    while True:
+        s = state()
+        if not s and "@UP" not in ev('(format #t "@UP~%")', 5):
+            sys.exit("FAIL: no players, is the game gone?")
+        if all(s.get(p, ("",))[0] == "target-stance" for p in players) or time.monotonic() > end:
+            return s
+        time.sleep(0.2)
+
+
+def test_death(pads):
+    """One player's death leaves the other alone, both dead start again once, start brings both."""
+    go("atoll-start")
+    # on top of a wall, no ground to either side
+    ev("""(begin (coop-stop) (quaternion-identity! (-> *target* control quat-for-control)) (move-to-point! (-> *target* control)
+      (new 'static 'vector :x (meters 550.78) :y (meters 9.3) :z (meters -835.0) :w 1.0)) 0)""")
+    time.sleep(0.5)
+    ev("(begin (coop-start) 0)")
+    b = standing(5, 1, 2)
+    gap = dist({1: b[1]}, {1: b[2]}, 1) if len(b) == 2 else -1
+    check("co-op starts at an edge: player 2 on player 1's place", 0 <= gap < 1.2, f"({gap:.1f} m apart)")
+    go("atoll-start")
+    checkpoint = state()
+    # there and back: the enemies are not far from the checkpoint
+    for me, mode, way in ((2, "endlessfall", 1.0), (2, "generic", -1.0), (1, "endlessfall", 1.0), (1, "generic", -1.0)):
+        other = 3 - me
+        pads[other - 1].stick("l", 0.0, way)
+        time.sleep(0.8)
+        pads[other - 1].neutral()
+        time.sleep(0.6)
+        # the enemies fight on while the other is dead, a hit would move the one who stays
+        ev(f"(begin (target-timed-invulnerable (seconds 20) (coop-player-target {other - 1}) 1) 0)")
+        a, before = state(), settings()
+        kill(me, mode)
+        time.sleep(0.6)
+        dying, during = state(), settings()
+        b = standing(10, 1, 2)
+        time.sleep(0.3)
+        name = f"player {me} dies ({mode})"
+        check(f"{name}: the world goes on meanwhile", "death" in dying.get(me, ("",))[0] and during[0] == "#t" and
+              during[3] == "0" and (me == 1 or during[2] == "cam-string"), f"({dying.get(me, ('gone',))[0]} {during})")
+        gap = dist({1: b[1]}, {1: b[2]}, 1) if len(b) == 2 else -1
+        check(f"{name}: the other stays, they come back beside them", 0 <= dist(a, b, other) < 0.5 and 0 <= gap < 3,
+              f"(other moved {dist(a, b, other):.1f} m, {gap:.1f} m apart)")
+        after = settings()
+        check(f"{name}: settings back, nothing reset", after == NORMAL + before[5:], f"({after})")
+    before = settings()
+    kill(1, "generic")
+    time.sleep(1)
+    kill(2, "generic")
+    time.sleep(2)
+    b = standing(15, 1, 2)
+    after = settings()
+    check("both dead: both at the checkpoint", 0 <= dist(checkpoint, b, 1) < 1 and 0 <= dist(checkpoint, b, 2) < 3,
+          f"(player 1 {dist(checkpoint, b, 1):.1f} m, player 2 {dist(checkpoint, b, 2):.1f} m)")
+    check("both dead: one death, settings back", after == NORMAL + [str(int(before[5]) + 1)], f"({before[5]}: {after})")
+    # from player 2's context, as an object next to player 2 would
+    ev("""(let ((prev (coop-switch-context 1))) (start 'play (get-continue-by-name *game-info* "ctysluma-start"))
+      (coop-switch-context prev) 0)""")
+    time.sleep(2)
+    b = standing(40, 1, 2)
+    gap = dist({1: b[1]}, {1: b[2]}, 1) if len(b) == 2 else -1
+    check("start somewhere else: both arrive", dist(checkpoint, b, 1) > 100 and 0 <= gap < 3, f"({gap:.1f} m apart)")
 
 
 TESTS = {k[5:]: v for k, v in list(globals().items()) if k.startswith("test_")}

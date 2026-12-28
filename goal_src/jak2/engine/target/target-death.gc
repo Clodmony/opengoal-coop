@@ -1252,10 +1252,15 @@
           (-> *death-spool-array* (death-movie-remap (-> *game-info* death-movie-tick) (-> *death-spool-array* length)))
           )
         )
-    (if (or (rand-vu-percent? 0.5) (nonzero? (-> *task-manager-engine* length)))
+    (if (or (rand-vu-percent? 0.5)
+            (nonzero? (-> *task-manager-engine* length))
+            (coop-dies-alone? self arg0) ;; og:preserve-this coop: no death movie while the other player plays on
+            )
         (set! gp-2 (the-as spool-anim #f))
         )
-    (set-setting! 'allow-progress #f 0.0 0)
+    (if (not (coop-dies-alone? self arg0)) ;; og:preserve-this coop
+        (set-setting! 'allow-progress #f 0.0 0)
+        )
     (target-death-anim gp-2)
     (cond
       ((or (not gp-2) (or (or (logtest? (water-flags touch-water) (-> self water flags))
@@ -1296,6 +1301,11 @@
   )
 
 (defbehavior target-death-reset target ((arg0 symbol) (arg1 symbol))
+  ;; og:preserve-this coop: nothing is reset while the other player plays on
+  (when (coop-dies-alone? self arg0)
+    (coop-respawn self)
+    (sleep-code)
+    )
   (let ((v1-1 (-> *task-manager-engine* alive-list next0)))
     *task-manager-engine*
     (let ((s4-0 (-> v1-1 next0)))
@@ -1452,6 +1462,10 @@
           )
         )
       )
+    ;; og:preserve-this coop: the world doesn't stop for the other player
+    (if (coop-dies-alone? self arg0)
+        (remove-setting! 'process-mask)
+        )
     (apply-settings *setting-control*)
     (set! (-> self control transv quad) (the-as uint128 0))
     (logior! (-> self focus-status) (focus-status dead))
@@ -1612,7 +1626,9 @@
                   (add-process *gui-control* *target* (gui-channel daxter) (gui-action play) "jakfall" -99.0 0)
                   )
             (set-falloff! *gui-control* (-> self control unknown-sound-id00) #t -1 100 2)
-            (set-setting! 'mode-name 'cam-endlessfall 0.0 0)
+            (if (zero? *coop-player*) ;; og:preserve-this coop: the camera mode setting is player 1's camera
+                (set-setting! 'mode-name 'cam-endlessfall 0.0 0)
+                )
             (logclear! (-> self water flags) (water-flags swim-ground))
             (let ((f0-1 (fmin -4096.0 (- (-> self control ground-impact-vel)))))
               (set! (-> self control unknown-word04) (the-as uint f0-1))

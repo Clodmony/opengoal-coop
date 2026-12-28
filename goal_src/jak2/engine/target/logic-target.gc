@@ -3011,8 +3011,8 @@
   (if (not arg0)
       (set! arg0 (get-current-continue-forced *game-info*))
       )
-  ;; og:preserve-this coop: the continue point is session state, player 2 doesn't set it
-  (if (zero? *coop-player*) (set-continue! *game-info* arg0 #f))
+  ;; og:preserve-this coop: a player who comes back beside the other one doesn't set the continue point
+  (if (!= arg0 *coop-continue*) (set-continue! *game-info* arg0 #f))
   ;; og:preserve-this changed from 1024
   (stack-size-set! (-> this main-thread) 2048)
   (logior! (-> this mask) (process-mask target))
@@ -3242,7 +3242,7 @@
   (init-target self arg0 #f)
   (set! (-> self event-hook) (-> target-continue event))
   (logior! (-> self focus-status) (focus-status teleporting))
-  (if (nonzero? *coop-player*) (go target-coop-spawn (-> arg0 trans))) ;; og:preserve-this coop
+  (if (= arg0 *coop-continue*) (go target-coop-spawn (-> arg0 trans))) ;; og:preserve-this coop
   (go target-continue arg0)
   (none)
   )
@@ -3270,7 +3270,7 @@
   )
 
 (defun stop ((arg0 symbol))
-  (when *target*
+  (when (or *target* (coop-active?)) ;; og:preserve-this coop: both players go, whoever's context this is
     (kill-by-name "target" *active-pool*)
     (set! *target* #f)
     )
@@ -3279,6 +3279,14 @@
   )
 
 (defun start ((arg0 symbol) (arg1 continue-point))
+  ;; og:preserve-this coop: the continue point is player 1's, also when something near player 2 calls this
+  (when (nonzero? *coop-player*)
+    (let ((coop-prev (coop-switch-context 0)))
+      (start arg0 arg1)
+      (coop-switch-context coop-prev)
+      )
+    (return *target*)
+    )
   (let ((v1-0 arg0))
     (set! (-> *level* play?) (if (= v1-0 'play)
                                  #t
@@ -3305,6 +3313,10 @@
         (set! *target* #f)
         )
     )
+  ;; og:preserve-this coop: player 2 follows
+  (if (and (coop-active?) *target*)
+      (coop-start-player2)
+      )
   *target*
   )
 
