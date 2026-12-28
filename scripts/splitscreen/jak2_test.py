@@ -250,7 +250,7 @@ def test_marks(pads):
     """A character only one player sees counts as on screen; animated textures keep their speed with two views."""
     go("atoll-start")
     pads[1].stick("l", 0.0, 1.0)
-    time.sleep(1.2)
+    time.sleep(2.7)  # the camera follows 12 m behind
     pads[1].neutral()
     time.sleep(0.5)
     seen = ev("""(format #t "@S ~A ~A~%" (logtest? (-> (coop-player-target 0) draw status) (draw-control-status on-screen))

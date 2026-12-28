@@ -16,8 +16,10 @@ The design is Jak 1's (see [ARCHITECTURE.md](ARCHITECTURE.md)); only the differe
   (587 each, `calc-buf` was doubled for it). `coop-draw-player2-view` fills the second one after
   `*draw-hook*`, `coop-finish-player2-view` adds its texture uploads. The renderer counts the groups
   (`count_jak2_views`) and uses the same `dispatch_split_views` as Jak 1.
-- **Pads**: code that runs for a player reads `(coop-pad)` instead of pad 0. Done for the camera and
-  the vehicles.
+  A character counts as on screen if either player sees it. What advances once per frame (animated
+  textures, lightning, death countdowns, shadow directions) advances in the first view that draws it.
+- **Pads**: code that runs for a player reads `(coop-pad)` instead of pad 0, rumble included. Objects in
+  the world (talking, warp gates, turrets, the mech) follow the nearest player.
 
 ## What was tried
 
@@ -41,8 +43,8 @@ a non-debug build, other hardware, two people.
 
 - When player 2 dies, the whole session resets to the checkpoint, player 1 too, and co-op loses player 2
   (found by reading: `target-death-reset` ends in `stop`, which removes everyone called "target").
-- Player 2 has no hud, and their rumble goes to pad 1 outside vehicles.
+- Player 2 has no hud.
 - Traffic, citizens and level loading follow player 1 (`traffic-engine.gc`, the cell update uses
   `math-camera-pos`). Two of the six level slots were free in the slums.
 - Precomputed visibility is off with co-op, everything loaded is drawn twice.
-- About 189 lines outside debug code and menus still read pad 1 directly (minigames, tasks, scenes).
+- Missions, minigames and scenes still read only pad 1 (about 110 lines).
