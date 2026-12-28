@@ -7,22 +7,31 @@ memory is not read by a session that starts in another worktree. State goes
 here; stable recipes go into `docs/splitscreen/`; personal data and hardware
 never.
 
-Last updated 2026-12-28 (issue audit and owner decisions; next: the upstream sync, #184).
+Last updated 2026-12-28 (#184 upstream sync; next: #175).
 
-## This session (2026-12-28)
+## This session (2026-12-28, #184)
 
-No code change. All open issues, the feature completeness, a Jak 2 port and upstream were checked by
-reading code, docs and history (no build, no game run).
+- Upstream `b41d85cdb` (57 commits) merged on `coop/184-upstream-sync`; the fork's `master` pushed to
+  the same commit. Conflicts as listed in the issue. One more fix: the split view resets its vis in
+  upstream's new viewport table (`OpenGLRenderer.cpp`).
+- `gk` now loads three ffmpeg libraries from its own folder: `package_mod.py`, the release's bundle
+  scripts and the harness's `worktree-setup.sh` copy them.
+- The static release build works locally in a container (see "Verify and build"): one build for the
+  harness, the tests and a package other people can run.
+- Verify: compat check ok, goalc-test 1693 of 1693, scenarios 1393 of 1408 checks. The 15 failures are
+  in 7 scenarios; none was traced to the merge:
+  - `snowy-mountain`: blue eco breaks a crate within 7.5 m and the walk passed `crate-975` at 7.6 m;
+    `lava-tube`: the route dipped into the lava. Both scenarios corrected, both pass.
+  - `sky-beach`, `autopilot-beach`: want a fresh game (the level slots depend on the scenario before);
+    `volcanic-crater`: a retry that lands in lava; `death-dissolve`: cause unknown. All pass alone.
+  - `rock-village`: flaky before the merge too (11 of 13 runs in October, the same two checks: the walk
+    back to Fire Canyon, the gambler scene's load of Precursor Basin).
+- Players extract their level data again (`TFRAG3_VERSION` 44); the launcher install does it.
 
-- **Closed:** #1 (installed and played from the launcher), #7 (upstream won't be asked: this stays a
-  mod), #146 (1080p MSAA 4 is enough for integrated GPUs), #153, #157.
-- **Opened:** #183 (launcher doors may stay shut for the second player, from code reading only),
-  #184 (upstream sync, with the trial merge's conflicts and resolutions).
-- **Completeness (judgement):** playable start to finish 80-90%, ready for a public release 55-70%.
-  Every area has a scripted pass; nobody has played the game through in co-op by hand.
-- **Ponytail plugin** (owner's wish) for this project: `.claude/settings.json`, committed on
-  `coop/184-upstream-sync`. It asks for the smallest complete change; the rules in AGENTS.md and the
-  in-game tests still apply in full. Leave its webhook option empty.
+Before it, the same day: an audit of all issues (closed #1, #7, #146, #153, #157; opened #183, #184).
+Completeness (judgement): playable start to finish 80-90%, ready for a public release 55-70%; nobody
+has played the game through in co-op by hand. The Ponytail plugin is on for this project
+(`.claude/settings.json`); the rules in AGENTS.md still apply in full, leave its webhook option empty.
 
 Owner decisions:
 - The goal is a public mod in this repository. Replace the public v0.1.1 (2026-10-11, far behind)
@@ -66,7 +75,10 @@ row (56-67). Tools README's campaign list names them all.
 
 ## Open pull requests
 
-None.
+- **#PRNUM** (`coop/184-upstream-sync`, #184): the upstream merge. Waits for the owner's word.
+- `coop/audit-fixes` (on top of it, not pushed yet): 12 fixes from a code audit: checkpoint levels after
+  a death on foot, import backups, release workflow (start each bundle, tag last), `coop-log.gc`. Its
+  full suite is running; the pull request follows. The release workflow needs a dry run on GitHub.
 
 Merge style: locally as Claude,
 `git merge --no-ff -m "Merge pull request #N from Clodmony/<branch> (AI-assisted)"`
@@ -77,21 +89,19 @@ on a detached HEAD at `origin/feature/jak1-local-splitscreen`, then
 
 ## Next
 
-1. **#184 upstream sync**, on `coop/184-upstream-sync` (exists, holds the Ponytail setting; the owner
-   approved the sync and the push of `master`). `tip/` is gone, see "Verify and build".
-2. **#175** (Daxter `sidekick-clone` crash, gambler intro stall; likely the shared `*art-control*`),
+1. **#175** (Daxter `sidekick-clone` crash, gambler intro stall; likely the shared `*art-control*`),
    then **#183** and #178.
-3. **A new playtest package, then the owner plays it.** One session can cover #163 (sky black? which
+2. **A new playtest package, then the owner plays it.** One session can cover #163 (sky black? which
    view, time of day), #11 (non-debug build), #8 (two controllers: rumble, light, triggers) and the
    #180 recording: Misc Options > "Co-op: record route" on, play Sentinel Beach from Sandover, alone
    is fine, then the game log. The owner hasn't really played with two people since 2026-10-16.
-4. **A new public release** after the playtest.
-5. #180 part 2, combat rules in `autopilot.gc`: a nav enemy within a few metres ahead: face it,
+3. **A new public release** after the playtest.
+4. #180 part 2, combat rules in `autopilot.gc`: a nav enemy within a few metres ahead: face it,
    punch/spin, back to the route; hit: wait out the invulnerability; knocked out: resume after the
    co-op respawn; log each encounter. Test on the canyon route with its enemies alive (`AB_KILL`
    off); needs no recording. Then follower variations (trail 5-20 s, wait / run ahead) and part 3,
    per-area rules. A recording goes through `demo/route.py <log> -o ...`.
-6. #176 (flaky harness checks), #177 (spike gates: one single-player run; close if they stay up there
+5. #176 (flaky harness checks), #177 (spike gates: one single-player run; close if they stay up there
    too).
 
 Needs a person: #3 (Windows), #8. Not filed: the sage's beach intro leaves Sandover's warp gate
@@ -112,6 +122,16 @@ hidden (single player too); the "record route" menu line hasn't been looked at i
   **`tip/` was removed after the run**: before the next worktree, recreate it (`tip/src` a detached
   worktree of the tip with game data and a compiled `out/`, `tip/build` a build of it; commands at
   the top of `worktree-setup.sh`), or pass a build folder.
+- Static build like the release's (this distribution has no static OpenSSL): the Ubuntu 22.04 packages
+  of `linux-build-clang.yaml` plus `lld` in a podman image, the worktree, the main checkout's `.git`
+  (read-only) and the build folder mounted at their own paths, preset `Release-linux-clang-static`.
+  About 4 minutes with 12 jobs. The binaries also run on the host.
+- Level data for a worktree: the recipe in TESTING.md ("PAL"), 8 s; needed again after a
+  `TFRAG3_VERSION` change. `verify.sh` compiles with the main checkout's old `goalc` unless
+  `GOALC=<worktree>/build/goalc/goalc` is set.
+- The whole suite in parallel: split the scenario names by their `COST` (`scenarios.py`) over four
+  `verify.sh` runs on instances 2-5, `--tests` on instance 1. Not `--jobs`: its first worker is
+  instance 0, the owner's own settings and port 8112. Four games plus compilers take about 12 GB.
 - After a `kernel-defs.gc` change: `restart_compiler` before `build`. Engine (GAME.CGO) or level
   DGO changes need `boot fresh=True`: a warm boot keeps the old code and loaded levels.
 - `goalc-test` leaves a SIGABRT core at exit in `--tests` runs while all tests pass (pre-existing).
@@ -130,7 +150,8 @@ hidden (single player too); the "record route" menu line hasn't been looked at i
 - Main checkout on `feature/jak1-local-splitscreen` (the owner's; its `build/` is old, don't copy
   binaries from it).
 - The Superset workspace of #180 (`coop/180-autopilot`, merged): archive it.
-- No bridge or test game running (instance 3 stopped); pads unplugged.
+- Worktrees `~/dev-scratch/jak-project/audit-fixes` (the audit branch) and `pre-merge` (the version before
+  the merge, for comparison; remove when both pull requests are merged).
 - A REPL call that crashes the game shows up as "Runtime is not responding", then every call as
   "Compilation generated code, but wasn't supposed to" (goalc lost the listener): `boot fresh=True`.
   Reading `(-> lev info ...)` of an inactive slot crashes the game.
