@@ -582,6 +582,8 @@
 
 (define-extern coop-player-in-play? (function target basic))
 
+(define-extern coop-held? (function target basic))
+
 (deftype coop-racer-state (structure)
   ((pad        handle)       ;; the zoomer or flut flut pad the players got on at (a handle: in a structure, not a symbol)
    (left-pad   symbol 2)   ;; has each player moved away from the pad since they last got on
@@ -1119,16 +1121,69 @@
     (set! *coop-flood-y* y))
   (none))
 
-(defun coop-checkpoint-flooded? ((cp continue-point))
-  "Is cp below a rising hazard (or less than 10 m above it) that reported itself in the last half second?"
+(defun coop-flooded? ((y float))
+  "Is height y below a rising hazard (or less than 10 m above it) that reported itself in the last half second?"
   (and (nonzero? *coop-flood-time*)
        (not (time-elapsed? *coop-flood-time* (seconds 0.5)))
-       (< (-> cp trans y) (+ *coop-flood-y* (meters 10)))))
+       (< y (+ *coop-flood-y* (meters 10)))))
+
+(defun coop-target-free? ((tgt target))
+  "Is this player playing on foot or riding, wherever they are (in the air, hanging from a ledge or a
+   pole, under water)? Not when a scene, a talk, a warp gate, a respawn or a death has them."
+  (and tgt
+       (coop-player-in-play? tgt)
+       (not (coop-held? tgt))
+       (not (logtest? (-> tgt mask) (process-mask sleep)))
+       (not (movie?))
+       (not (coop-player-warping-in? tgt))
+       (!= (-> tgt state name) 'target-continue)
+       (!= (-> tgt state name) 'target-coop-spawn)))
+
+(defun coop-last-safe-ground ((tgt target) (result vector))
+  "The ground tgt last stood on, if it is still there: level ground (not a platform, which can have
+   moved away), not deadly and not under a rising hazard. #f when there is none."
+  (let ((safe (-> tgt control last-known-safe-ground))
+        (from (new 'stack-no-clear 'vector))
+        (move (new 'stack-no-clear 'vector))
+        (tri (new 'stack-no-clear 'collide-tri-result)))
+    (set! (-> from quad) (-> safe quad))
+    (+! (-> from y) (meters 1))
+    (set-vector! move 0.0 (meters -2) 0.0 1.0)
+    (when (and (not (and (= (-> safe x) 0.0) (= (-> safe y) 0.0) (= (-> safe z) 0.0)))
+               (not (coop-flooded? (-> safe y)))
+               (>= (fill-and-probe-using-line-sphere *collide-cache* from move (meters 0.2) (collide-kind background) tgt tri
+                                                     (new 'static 'pat-surface :noentity #x1))
+                   0.0)
+               (= (-> tri pat event) (pat-event none)))
+      (set! (-> result quad) (-> tri intersect quad))
+      (+! (-> result y) (meters 0.5))
+      #t)))
+
+(defun coop-respawn-place ((tgt target) (other target) (waited symbol) (ground vector))
+  "Where the dead tgt comes back: 'checkpoint (the continue point, which follows player 1) when that is
+   nearer to where they died: with four level slots the players can be levels apart (#110). Else 'partner,
+   once the other player stands somewhere safe. They can hang from a ledge or a pole for as long as they
+   like (#191): after waiting for them, 'ground, their last safe ground (put into ground), or the
+   checkpoint when there is none or it is farther. Not a checkpoint under a rising hazard (#52).
+   #f: wait."
+  (let* ((cp (-> *game-info* current-continue))
+         (died (-> tgt control trans))
+         (to-cp (vector-vector-xz-distance died (-> cp trans)))
+         (dry (not (coop-flooded? (-> cp trans y))))
+         (ready (coop-target-ready? other))
+         (free (coop-target-free? other)))
+    (cond
+      ((not (or ready free)) #f)
+      ((and dry (< to-cp (vector-vector-xz-distance died (-> other control trans)))) 'checkpoint)
+      (ready 'partner)
+      ((not waited) #f)
+      ((and (coop-last-safe-ground other ground) (not (and dry (< to-cp (vector-vector-xz-distance died ground))))) 'ground)
+      (dry 'checkpoint)
+      (else #f))))
 
 ;; a player that died while the other one is still playing. Entered from target-death instead of
-;; the world reset. Waits respawn-delay, then respawns at the other player's last safe ground, or at
-;; the last checkpoint when that is nearer to where they died (#110: with four level slots the
-;; players can be levels apart). If the other player goes down meanwhile, their target-death does
+;; the world reset. Waits respawn-delay, then respawns next to the other player or at the last
+;; checkpoint (coop-respawn-place). If the other player goes down meanwhile, their target-death does
 ;; the shared checkpoint reload.
 (defstate target-coop-respawn (target)
   :event
@@ -1147,11 +1202,19 @@
       (clear-collide-with-as (-> self control))
       (set! (-> self control transv quad) (the-as uint128 0))
       (suspend-for (-> *coop* respawn-delay))
-      ;; wait for the other player to stand somewhere safe (not after a vehicle death or in a zoomer
-      ;; section: there the dead player goes back to their last checkpoint alone and rides that part again)
+      ;; wait for a place to come back to (not after a vehicle death or in a zoomer section: there the
+      ;; dead player goes back to their last checkpoint alone and rides that part again)
       (let ((other (coop-other-player-target self))
-            (racing-death (-> *coop-racer* died-racing (coop-process-player self))))
-        (until (or (not (coop-active?)) racing-death (coop-zoomer-section?) (coop-target-ready? other))
+            (racing-death (-> *coop-racer* died-racing (coop-process-player self)))
+            (free-time (current-time)) ;; since when the other player is free, but has no ground under them
+            (ground (new 'stack-no-clear 'vector))
+            (place (the-as symbol #f)))
+        (until (or (not (coop-active?))
+                   racing-death
+                   (coop-zoomer-section?)
+                   (begin
+                     (if (not (coop-target-free? other)) (set! free-time (current-time)))
+                     (set! place (coop-respawn-place self other (time-elapsed? free-time (seconds 3)) ground))))
           (suspend)
           (set! other (coop-other-player-target self)))
         ;; co-op was stopped while we waited: finish the original single player death
@@ -1172,15 +1235,11 @@
              (let ((place (coop-racer-respawn-point (coop-process-player self) pos quat)))
                (format 0 "[coop] player ~D respawns at the checkpoint ~A~%" (+ 1 (coop-process-player self)) place)))
             (else
-             ;; next to the other player, or at the last checkpoint (the continue point, which follows
-             ;; player 1) when that is nearer to where we died: with four level slots the players can
-             ;; be levels apart (#110). Not at a checkpoint under a rising hazard (#52).
              (let* ((cp (-> *game-info* current-continue))
                     (to-cp (vector-vector-xz-distance (-> self control trans) (-> cp trans)))
-                    (to-other (vector-vector-xz-distance (-> self control trans) (-> other control trans)))
-                    (flooded (coop-checkpoint-flooded? cp)))
+                    (to-other (vector-vector-xz-distance (-> self control trans) (-> other control trans))))
                (cond
-                 ((and (< to-cp to-other) (not flooded))
+                 ((= place 'checkpoint)
                   (set! (-> pos quad) (-> cp trans quad))
                   (quaternion-copy! quat (-> cp quat))
                   (coop-wants-checkpoint (coop-process-player self) cp)
@@ -1188,12 +1247,13 @@
                   (format 0 "[coop] player ~D respawns at the checkpoint ~S (~,,1m away, player ~D ~,,1m)~%"
                           (+ 1 (coop-process-player self)) (-> cp name) to-cp (- 2 (coop-process-player self)) to-other))
                  (else
-                  (coop-safe-position-near other pos)
+                  (if (= place 'ground) (set! (-> pos quad) (-> ground quad)) (coop-safe-position-near other pos))
                   (quaternion-copy! quat (-> other control quat-for-control))
                   (set! cam-other other)
-                  (if flooded (format 0 "[coop] the checkpoint ~S is under a rising hazard~%" (-> cp name)))
-                  (format 0 "[coop] player ~D respawns next to player ~D (~,,1m away, the checkpoint ~,,1m)~%"
-                          (+ 1 (coop-process-player self)) (- 2 (coop-process-player self)) to-other to-cp))))))
+                  (if (coop-flooded? (-> cp trans y)) (format 0 "[coop] the checkpoint ~S is under a rising hazard~%" (-> cp name)))
+                  (format 0 "[coop] player ~D respawns ~S player ~D (~,,1m away, the checkpoint ~,,1m)~%"
+                          (+ 1 (coop-process-player self)) (if (= place 'ground) "at the last safe ground of" "next to")
+                          (- 2 (coop-process-player self)) to-other to-cp))))))
           (reset! (-> self fact) 'health)
           (reset! (-> self fact) 'eco)
           ;; a death that drove our root joint (eaten by the Dark Eco Plant) left it attached to the
