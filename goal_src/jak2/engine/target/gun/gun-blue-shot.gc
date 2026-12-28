@@ -264,7 +264,7 @@
 (defmethod init-proj-settings! ((this gun-blue-shot))
   "Init relevant settings for the [[projectile]] such as gravity, speed, timeout, etc"
   (with-pp
-    (cpad-set-buzz! (-> *cpad-list* cpads 0) 1 204 (seconds 0.1))
+    (cpad-set-buzz! (coop-player-cpad) 1 204 (seconds 0.1)) ;; og:preserve-this coop
     (set! (-> this init-pos quad) (-> this root trans quad))
     (set! (-> this init-dir quad) (-> this starting-dir quad))
     (vector-normalize-copy! (-> this root transv) (-> this init-dir) (* 327680.0 (-> pp clock frames-per-second)))

@@ -214,7 +214,7 @@
              )
          (go-virtual dissipate)
          )
-        ((or (not (time-elapsed? (-> self state-time) (seconds 0.3))) (cpad-hold? 0 r1))
+        ((or (not (time-elapsed? (-> self state-time) (seconds 0.3))) (cpad-hold? (coop-pad) r1)) ;; og:preserve-this coop
          (set! (-> self size-t) (fmin 1.0 (* 0.016666668 (the float (- (current-time) (-> self state-time))))))
          (let ((t9-1 vector<-cspace!)
                (a0-13 (-> self root trans))

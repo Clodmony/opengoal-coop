@@ -2930,9 +2930,9 @@
             (s4-1 *temp-string* s5-1 #f 44 (bucket-id progress))
             )
           )
-        (when (cpad-pressed? 0 triangle)
-          (logclear! (-> *cpad-list* cpads 0 button0-abs 0) (pad-buttons triangle))
-          (logclear! (-> *cpad-list* cpads 0 button0-rel 0) (pad-buttons triangle))
+        (when (cpad-pressed? (coop-pad) triangle) ;; og:preserve-this coop
+          (logclear! (-> (coop-player-cpad) button0-abs 0) (pad-buttons triangle)) ;; og:preserve-this coop
+          (logclear! (-> (coop-player-cpad) button0-rel 0) (pad-buttons triangle)) ;; og:preserve-this coop
           (if (= (-> gp-0 action) (game-task-action menu))
               (go-virtual menu)
               (go-virtual talking)
@@ -3099,7 +3099,7 @@
       (while (nonzero? (get-status *gui-control* gp-0))
         (set! (-> self time) (* 0.0033333334 (the float (- (current-time) (-> self state-time)))))
         (suspend)
-        (when (cpad-pressed? 0 triangle)
+        (when (cpad-pressed? (coop-pad) triangle) ;; og:preserve-this coop
           (set-action!
             *gui-control*
             (gui-action stop)
@@ -3110,8 +3110,8 @@
             (the-as (function gui-connection symbol) #f)
             (the-as process #f)
             )
-          (logclear! (-> *cpad-list* cpads 0 button0-abs 0) (pad-buttons triangle))
-          (logclear! (-> *cpad-list* cpads 0 button0-rel 0) (pad-buttons triangle))
+          (logclear! (-> (coop-player-cpad) button0-abs 0) (pad-buttons triangle)) ;; og:preserve-this coop
+          (logclear! (-> (coop-player-cpad) button0-rel 0) (pad-buttons triangle)) ;; og:preserve-this coop
           (sound-play "inter-burn-bush")
           )
         )

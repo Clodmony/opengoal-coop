@@ -514,7 +514,7 @@
   (logior! (-> self mask) (process-mask projectile))
   (logclear! (-> self mask) (process-mask enemy))
   (gun-red-shot-method-27 self)
-  (cpad-set-buzz! (-> *cpad-list* cpads 0) 1 204 (seconds 0.1))
+  (cpad-set-buzz! (coop-player-cpad) 1 204 (seconds 0.1)) ;; og:preserve-this coop
   (part-tracker-spawn :to *entity-pool* :group group-gun-red-shot-fired :mat-joint (-> self start-pos))
   (draw-beam (-> *part-id-table* 187) (-> self start-pos) (-> self start-dir) #f #t)
   (sound-play "red-shot-fire")

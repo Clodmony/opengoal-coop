@@ -937,7 +937,7 @@
               (bucket-id progress)
               )
             )
-          (when (and (cpad-pressed? 0 triangle) (send-event *target* 'change-mode 'turret self))
+          (when (and (cpad-pressed? (coop-pad) triangle) (send-event *target* 'change-mode 'turret self)) ;; og:preserve-this coop
             (set! (-> self rider) (process->handle *target*))
             (let ((gp-2 (res-lump-struct (-> self entity) 'on-exit structure)))
               (if (and gp-2 (not *scene-player*))
@@ -1178,7 +1178,7 @@
                  (forward-up-nopitch->quaternion (-> self init-quat) a1-9 *y-vector*)
                  )
                (activate! (-> self smush-control) 0.2 30 240 0.8 0.8 (-> *display* entity-clock))
-               (cpad-set-buzz! (-> *cpad-list* cpads 0) 1 255 (seconds 0.5))
+               (cpad-set-buzz! (coop-player-cpad) 1 255 (seconds 0.5)) ;; og:preserve-this coop
                (set! (-> self path-mode) (the-as uint 5))
                (send-event *target* 'end-mode)
                )
@@ -1241,8 +1241,8 @@
       )
     (when (and (-> self enable-controls) (>= (-> *camera-combiner* interp-val) 1.0))
       ;; og:preserve-this respect the camera settings
-      (set! (-> self rotyvv) (analog-input-horizontal-first (the-as int (-> *cpad-list* cpads 0 leftx)) 128.0 32.0 110.0 -98304.0))
-      (set! (-> self rotxvv) (analog-input-vertical-first (the-as int (-> *cpad-list* cpads 0 lefty)) 128.0 32.0 110.0 -65536.0))
+      (set! (-> self rotyvv) (analog-input-horizontal-first (the-as int (-> (coop-player-cpad) leftx)) 128.0 32.0 110.0 -98304.0)) ;; og:preserve-this coop
+      (set! (-> self rotxvv) (analog-input-vertical-first (the-as int (-> (coop-player-cpad) lefty)) 128.0 32.0 110.0 -65536.0)) ;; og:preserve-this coop
       )
     (+! (-> self rotyv) (* (-> self rotyvv) (seconds-per-frame)))
     (seek! (-> self rotyv) 0.0 (* 32768.0 (seconds-per-frame)))
