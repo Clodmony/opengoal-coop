@@ -204,37 +204,147 @@
   (none)
   )
 
-(define *coop-p2-continue* (new 'global 'continue-point))
+;;;;;;;;;;;;;;;;;;;;;;;;
+;; spawn and respawn
+;;;;;;;;;;;;;;;;;;;;;;;;
+
+(define *coop-continue* (new 'global 'continue-point))
+
+(defun coop-dies-alone? ((tgt process) (mode symbol))
+  "Does the other player play on after tgt's death? Not after a failed mission ('bot): both start again."
+  (let ((other (coop-player-target (if (= tgt (coop-player-target 0)) 1 0))))
+    (and (coop-active?) (!= mode 'bot) other (not (logtest? (-> other focus-status) (focus-status dead))))
+    )
+  )
+
+(defun coop-probe ((query collide-query) (radius float))
+  "Does the background block the way from query's start-pos along its move-dist?"
+  (set! (-> query radius) radius)
+  (set! (-> query collide-with) (collide-spec backgnd))
+  (set! (-> query ignore-process0) #f)
+  (set! (-> query ignore-process1) #f)
+  (set! (-> query ignore-pat) (new 'static 'pat-surface :noentity #x1 :nojak #x1 :probe #x1 :noendlessfall #x1))
+  (set! (-> query action-mask) (collide-action solid))
+  (>= (fill-and-probe-using-line-sphere *collide-cache* query) 0.0)
+  )
+
+(defun coop-ground-at ((pos vector) (result vector))
+  "Is there harmless ground at about the height of pos? Puts it into result."
+  (let ((query (new 'stack-no-clear 'collide-query)))
+    (vector+! (-> query start-pos) pos (new 'static 'vector :y (meters 1)))
+    (set-vector! (-> query move-dist) 0.0 (meters -2) 0.0 1.0)
+    (when (and (coop-probe query (meters 0.2)) (= (-> query best-other-tri pat event) (pat-event none)))
+      (set! (-> result quad) (-> query best-other-tri intersect quad))
+      #t
+      )
+    )
+  )
+
+(defun coop-place-beside ((other target) (result vector))
+  "Where a player can appear: beside other's last safe ground, or their position while they stand on something
+   else (a platform). #f while other has no ground."
+  (let ((safe (-> other control last-trans-on-ground))
+        (side (vector-x-quaternion! (new 'stack-no-clear 'vector) (-> other control quat-for-control)))
+        (query (new 'stack-no-clear 'collide-query))
+        )
+    (cond
+      ((logtest? (-> other focus-status) (focus-status dead teleporting))
+       (return #f)
+       )
+      ;; farther away than this it is where a platform or a vehicle left from
+      ((and (< (vector-vector-distance safe (-> other control trans)) (meters 8)) (coop-ground-at safe result))
+       )
+      ;; the status of a player in a vehicle is from before they got in
+      ((and (logtest? (-> other control status) (collide-status on-surface))
+            (not (logtest? (-> other focus-status) (focus-status pilot pilot-riding)))
+            )
+       (set! (-> result quad) (-> other control trans quad))
+       )
+      (else
+        (return #f)
+        )
+      )
+    ;; a step to the side, if the way is free and there is ground
+    (set! (-> side y) 0.0)
+    (vector-normalize! side (meters 1.5))
+    (dotimes (i 2)
+      (vector+! (-> query start-pos) result (new 'static 'vector :y (meters 1)))
+      (set! (-> query move-dist quad) (-> side quad))
+      (if (and (not (coop-probe query (meters 0.4)))
+               (coop-ground-at (vector+! (new 'stack-no-clear 'vector) result side) result)
+               )
+          (return #t)
+          )
+      (vector-negate! side side)
+      )
+    )
+  #t
+  )
 
 (defstate target-coop-spawn (target)
-  :event target-generic-event-handler
+  :event (behavior ((proc process) (argc int) (message symbol) (block event-message-block))
+    (case message
+      (('attack 'attack-or-shove 'attack-invinc)
+       #f
+       )
+      ;; a failed mission tells player 1 to end the death: it is the other player's, if they died last
+      (('end-mode)
+       (send-event (coop-player-target (- 1 *coop-player*)) 'end-mode)
+       )
+      (else
+        ((-> target-death event) proc argc message block)
+        )
+      )
+    )
   :exit (behavior ()
+    (let ((prim (-> self control root-prim)))
+      (set! (-> prim prim-core collide-as) (-> self control backup-collide-as))
+      (set! (-> prim prim-core collide-with) (-> self control backup-collide-with))
+      )
+    (logclear! (-> self focus-status) (focus-status dead teleporting))
+    )
+  :code (behavior ((arg0 vector))
+    ;; a light target-continue that leaves the session state alone (load state, continue point, the other camera).
+    ;; Out of play until there is a place beside the other player.
+    (logior! (-> self focus-status) (focus-status dead teleporting))
     ;; set by init-target, target-continue's exit normally removes them
     (remove-setting! 'allow-pause)
     (remove-setting! 'allow-progress)
-    (logclear! (-> self focus-status) (focus-status teleporting))
-    )
-  :code (behavior ((arg0 vector))
-    ;; a light target-continue that leaves the session state alone (load state, continue point, player 1's camera)
-    (set-time! (-> self state-time))
-    (reset-target-state #t)
-    (target-exit)
+    (let ((prim (-> self control root-prim)))
+      (set! (-> prim prim-core collide-as) (collide-spec))
+      (set! (-> prim prim-core collide-with) (collide-spec))
+      )
     (ja-channel-set! 0)
-    (quaternion-copy! (-> self control quat-for-control) (the-as quaternion (-> *coop-p2-continue* quat)))
-    (move-to-point! (-> self control) arg0)
+    (let ((other (coop-player-target (- 1 *coop-player*)))
+          (pos (new 'stack-no-clear 'vector))
+          )
+      (while (not (and other (coop-place-beside other pos)))
+        (suspend)
+        ;; co-op was stopped meanwhile: the normal death
+        (when (not (coop-active?))
+          (initialize! *game-info* 'life (the-as game-save #f) (the-as string #f))
+          (sleep-code)
+          )
+        (set! other (coop-player-target (- 1 *coop-player*)))
+        )
+      (quaternion-copy! (-> self control quat-for-control) (-> other control quat-for-control))
+      (+! (-> pos y) (meters 0.1))
+      (move-to-point! (-> self control) pos)
+      )
     (rot->dir-targ! (-> self control))
     (set! (-> self control camera-pos quad) (-> self control trans quad))
     (cam-start #f)
     (suspend)
     (suspend)
-    (let ((p1-cam (the-as camera-combiner (handle->process (-> *coop-context-p1* combiner-handle)))))
-      (when (and p1-cam *camera-combiner*)
-        (set! (-> *camera-combiner* trans quad) (-> p1-cam trans quad))
-        (matrix-copy! (-> *camera-combiner* inv-camera-rot) (-> p1-cam inv-camera-rot))
-        (set! (-> *camera-combiner* fov) (-> p1-cam fov))
+    (let ((other-cam (the-as camera-combiner (handle->process (-> (coop-context (- 1 *coop-player*)) combiner-handle)))))
+      (when (and other-cam *camera-combiner*)
+        (set! (-> *camera-combiner* trans quad) (-> other-cam trans quad))
+        (matrix-copy! (-> *camera-combiner* inv-camera-rot) (-> other-cam inv-camera-rot))
+        (set! (-> *camera-combiner* fov) (-> other-cam fov))
         )
       )
     (cam-master-activate-slave #t)
+    (target-timed-invulnerable (the-as time-frame (-> *TARGET-bank* hit-invulnerable-timeout)) self 1)
     (ja-channel-set! 1)
     (ja :group! jakb-stance-loop-ja)
     (suspend)
@@ -244,20 +354,52 @@
   :post target-no-move-post
   )
 
-(defun coop-spawn-player2 ((pos vector))
-  "Spawn player 2's target at pos, in player 2's context."
-  (let ((prev (coop-switch-context 1)))
-    (set! (-> *coop-p2-continue* name) "coop-p2")
-    (set! (-> *coop-p2-continue* trans quad) (-> pos quad))
-    (quaternion-copy! (the-as quaternion (-> *coop-p2-continue* quat))
-                      (-> (coop-player-target 0) control quat-for-control))
-    (let ((proc (process-spawn target :init target-init *coop-p2-continue*
+(defun coop-spawn-player ((idx int) (pos vector))
+  "Spawn a new target for player idx, in their context. It waits at pos until it can appear beside the other player."
+  (let ((prev (coop-switch-context idx)))
+    (set! *target* #f)
+    (set! (-> *coop-continue* name) "coop")
+    (set! (-> *coop-continue* trans quad) (-> pos quad))
+    (let ((proc (process-spawn target :init target-init *coop-continue*
                                :from *target-dead-pool* :to *target-pool* :stack *kernel-dram-stack*)))
       (set! *target* (if proc (the-as target (-> proc 0 self)) (the-as target #f)))
       )
-    (format 0 "[coop] player 2 spawned: ~A~%" *target*)
+    (format 0 "[coop] player ~D spawned: ~A~%" (+ idx 1) *target*)
     (coop-switch-context prev)
     )
+  (none)
+  )
+
+(defun coop-respawn ((tgt process))
+  "The end of a death that leaves the world alone: a new target replaces tgt, as after any death."
+  (process-spawn-function
+    process
+    (lambda ((dead-target handle) (idx int))
+      (let ((tgt (the-as target (handle->process dead-target)))
+            (pos (new 'stack-no-clear 'vector))
+            )
+        ;; gone when the other player's death has started both again
+        (when tgt
+          (set! (-> pos quad) (-> tgt control trans quad))
+          (deactivate tgt)
+          (coop-spawn-player idx pos)
+          )
+        )
+      (none)
+      )
+    (process->handle tgt)
+    *coop-player*
+    )
+  (none)
+  )
+
+(defun coop-start-player2 ()
+  "Called by start, which has made player 1 anew: player 2 appears beside them when they have arrived."
+  (let ((prev (coop-switch-context 1)))
+    (cam-stop)
+    (coop-switch-context prev)
+    )
+  (coop-spawn-player 1 (-> (coop-player-target 0) control trans))
   (none)
   )
 
@@ -394,12 +536,7 @@
     (set! *player-context-restore* coop-context-restore)
     (set! *player-context-for-event* coop-context-for-event)
     (set! *player-context-for-process* coop-context-for-process)
-    (let ((pos (vector-x-quaternion! (new 'stack-no-clear 'vector) (-> *target* control quat-for-control))))
-      (vector-normalize! pos (meters 1.5))
-      (vector+! pos pos (-> *target* control trans))
-      (+! (-> pos y) (meters 0.1))
-      (coop-spawn-player2 pos)
-      )
+    (coop-spawn-player 1 (-> *target* control trans))
     )
   (none)
   )
