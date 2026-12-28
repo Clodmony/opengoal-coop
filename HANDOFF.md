@@ -102,7 +102,11 @@ scenarios: 1489 of 1502 checks, goalc-test 1694, compat ok. The failures:
 passed every job: Linux and Windows built, bundled and started, release put together, nothing published.
 #198 (#177: the swamp gates stay up in single player too, docs only) and #199 (#195: player 2's first
 spawn no longer waits while player 1 hangs) merged after it: 157 of 157 checks in 12 scenarios,
-goalc-test 1694, compat ok; not the whole suite. New: #200 (player 2's camera in the sage's hut).
+goalc-test 1694, compat ok; not the whole suite.
+#201 (#200: player 2's camera no longer starts in the sage's hut or behind a wall; players appear
+0.1 m above the ground, was 0.5 m) was merged after them: 22 more scenarios, 382 of 383 checks, goalc-test
+1694, compat ok. The failure and one in a rerun are weak `snowy-mountain` checks, noted on #176. Not
+tested: tight camera spots outside Sandover, the whole suite (run it before the release).
 New issues before that: #193 (macOS ARM test crash), #195 (player 2's first spawn while player 1 hangs).
 
 The harness's games run hidden (headless gamescope); `SHOW_GAMES=1` or the file
@@ -124,8 +128,8 @@ on a detached HEAD at `origin/jak1-coop`, then
    build), #8 (two controllers: rumble, light, triggers), a player who gets stuck (place and time) and
    the #180 recording: Misc Options > "Co-op: record route" on, play Sentinel Beach from Sandover,
    alone is fine, then the game log.
-2. Fix what the playtest finds; #200 (camera in the sage's hut) is small and could go in before the
-   release. The owner's package is older than #199: build a new one after the fixes.
+2. Fix what the playtest finds. The owner's package is older than #199 and #201: build a new one
+   after the fixes.
 3. **A new public release** after the playtest, with the owner's OK (proposed: v0.2.0, bump `minor`).
    The notes should name the Visual C++ Redistributable for Windows.
 4. #180 part 2, combat rules in `autopilot.gc`: a nav enemy within a few metres ahead: face it,
