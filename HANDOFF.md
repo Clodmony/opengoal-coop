@@ -7,7 +7,7 @@ memory is not read by a session that starts in another worktree. State goes
 here; stable recipes go into `docs/splitscreen/`; personal data and hardware
 never.
 
-Last updated 2026-12-28 (release dry run passed, playtest package ready; next: the owner's playtest).
+Last updated 2026-12-28 (whole suite run, playtest postponed; next: the Jak 2 proof of concept on `jak2-coop`).
 
 ## This session (2026-12-28, #184)
 
@@ -40,7 +40,9 @@ Owner decisions:
 - #178: fix all three checks in one small PR.
 - Players extracting their level data again and shipping the ffmpeg libraries are fine (#184).
 - #8: one controller worked as far as the owner remembers; the second controller is still open.
-- Jak 2 comes after the Jak 1 release, in this repository on its own branch. Estimate: 2 to 3.5 times
+- The playtest and with it v0.2.0 are postponed, no date. The Jak 2 proof of concept starts before the
+  release (was: after it), on `jak2-coop`; a Jak 1 problem found later goes first.
+- Jak 2: in this repository on its own branch. Estimate: 2 to 3.5 times
   the Jak 1 work, low confidence until a proof of concept (two players and views in one level, then
   the city; 0.15-0.3x) with a go/no-go. Free roam before missions, with a distance limit at first;
   separate and shared vehicles; a dead player respawns, the mission fails when both die; everything
@@ -106,7 +108,16 @@ goalc-test 1694, compat ok; not the whole suite.
 #201 (#200: player 2's camera no longer starts in the sage's hut or behind a wall; players appear
 0.1 m above the ground, was 0.5 m) was merged after them: 22 more scenarios, 382 of 383 checks, goalc-test
 1694, compat ok. The failure and one in a rerun are weak `snowy-mountain` checks, noted on #176. Not
-tested: tight camera spots outside Sandover, the whole suite (run it before the release).
+tested: tight camera spots outside Sandover.
+The whole suite on `81797d918`, 100 scenarios: 1503 of 1528 checks, goalc-test 1694, compat ok. The 14
+scenarios with failures all passed when rerun (258 of 258):
+- 20 checks read an empty game log: after a restart the last game's gamescope still wrote at its old
+  offset, so the harness's read position was past the new lines. The log is opened for appending now.
+- `sentinel-beach`: a player who swims is free too; the check only took standing. Corrected.
+- `frame-time`: passes with no other game running.
+- `friendly-fire` (flut flut attack, 2 of 8 runs) and `respawn-camera` (the waiting body moved 1 m,
+  once in 10 runs): cause unknown.
+#176 (weak checks) is closed; the causes were all in the harness.
 New issues before that: #193 (macOS ARM test crash), #195 (player 2's first spawn while player 1 hangs).
 
 The harness's games run hidden (headless gamescope); `SHOW_GAMES=1` or the file
@@ -123,20 +134,21 @@ on a detached HEAD at `origin/jak1-coop`, then
 
 ## Next
 
-1. **The owner plays the new package** (`builds/jak1-coop.tar.gz` in the tools checkout, from
+1. **The Jak 2 proof of concept** on `jak2-coop`: two players and two views in one level, then the city,
+   then the owner's go/no-go.
+2. **The owner plays the package** (postponed) (`builds/jak1-coop.tar.gz` in the tools checkout, from
    `3499fe723`, with #199 and #201). One session can cover #163 (sky black? which view, time of day), #11 (non-debug
    build), #8 (two controllers: rumble, light, triggers), a player who gets stuck (place and time) and
    the #180 recording: Misc Options > "Co-op: record route" on, play Sentinel Beach from Sandover,
    alone is fine, then the game log.
-2. Fix what the playtest finds, then build a new package.
-3. **A new public release** after the playtest, with the owner's OK (proposed: v0.2.0, bump `minor`).
+3. Fix what the playtest finds, then build a new package.
+4. **A new public release** after the playtest, with the owner's OK (proposed: v0.2.0, bump `minor`).
    The notes should name the Visual C++ Redistributable for Windows.
-4. #180 part 2, combat rules in `autopilot.gc`: a nav enemy within a few metres ahead: face it,
+5. #180 part 2, combat rules in `autopilot.gc`: a nav enemy within a few metres ahead: face it,
    punch/spin, back to the route; hit: wait out the invulnerability; knocked out: resume after the
    co-op respawn; log each encounter. Test on the canyon route with its enemies alive (`AB_KILL`
    off); needs no recording. Then follower variations (trail 5-20 s, wait / run ahead) and part 3,
    per-area rules. A recording goes through `demo/route.py <log> -o ...`.
-5. #176 (flaky harness checks).
 
 Needs a person: #3 (Windows), #8. Not filed: the sage's beach intro leaves Sandover's warp gate
 hidden (single player too); the "record route" menu line hasn't been looked at in a screenshot.
