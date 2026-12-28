@@ -442,3 +442,5 @@
     (vehicle-method-143 (_type_) none)
     )
   )
+
+(define-extern coop-passenger (function vehicle target)) ;; og:preserve-this coop

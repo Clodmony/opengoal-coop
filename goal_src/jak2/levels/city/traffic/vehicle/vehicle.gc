@@ -1791,7 +1791,10 @@
        )
      )
     (('player-get-off)
-     (if (and (logtest? (-> this flags) (rigid-body-object-flag player-driving)) (!= (-> this crash-level) 3))
+     (if (and (logtest? (-> this flags) (rigid-body-object-flag player-driving))
+              (!= (-> this crash-level) 3)
+              (!= arg0 (coop-passenger this)) ;; og:preserve-this coop: the driver drives on
+              )
          (go (method-of-object this waiting))
          )
      )

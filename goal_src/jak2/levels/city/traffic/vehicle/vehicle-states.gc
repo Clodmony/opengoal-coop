@@ -166,6 +166,12 @@
       (if (and (not (logtest? (-> self info flags) 256)) (= (send-event *target* 'query 'mode) 'pilot))
           (send-event *target* 'end-mode)
           )
+      ;; og:preserve-this coop: without a driver the passenger gets out too
+      (let ((passenger (coop-passenger self)))
+        (if passenger
+            (send-event passenger 'end-mode)
+            )
+        )
       (set! (-> self controls throttle) 0.0)
       (set! (-> self controls steering) 0.0)
       (set! (-> self controls brake) 0.0)
@@ -184,6 +190,7 @@
       (if (not *target*)
           (go-virtual waiting)
           )
+      (coop-passenger-check self) ;; og:preserve-this coop
       (when (and (cpad-pressed? (coop-pad) triangle) ;; og:preserve-this coop
                  (not (logtest? (-> self info flags) 256))
                  (-> *setting-control* user-current pilot-exit)

@@ -199,6 +199,7 @@
     (set! (-> s5-0 gun?) #t)
     (set! (-> s5-0 enable-cam-side-shift) #f)
     (set! (-> s5-0 as-daxter?) arg1)
+    (set! (-> s5-0 passenger?) #f) ;; og:preserve-this coop
     (set! (-> s5-0 entity) #f)
     (set! (-> s5-0 cam-side-shift) 0.0)
     (if (-> self pilot as-daxter?)
@@ -224,7 +225,13 @@
           (the-as vehicle s4-1)
           )
         (set! (-> s5-0 stance) (vehicle-method-72 (the-as vehicle s4-1)))
-        (let ((s3-0 (get-seat-count (the-as vehicle s4-1))))
+        ;; og:preserve-this coop: a passenger if the partner drives it, then nobody is thrown out
+        (let ((partner (if (coop-active?) (coop-player-target (- 1 *coop-player*)) (the-as target #f))))
+          (set! (-> s5-0 passenger?)
+                (the-as symbol (and partner (focus-test? partner pilot-riding) (= s4-1 (handle->process (-> partner pilot vehicle)))))
+                )
+          )
+        (let ((s3-0 (if (-> s5-0 passenger?) 0 (get-seat-count (the-as vehicle s4-1))))) ;; og:preserve-this coop
           (dotimes (s2-0 s3-0)
             (let ((a0-20 (get-rider-in-seat (the-as vehicle s4-1) s2-0)))
               ;; og:preserve-this added for hijack lines cheat
@@ -248,7 +255,7 @@
             )
           )
         ;; og:preserve-this cast
-        (let ((v1-43 (get-best-seat-for-vehicle (the-as vehicle s4-1) (-> self control trans) 1 1)))
+        (let ((v1-43 (get-best-seat-for-vehicle (the-as vehicle s4-1) (-> self control trans) (if (-> s5-0 passenger?) 2 1) 1))) ;; og:preserve-this coop
           (set! (-> s5-0 seat-index) (max 0 v1-43))
           )
         (cond

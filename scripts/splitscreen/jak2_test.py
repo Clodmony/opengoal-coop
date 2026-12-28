@@ -157,7 +157,8 @@ def check(name, ok, detail=""):
 
 def go(place):
     """Both players fresh at a continue point."""
-    ev("(begin (coop-stop) (set-master-mode 'game) 0)")
+    # guards called by the test before would fill the memory for actors
+    ev("(begin (coop-stop) (set-master-mode 'game) (send-event *traffic-manager* 'set-alert-level 0) 0)")
     time.sleep(0.5)
     ev(f"""(begin (start 'play (get-continue-by-name *game-info* "{place}")) 0)""")
     time.sleep(2)
@@ -356,6 +357,98 @@ def test_marks(pads):
     time.sleep(0.5)
     one = speed()
     check("the sky moves at the same speed with two views", 0.9 < two < 1.1 and 0.9 < one < 1.1, f"(two views {two:.2f}, one view {one:.2f})")
+
+
+def park(car):
+    """A parked car of the world, 4 m from player 1, as *coop-parked-car* (one made by 'change-mode belongs to the player)."""
+    ev(f"""(let ((p (new 'static 'traffic-object-spawn-params)) (c (-> (coop-player-target 0) control)))
+      (set! (-> p position quad) (-> c trans quad)) (+! (-> p position x) (meters 4)) (+! (-> p position y) (meters 1))
+      (quaternion-copy! (-> p rotation) (-> c quat)) (set! (-> p behavior) (the-as uint 0)) (set! (-> p id) (the-as uint 0))
+      (define *coop-parked-car* (the-as vehicle (vehicle-spawn *traffic-manager* {car} p))) 0)""")
+    time.sleep(1)
+    if "@CAR #t" not in ev('(format #t "@CAR ~A~%" (if *coop-parked-car* #t #f))'):
+        sys.exit("FAIL park: no memory left for the car")
+
+
+def beside_car(player, x, y, z):
+    """Put a player at a place given in the car's own axes, in metres."""
+    ev(f"""(let ((v *coop-parked-car*) (o (new 'stack 'vector)))
+      (set-vector! o (meters {x}) (meters {y}) (meters {z}) 1.0) (vector-matrix*! o o (-> v node-list data 0 bone transform))
+      (move-to-point! (-> (coop-player-target {player - 1}) control) o) 0)""")
+
+
+def test_driver(pads):
+    """The driver keeps the controls while the partner stands nearer to the middle of the car."""
+    for me, other in ((1, 2), (2, 1)):
+        go("ctysluma-start")
+        park("carb")
+        ev(f"(begin (send-event (coop-player-target {me - 1}) 'change-mode 'pilot *coop-parked-car* 0 #f) 0)")
+        time.sleep(3)
+        beside_car(other, 0, 0.8, 0)
+        time.sleep(0.3)
+        a = state()
+        check(f"player {me} sits in the car", a.get(me, ("gone",))[0] == "target-pilot-stance", a.get(me, ("gone",))[0])
+        near = re.search(r"@N " + F + " " + F, ev(f"""(let ((c (-> *coop-parked-car* root trans)))
+          (format #t "@N ~M ~M~%" (vector-vector-distance c (-> (coop-player-target {me - 1}) control trans))
+          (vector-vector-distance c (-> (coop-player-target {other - 1}) control trans))))"""))
+        check(f"player {other} is nearer to its middle", near and float(near[2]) < float(near[1]), near and near[0])
+        pads[me - 1].button("cross", True)
+        time.sleep(1.5)
+        pads[me - 1].button("cross", False)
+        check(f"pad {me} drives", dist(a, state(), me) > 5, f"({dist(a, state(), me):.1f} m)")
+
+
+def press(pad, button):
+    pad.button(button, True)
+    time.sleep(0.2)
+    pad.button(button, False)
+
+
+def test_passenger(pads):
+    """The partner rides along: in with triangle, the driver drives on, out with triangle, out when the driver leaves."""
+    names = lambda: [state().get(i, ("gone",))[0] for i in (1, 2)]  # noqa: E731
+    seats = '(format #t "@S ~D ~D~%" (-> (coop-player-target 0) pilot seat-index) (-> (coop-player-target 1) pilot seat-index))'
+    for car, me in (("carb", 1), ("carc", 2)):
+        other = 3 - me
+        driver, partner = pads[me - 1], pads[other - 1]
+        go("ctysluma-start")
+        park(car)
+        ev(f"(begin (send-event (coop-player-target {me - 1}) 'change-mode 'pilot *coop-parked-car* 0 #f) 0)")
+        time.sleep(3)
+        beside_car(other, -3, 0.5, 0)
+        time.sleep(0.5)
+        press(partner, "triangle")
+        time.sleep(3)
+        n = names()
+        check(f"{car}: player {other} gets in", n == ["target-pilot-stance"] * 2, n)
+        if n != ["target-pilot-stance"] * 2:
+            continue
+        s = re.search(r"@S (\d) (\d)", ev(seats))
+        check(f"{car}: in different seats", s and s[1] != s[2], s and s[0])
+        a = state()
+        press(partner, "cross")
+        time.sleep(1)
+        b = state()
+        check(f"{car}: pad {other} does not drive", dist(a, b, me) < 1, f"({dist(a, b, me):.1f} m)")
+        press(partner, "triangle")
+        time.sleep(3)
+        n = names()
+        check(f"{car}: player {other} gets out, the driver stays", n[me - 1] == "target-pilot-stance" and n[other - 1] != "gone" and "pilot" not in n[other - 1], n)
+        beside_car(other, -3, 0.5, 0)
+        time.sleep(0.5)
+        press(partner, "triangle")
+        time.sleep(3)
+        check(f"{car}: gets in again", names() == ["target-pilot-stance"] * 2, names())
+        b = state()
+        driver.button("cross", True)
+        time.sleep(1.5)
+        driver.button("cross", False)
+        c = state()
+        check(f"{car}: pad {me} drives both", dist(b, c, 1) > 5 and dist(b, c, 2) > 5, f"({dist(b, c, 1):.1f} m, {dist(b, c, 2):.1f} m)")
+        time.sleep(2)
+        press(driver, "triangle")
+        time.sleep(3)
+        check(f"{car}: both are out after the driver leaves", not any("pilot" in x or x == "gone" for x in names()), names())
 
 
 TESTS = {k[5:]: v for k, v in list(globals().items()) if k.startswith("test_")}
