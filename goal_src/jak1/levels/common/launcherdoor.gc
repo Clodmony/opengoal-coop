@@ -30,13 +30,43 @@
   ((launcherdoor-maincave-geo-mg (meters 20)) (launcherdoor-maincave-lod1-mg (meters 999999)))
   :bounds (static-spherem 0 0 0 4))
 
+;; og:preserve-this coop: a player on another launcher must not open this door under the partner standing on it
+(defbehavior launcherdoor-coop-near? launcherdoor ()
+  "Is *target* at this door (within 10 m of its shaft's axis)? Always without co-op, as in the original."
+  (or (not (coop-active?))
+      (and *target* (< (vector-vector-xz-distance (-> self root trans) (-> *target* control trans)) (meters 10)))))
+
+;; og:preserve-this coop: a launched player lands on the closed door, so the first one up stands on it when it
+;; opens for the partner: they fell down the shaft and took the partner along
+(defbehavior launcherdoor-coop-clear-player launcherdoor ()
+  "While the door is open: put *target*, standing or coming down on it, on the solid ground around the
+   shaft: from 3.1 m out in the jungle (it ends before 5 m) and Lost Precursor City, from 4.6 m in Spider Cave."
+  (when *target*
+    (let ((shaft (if (= (-> self load-mode) 'maincave) (meters 4.6) (meters 3.3)))
+          (pos (vector-! (new 'stack-no-clear 'vector) (-> *target* control trans) (-> self root trans))))
+      (when (and (< (vector-vector-xz-distance (-> self root trans) (-> *target* control trans)) shaft)
+                 (< (fabs (-> pos y)) (meters 2))
+                 (< (-> *target* control transv y) (meters 1)))
+        (set! (-> pos y) 0.0)
+        (if (< (vector-length pos) (meters 0.1)) (set-vector! pos (meters 1) 0.0 0.0 1.0))
+        (vector-normalize! pos (+ shaft (meters 0.4)))
+        (vector+! pos pos (-> self root trans))
+        (+! (-> pos y) (meters 0.6))
+        (set! (-> *target* control transv quad) (the-as uint128 0))
+        (move-to-point! (-> *target* control) pos)
+        (set! (-> *target* control highest-jump-mark quad) (-> pos quad))
+        (format 0 "[coop] player ~D is put beside ~A, it opens for the partner~%" (+ *coop-player* 1) (-> self name)))))
+  (none))
+
 (defstate launcherdoor-closed (launcherdoor)
   :code
     (behavior ((arg0 symbol))
       (if (not arg0) (sound-play "ldoor-close"))
-      (when *target*
-        (case (-> *target* current-level name)
-          (('jungle 'jungleb) (send-event *target* 'no-load-wait (seconds 20)))))
+      ;; og:preserve-this coop: both players, the partner still below isn't held while the levels up here load either
+      (coop-for-each-player-context
+        (when *target*
+          (case (-> *target* current-level name)
+            (('jungle 'jungleb) (send-event *target* 'no-load-wait (seconds 20))))))
       (restore-collide-with-as (-> self root))
       (ja-no-eval :num! (seek! 0.0))
       (when arg0
@@ -44,10 +74,15 @@
         (set! (-> self draw force-lod) 1))
       (suspend)
       (loop
-        (if (and *target*
-                 (= (-> *target* control mod-surface name) 'launch-jump)
-                 (< (-> *target* control trans y) (-> self thresh-y)))
-          (go launcherdoor-open #f))
+        ;; og:preserve-this coop: any player launched below it, not only the nearest one (the partner who went up first)
+        (let ((coop-launched #f))
+          (coop-for-each-player-context
+            (if (and *target*
+                     (launcherdoor-coop-near?)
+                     (= (-> *target* control mod-surface name) 'launch-jump)
+                     (< (-> *target* control trans y) (-> self thresh-y)))
+              (set! coop-launched #t)))
+          (if coop-launched (go launcherdoor-open #f)))
         (ja :num! (seek! 0.0 (-> self close-speed)))
         (suspend)
         (when (ja-done? 0)
@@ -60,7 +95,14 @@
                 (let ((v1-43 (entity-actor-lookup gp-1 'alt-actor s4-1)))
                   (if v1-43 (send-event (if v1-43 (-> v1-43 extra process)) 'notify)))))
             (case (-> self load-mode)
-              (('jungle) (load-state-want-levels 'village1 'jungle) (load-state-want-display-level 'village1 'display)))))))
+              ;; og:preserve-this coop: only for the players up here, the temple stays loaded for a partner still in it
+              (('jungle)
+               (coop-for-each-player-context
+                 (when (and (launcherdoor-coop-near?)
+                            (or (not (coop-active?)) (< (-> self thresh-y) (-> *target* control trans y))))
+                   (if (coop-active?) (set! *coop-want-player* coop-i))
+                   (load-state-want-levels 'village1 'jungle)
+                   (load-state-want-display-level 'village1 'display)))))))))
   :post ja-post)
 
 (defstate launcherdoor-open (launcherdoor)
@@ -72,15 +114,24 @@
       (ja-no-eval :num! (seek!))
       (if arg0 (ja :num-func num-func-identity :frame-num max))
       (loop
-        (when (or (not *target*)
-                  (!= (-> *target* control mod-surface name) 'launch-jump)
-                  (< (+ 4096.0 (-> self root trans y)) (-> *target* control trans y)))
-          (when (and *target* (< (-> self thresh-y) (-> *target* control trans y)))
-            (let ((a1-3 (res-lump-struct (-> self entity) 'continue-name structure)))
-              (when a1-3
-                (let ((v1-36 (set-continue! *game-info* (the-as basic a1-3)))) (load-commands-set! *level* (-> v1-36 load-commands)))))
-            (set! (-> self notify-player-passed-thru?) #t))
-          (go launcherdoor-closed #f))
+        ;; og:preserve-this coop: open until no player is on the way up through it
+        (let ((coop-rising #f))
+          (coop-for-each-player-context
+            (if (coop-active?) (launcherdoor-coop-clear-player))
+            (if (not (or (not *target*)
+                         (not (launcherdoor-coop-near?))
+                         (!= (-> *target* control mod-surface name) 'launch-jump)
+                         (< (+ 4096.0 (-> self root trans y)) (-> *target* control trans y))))
+              (set! coop-rising #t)))
+          (when (not coop-rising)
+            (coop-for-each-player-context
+              (when (and *target* (launcherdoor-coop-near?) (< (-> self thresh-y) (-> *target* control trans y)))
+                (let ((a1-3 (res-lump-struct (-> self entity) 'continue-name structure)))
+                  ;; checkpoints follow player 1
+                  (when (and a1-3 (or (not (coop-active?)) (zero? coop-i)))
+                    (let ((v1-36 (set-continue! *game-info* (the-as basic a1-3)))) (load-commands-set! *level* (-> v1-36 load-commands)))))
+                (set! (-> self notify-player-passed-thru?) #t)))
+            (go launcherdoor-closed #f)))
         (ja :num! (seek! max (-> self open-speed)))
         (suspend)))
   :post ja-post)
