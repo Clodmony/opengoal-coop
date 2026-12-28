@@ -36,7 +36,7 @@ jobs:
       - name: Checkout the co-op branch
         uses: actions/checkout@v7
         with:
-          ref: feature/jak1-local-splitscreen
+          ref: jak1-coop
           fetch-depth: 0
 
       - name: Merge upstream

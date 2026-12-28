@@ -7,7 +7,7 @@ on:
   pull_request:
     branches:
       - master
-      - feature/jak1-local-splitscreen
+      - jak1-coop
   merge_group: {}
 
 jobs:
