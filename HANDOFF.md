@@ -51,7 +51,7 @@ Owner decisions:
 
 One coordinator session started a fresh worker session per issue (Superset workspaces, one test
 instance per stream) and merged each PR when its verify summary passed and the diff held up. All
-merged into `feature/jak1-local-splitscreen`, in issue order within a stream:
+merged into `jak1-coop`, in issue order within a stream:
 
 | PR | Issue | Result |
 | --- | --- | --- |
@@ -75,6 +75,8 @@ row (56-67). Tools README's campaign list names them all.
 
 ## Open pull requests
 
+- 2026-12-28: the co-op branch `feature/jak1-local-splitscreen` is now `jak1-coop`. It and `master` are
+  protected on GitHub: no force push, no deletion; direct pushes still work.
 - #185 (`coop/184-upstream-sync`, #184, the upstream merge) was merged on 2026-12-28.
 - #186 (`coop/audit-fixes`, 12 fixes from a code audit, results in TESTING.md) was merged on 2026-12-28.
   The release workflow still needs a dry run on GitHub.
@@ -85,8 +87,8 @@ row (56-67). Tools README's campaign list names them all.
 
 Merge style: locally as Claude,
 `git merge --no-ff -m "Merge pull request #N from Clodmony/<branch> (AI-assisted)"`
-on a detached HEAD at `origin/feature/jak1-local-splitscreen`, then
-`git push origin HEAD:feature/jak1-local-splitscreen`. Only when the owner says so; never
+on a detached HEAD at `origin/jak1-coop`, then
+`git push origin HEAD:jak1-coop`. Only when the owner says so; never
 `gh pr merge` (it authors the merge with the owner's account). `gh` without
 `--repo Clodmony/opengoal-coop` queries upstream.
 
@@ -150,7 +152,7 @@ hidden (single player too); the "record route" menu line hasn't been looked at i
 
 ## Worktrees and background processes
 
-- Main checkout on `feature/jak1-local-splitscreen` (the owner's; its `build/` is old, don't copy
+- Main checkout on `jak1-coop` (the owner's; its `build/` is old, don't copy
   binaries from it).
 - The Superset workspace of #180 (`coop/180-autopilot`, merged): archive it.
 - Worktrees `~/dev-scratch/jak-project/audit-fixes` (the audit branch) and `pre-merge` (the version before

@@ -71,10 +71,10 @@ jobs:
         id: prep-vars
         env:
           # Branches a release may be cut from (exact names, space separated).
-          ALLOWED_BRANCHES: "master feature/jak1-local-splitscreen"
+          ALLOWED_BRANCHES: "master jak1-coop"
           # The co-op development branch: its commits must all be in the release commit. Merge it
           # into the release branch before releasing. Set to "" to turn this check off.
-          REQUIRE_MERGED_BRANCH: "feature/jak1-local-splitscreen"
+          REQUIRE_MERGED_BRANCH: "jak1-coop"
           CURRENT_BRANCH: ${{ github.ref_name }}
           BUMP: ${{ inputs.bump }}
         run: |

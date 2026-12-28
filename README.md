@@ -28,7 +28,7 @@ Not tested yet: full playthroughs of each area in co-op, two people with real co
 ## For developers
 
 - How the co-op works: [ARCHITECTURE.md](docs/splitscreen/ARCHITECTURE.md). Test plan and results: [TESTING.md](docs/splitscreen/TESTING.md). Packaging and releases: [MOD.md](docs/splitscreen/MOD.md).
-- The co-op code lives on the branch `feature/jak1-local-splitscreen` (the default branch); `master` mirrors upstream. Most of it is in `goal_src/jak1/pc/features/splitscreen*.gc`, with short hooks in upstream files.
+- The co-op code lives on the branch `jak1-coop` (the default branch); `master` mirrors upstream. Most of it is in `goal_src/jak1/pc/features/splitscreen*.gc`, with short hooks in upstream files.
 - Building works as for upstream OpenGOAL: see [Setting up a Development Environment](#setting-up-a-development-environment) below. Co-op starts from the REPL with `(coop-start)`.
 - Work is tracked in [the issues](https://github.com/Clodmony/opengoal-coop/issues).
 

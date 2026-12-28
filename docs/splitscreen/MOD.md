@@ -255,7 +255,7 @@ set as a tag in the build's own checkout, because the real tag doesn't exist yet
    Actions tab and enable them if it asks. (Could not be checked from here.)
 2. **Make the workflow dispatchable.** GitHub only shows the "Run workflow" button for a workflow
    whose file is on the repository's **default branch** (`master` on the fork). Pick one:
-   - Settings > General > Default branch: switch it to `feature/jak1-local-splitscreen`. Master
+   - Settings > General > Default branch: switch it to `jak1-coop`. Master
      stays untouched. Or
    - put `.github/workflows/cut-release.yaml` on `master` as well. When you run it you choose the
      branch, and the workflow files and code of **that branch** are used. Releasing from `master`
@@ -268,14 +268,14 @@ set as a tag in the build's own checkout, because the real tag doesn't exist yet
 
 ### What gets released
 
-Everything (co-op code and release tooling) is on `feature/jak1-local-splitscreen`, and releases
+Everything (co-op code and release tooling) is on `jak1-coop`, and releases
 are cut from that branch: a release contains exactly what is pushed there. `REQUIRE_MERGED_BRANCH`
 in `cut-release.yaml` only matters if you ever release from `master` instead: then `master` must
 contain the whole co-op branch.
 
 ### Running it
 
-Actions > "Cut Mod Release ⭐" > Run workflow > branch `feature/jak1-local-splitscreen` (or
+Actions > "Cut Mod Release ⭐" > Run workflow > branch `jak1-coop` (or
 `master`) > bump > Run.
 
 With **Dry run** checked, the same builds and bundles run but nothing is tagged or released: the
@@ -283,9 +283,9 @@ three archives and `metadata.json` end up in the run's workflow artifact `releas
 like the release assets with the version `v<next version>-dry-run`. Use it to check the assets
 before cutting the real release (`gh run download <run id> -n release-dry-run`, then
 `package_mod.py --check <asset>`). From the command line:
-`gh workflow run cut-release.yaml -R <fork> --ref feature/jak1-local-splitscreen -f bump=minor -f dry_run=true`.
+`gh workflow run cut-release.yaml -R <fork> --ref jak1-coop -f bump=minor -f dry_run=true`.
 
-- Releases can only be cut from `master` and `feature/jak1-local-splitscreen`
+- Releases can only be cut from `master` and `jak1-coop`
   (`ALLOWED_BRANCHES` in `cut-release.yaml`); a run on any other branch stops in "Prep Variables".
 - The bump you pick decides the version: "Prep Variables" takes the highest `vX.Y.Z` tag
   (pre-release tags such as `v1.0.0-rc.1` are ignored) and applies the bump. Its run log shows
@@ -326,7 +326,7 @@ before cutting the real release (`gh run download <run id> -n release-dry-run`, 
       "authors": ["Clodmony"],
       "tags": ["co-op"],
       "supportedGames": ["jak1"],
-      "websiteUrl": "https://github.com/Clodmony/opengoal-coop/tree/feature/jak1-local-splitscreen",
+      "websiteUrl": "https://github.com/Clodmony/opengoal-coop/tree/jak1-coop",
       "versions": [
         {
           "version": "0.1.0",
@@ -426,7 +426,7 @@ Added on 2026-10-10, after merging the co-op branch (`ee509d24`):
   `coop-update-2d-aspect` (Jak 1 only, called right after the pc-settings update in `main.gc`);
   Jak 1 behaves the same and the type consistency tests of all games pass again.
 
-Added on 2026-10-10, after moving the packaging onto `feature/jak1-local-splitscreen` (releases are
+Added on 2026-10-10, after moving the packaging onto `jak1-coop` (releases are
 now cut from that branch):
 
 - With the user's own Jak 1 disc files (PAL), the launcher's install steps run by hand in a scratch
@@ -461,7 +461,7 @@ ISC licence, Copyright (c) OpenGOAL Team, the same licence and copyright holder 
 
 | File | Origin |
 | --- | --- |
-| `.github/workflows/cut-release.yaml` | adapted: binaries always built from this repository (the `binary_source` input is gone), releases limited to `master` / `feature/jak1-local-splitscreen`, merge check for the co-op branch, version computed from the bump and passed as `customTag` |
+| `.github/workflows/cut-release.yaml` | adapted: binaries always built from this repository (the `binary_source` input is gone), releases limited to `master` / `jak1-coop`, merge check for the co-op branch, version computed from the bump and passed as `customTag` |
 | `.github/workflows/mod-release-pipeline.yml` | adapted: `actions/*` at the versions this repository uses; always builds the binaries (the "no build" path and the skip inputs are gone); version from `customTag`; `dryRun` input; bundle jobs download their build artifact by name; every bundle is started before the release; tag and release are created last, by `gh` |
 | `.github/scripts/create-mod-release/emit-metadata.py` | copied unchanged |
 | `.github/scripts/releases/extract_mod_build_{unix,windows}.sh` | copied, plus the ffmpeg libraries and their licence |

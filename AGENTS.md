@@ -10,7 +10,7 @@ in this section apply on top of it and win where they differ.
   and [docs/splitscreen/TESTING.md](docs/splitscreen/TESTING.md).
 - **Branches.** `master` is an exact copy of upstream's `master`: never commit
   to it; upstream updates come in through `scripts/splitscreen/sync_upstream.sh`
-  on the co-op branch. The co-op line is `feature/jak1-local-splitscreen`, the
+  on the co-op branch. The co-op line is `jak1-coop`, the
   default branch: issue branches `coop/<issue>-<topic>` come off it and pull
   requests go into it, inside the fork, with `Closes #N`. Never open issues or
   pull requests on upstream.
@@ -21,7 +21,7 @@ in this section apply on top of it and win where they differ.
 - **The handoff lives in the repository.** `HANDOFF.md` is rewritten at the end
   of every session and committed on the issue branch. When a session ends
   without a pull request, or the note must be visible before a merge, commit
-  it alone (`handoff: <date>`) and push it to `feature/jak1-local-splitscreen`
+  it alone (`handoff: <date>`) and push it to `jak1-coop`
   directly: it is the one file that may land there without a pull request.
   Per-checkout agent memory is not read from another worktree, so state goes
   into this file, not into memory.
