@@ -19,12 +19,21 @@ The design is Jak 1's (see [ARCHITECTURE.md](ARCHITECTURE.md)); only the differe
   A character counts as on screen if either player sees it. What advances once per frame (animated
   textures, lightning, death countdowns, shadow directions) advances in the first view that draws it.
 - **Pads**: code that runs for a player reads `(coop-pad)` instead of pad 0, rumble included. Objects in
-  the world (talking, warp gates, turrets, the mech) follow the nearest player.
+  the world (talking, warp gates, the mech) follow the nearest player.
+- **Vehicles and turrets** run with the globals of the player who drives or rides them, else the nearest
+  player. The partner gets into a free passenger seat with triangle and out again with triangle; when the
+  driver leaves, both get out. `pilot-info` `passenger?` tells the two apart.
+- **Death and respawn**: a player who dies while the other plays on (`coop-dies-alone?`) gets a new target in
+  the state `target-coop-spawn`, which waits out of play until `coop-place-beside` finds a place: beside the
+  other player's last safe ground (at most 8 m from them), else at their position while they stand on
+  something. Nothing is reset. When both are dead, or a mission failed (`'bot`), the normal death runs once.
+  `start` always makes player 1 at the continue point, and player 2 follows through the same state.
+  `*coop-continue*` marks such a spawn for `init-target`.
 
 ## What was tried
 
 Two virtual pads, hidden test game, debug build, 1920x1080. `scripts/splitscreen/jak2_test.py` repeats the
-pads, views and bike checks (its docstring says how).
+checks (its docstring says how).
 
 | Test | Result |
 | --- | --- |
@@ -32,17 +41,24 @@ pads, views and bike checks (its docstring says how).
 | Pumping Station and slums, two views | complete pictures, 60 fps |
 | Player 2 drives a bike, player 1 stands | 33 m driven, player 1 stays; gets off with triangle |
 | Both on their own bike | works |
+| Partner stands on the middle of a driven car | the driver keeps the controls |
+| Riding one car together | in and out with triangle, the driver drives on; both get out when the driver leaves |
+| Each player dies, by falling and by damage; both die | the other plays on; both dead: both at the checkpoint |
+| Driver or passenger dies while both ride | they come back near each other, nothing is reset |
 | Pause, unpause, stop, start again | one view while paused, player 2 gone after stopping |
 | Players 281 m apart in the city | player 2's streets are drawn, but no traffic and no citizens near them |
 | Players 670 m apart in the city | the area isn't loaded, player 2 is gone |
 
-Not tried: cutscenes, missions, fights, the gun, dark Jak, the hoverboard, riding one vehicle together,
+Not tried: cutscenes, missions, fights, the gun, dark Jak, the hoverboard, drowning, lava,
 a non-debug build, other hardware, two people.
 
 ## Known gaps
 
-- When player 2 dies, the whole session resets to the checkpoint, player 1 too, and co-op loses player 2
-  (found by reading: `target-death-reset` ends in `stop`, which removes everyone called "target").
+- An exploding vehicle still freezes the world and sets player 1's camera for about 2 seconds
+  (`target-pilot-death`). Deaths in the mech, the tube and as Daxter alone reset both players.
+- A mission that fails for another reason while player 1 is dying alone may miss its reset (found by reading).
+- A dead player waits as long as the other one drives.
+- No on-screen text for the passenger seat; the passenger sits like a driver.
 - Player 2 has no hud.
 - Traffic, citizens and level loading follow player 1 (`traffic-engine.gc`, the cell update uses
   `math-camera-pos`). Two of the six level slots were free in the slums.
