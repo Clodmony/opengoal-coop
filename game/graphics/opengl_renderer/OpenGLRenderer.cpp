@@ -1768,7 +1768,7 @@ void OpenGLRenderer::dispatch_jak1_split_views(DmaFollower& dma,
     // per-view render state: camera data and occlusion vis come from this view's buckets (the game
     // computes the vis for each view's camera)
     m_render_state.has_pc_data = false;
-    for (auto& vis : m_render_state.occlusion_vis) {
+    for (auto& vis : m_render_state.viewport_occlusion_vis[0]) {
       vis.valid = false;
     }
     m_render_state.stencil_dirty = false;
