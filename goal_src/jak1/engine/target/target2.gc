@@ -93,7 +93,9 @@
       (ja-play-spooled-anim (-> self control unknown-spoolanim00)
                             eichar-stance-loop-ja
                             eichar-stance-loop-ja
-                            (the-as (function process-drawable symbol) (lambda () (!= (-> *cpad-list* cpads 0 stick0-speed) 0.0))))
+                            ;; og:preserve-this coop: this player's own stick (was pad 0)
+                            (the-as (function process-drawable symbol)
+                                    (lambda ((tgt target)) (!= (-> *cpad-list* cpads (-> tgt control cpad number) stick0-speed) 0.0))))
       (set! (-> self control unknown-uint20) (the-as uint #f))
       (go target-stance))
   :post target-post)
