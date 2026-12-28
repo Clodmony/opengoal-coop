@@ -141,21 +141,27 @@
   )
 
 (defun coop-player-for-process ((proc process))
-  "The player whose globals proc runs with: the driver of a vehicle, else its owner, for a world process
-   with a body the nearest."
+  "The player whose globals proc runs with: the driver of a vehicle or the rider of a turret, else its
+   owner, for a world process with a body the nearest."
   (let ((owner (coop-owner-player proc)))
     ;; a vehicle spawned by 'change-mode is in its player's pool, but the partner may drive it later
-    (when (logtest? (-> proc mask) (process-mask vehicle))
-      (dotimes (i 2)
-        (let ((tgt (coop-player-target i)))
-          (if (and tgt
-                   (focus-test? tgt pilot)
-                   (nonzero? (-> tgt pilot))
-                   (= proc (handle->process (-> tgt pilot vehicle)))
-                   )
-              (return i)
-              )
-          )
+    (dotimes (i 2)
+      (let ((tgt (coop-player-target i)))
+        (if (and tgt
+                 (or (and (focus-test? tgt pilot)
+                          (nonzero? (-> tgt pilot))
+                          (= proc (handle->process (-> tgt pilot vehicle)))
+                          (not (-> tgt pilot passenger?))
+                          )
+                     ;; turret-info is defined in a level: its handle is at the same offset as pilot-info's vehicle
+                     (and (-> tgt state)
+                          (= (-> tgt state name) 'target-turret-stance)
+                          (= proc (handle->process (-> (the-as pilot-info (-> tgt turret)) vehicle)))
+                          )
+                     )
+                 )
+            (return i)
+            )
         )
       )
     (cond

@@ -4,7 +4,7 @@
   JAK2_TEST_INSTANCE=<4-7> jak2_test.py serve &       compiler and game of this worktree, until `quit`
   jak2_test.py boot                                   compile what changed, (re)start the game, connect
   jak2_test.py eval '<goal form>' [seconds]           run one form, print its output
-  jak2_test.py test [pads views drive driver]                the checks (all without names); exit code 1 on a failure
+  jak2_test.py test [pads views drive driver passenger]  the checks (all without names); exit code 1 on a failure
   jak2_test.py shot <out.png>                         a picture of the running game
   jak2_test.py quit
 
@@ -157,7 +157,8 @@ def check(name, ok, detail=""):
 
 def go(place):
     """Both players fresh at a continue point."""
-    ev("(begin (coop-stop) (set-master-mode 'game) 0)")
+    # guards called by the test before would fill the memory for actors
+    ev("(begin (coop-stop) (set-master-mode 'game) (send-event *traffic-manager* 'set-alert-level 0) 0)")
     time.sleep(0.5)
     ev(f"""(begin (start 'play (get-continue-by-name *game-info* "{place}")) 0)""")
     time.sleep(2)
@@ -235,6 +236,8 @@ def park(car):
       (quaternion-copy! (-> p rotation) (-> c quat)) (set! (-> p behavior) (the-as uint 0)) (set! (-> p id) (the-as uint 0))
       (define *coop-parked-car* (the-as vehicle (vehicle-spawn *traffic-manager* {car} p))) 0)""")
     time.sleep(1)
+    if "@CAR #t" not in ev('(format #t "@CAR ~A~%" (if *coop-parked-car* #t #f))'):
+        sys.exit("FAIL park: no memory left for the car")
 
 
 def beside_car(player, x, y, z):
@@ -263,6 +266,59 @@ def test_driver(pads):
         time.sleep(1.5)
         pads[me - 1].button("cross", False)
         check(f"pad {me} drives", dist(a, state(), me) > 5, f"({dist(a, state(), me):.1f} m)")
+
+
+def press(pad, button):
+    pad.button(button, True)
+    time.sleep(0.2)
+    pad.button(button, False)
+
+
+def test_passenger(pads):
+    """The partner rides along: in with triangle, the driver drives on, out with triangle, out when the driver leaves."""
+    names = lambda: [state().get(i, ("gone",))[0] for i in (1, 2)]  # noqa: E731
+    seats = '(format #t "@S ~D ~D~%" (-> (coop-player-target 0) pilot seat-index) (-> (coop-player-target 1) pilot seat-index))'
+    for car, me in (("carb", 1), ("carc", 2)):
+        other = 3 - me
+        driver, partner = pads[me - 1], pads[other - 1]
+        go("ctysluma-start")
+        park(car)
+        ev(f"(begin (send-event (coop-player-target {me - 1}) 'change-mode 'pilot *coop-parked-car* 0 #f) 0)")
+        time.sleep(3)
+        beside_car(other, -3, 0.5, 0)
+        time.sleep(0.5)
+        press(partner, "triangle")
+        time.sleep(3)
+        n = names()
+        check(f"{car}: player {other} gets in", n == ["target-pilot-stance"] * 2, n)
+        if n != ["target-pilot-stance"] * 2:
+            continue
+        s = re.search(r"@S (\d) (\d)", ev(seats))
+        check(f"{car}: in different seats", s and s[1] != s[2], s and s[0])
+        a = state()
+        press(partner, "cross")
+        time.sleep(1)
+        b = state()
+        check(f"{car}: pad {other} does not drive", dist(a, b, me) < 1, f"({dist(a, b, me):.1f} m)")
+        press(partner, "triangle")
+        time.sleep(3)
+        n = names()
+        check(f"{car}: player {other} gets out, the driver stays", n[me - 1] == "target-pilot-stance" and n[other - 1] != "gone" and "pilot" not in n[other - 1], n)
+        beside_car(other, -3, 0.5, 0)
+        time.sleep(0.5)
+        press(partner, "triangle")
+        time.sleep(3)
+        check(f"{car}: gets in again", names() == ["target-pilot-stance"] * 2, names())
+        b = state()
+        driver.button("cross", True)
+        time.sleep(1.5)
+        driver.button("cross", False)
+        c = state()
+        check(f"{car}: pad {me} drives both", dist(b, c, 1) > 5 and dist(b, c, 2) > 5, f"({dist(b, c, 1):.1f} m, {dist(b, c, 2):.1f} m)")
+        time.sleep(2)
+        press(driver, "triangle")
+        time.sleep(3)
+        check(f"{car}: both are out after the driver leaves", not any("pilot" in x or x == "gone" for x in names()), names())
 
 
 TESTS = {k[5:]: v for k, v in list(globals().items()) if k.startswith("test_")}

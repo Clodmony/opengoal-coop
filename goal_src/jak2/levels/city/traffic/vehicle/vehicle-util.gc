@@ -176,6 +176,82 @@
   (none)
   )
 
+;; og:preserve-this coop: riding together
+(defun coop-passenger ((veh vehicle))
+  "The player who rides in veh (or is getting in) while their partner drives it, or #f."
+  (when (coop-active?)
+    (dotimes (i 2)
+      (let ((tgt (coop-player-target i)))
+        (if (and tgt
+                 (focus-test? tgt pilot)
+                 (nonzero? (-> tgt pilot))
+                 (-> tgt pilot passenger?)
+                 (= veh (handle->process (-> tgt pilot vehicle)))
+                 )
+            (return tgt)
+            )
+        )
+      )
+    )
+  (the-as target #f)
+  )
+
+(defun coop-free-seat? ((tgt target) (veh vehicle))
+  "Is a free passenger seat of veh in reach of tgt?"
+  (let ((seat (get-best-seat-for-vehicle veh (-> tgt control trans) 2 1))
+        (pos (new 'stack-no-clear 'vector))
+        )
+    (when (!= seat -1)
+      (compute-seat-position veh pos seat)
+      ;; a driven vehicle hovers, its seats are 3 to 4 m above a player on foot
+      (and (< (vector-vector-xz-distance pos (-> tgt control trans)) (meters 4))
+           (< (fabs (- (-> pos y) (-> tgt control trans y))) (meters 6))
+           )
+      )
+    )
+  )
+
+(defun coop-partner-offers-seat? ()
+  "Does the partner of the player whose context this is drive a vehicle with a free seat in reach?"
+  (let ((partner (if (coop-active?) (coop-player-target (- 1 *coop-player*)) (the-as target #f))))
+    (when (and partner (focus-test? partner pilot-riding))
+      (let ((veh (the-as vehicle (handle->process (-> partner pilot vehicle)))))
+        (and veh (coop-free-seat? *target* veh))
+        )
+      )
+    )
+  )
+
+(defun coop-passenger-check ((veh vehicle))
+  "In the driver's context: the partner's triangle gets them into a free passenger seat, and out again."
+  (let ((tgt (if (coop-active?) (coop-player-target (- 1 *coop-player*)) (the-as target #f))))
+    (when (and tgt
+               (cpad-pressed? (-> tgt control cpad number) triangle)
+               (not (logtest? (-> veh info flags) 256))
+               (!= (-> veh crash-level) 3)
+               (not (focus-test? tgt dead hit grabbed))
+               )
+      (cond
+        ((= tgt (coop-passenger veh))
+         (if (-> *setting-control* user-current pilot-exit)
+             (send-event tgt 'end-mode)
+             )
+         )
+        ((and (-> *setting-control* user-current pilot)
+              (not (focus-test? tgt in-head under-water pole flut tube pilot dark edge-grab))
+              (let ((mode (send-event tgt 'query 'mode)))
+                (or (= mode #f) (= mode 'board))
+                )
+              (coop-free-seat? tgt veh)
+              )
+         (send-event tgt 'change-mode 'pilot veh 0 #f)
+         )
+        )
+      )
+    )
+  (none)
+  )
+
 (defmethod check-player-get-on ((this vehicle))
   (when (< (-> this player-dist2) (square 102400.0))
     (let ((s5-0 (new 'stack-no-clear 'mystery-vehicle-type)))
@@ -326,7 +402,8 @@
                   (bucket-id progress)
                   )
                 )
-              (when (cpad-pressed? (coop-pad) triangle) ;; og:preserve-this coop
+              ;; og:preserve-this coop: the partner's vehicle goes first
+              (when (and (cpad-pressed? (coop-pad) triangle) (not (coop-partner-offers-seat?)))
                 (cond
                   (s4-1
                     (when (send-event *target* 'change-mode 'pilot this 0 #f)

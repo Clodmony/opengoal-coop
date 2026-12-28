@@ -41,5 +41,6 @@
    (pilot-time               time-frame)
    (as-daxter?               symbol)
    (art-group-backup         basic)
+   (passenger?               symbol) ;; og:preserve-this coop: rides in the partner's vehicle, set by target-pilot-init
    )
   )
