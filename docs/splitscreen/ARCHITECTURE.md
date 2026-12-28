@@ -387,6 +387,15 @@ the same behaviour as the existing PC "force actors" option, without changing th
 - Snowy Mountain's snowballs (`snow-ball-roller`, `snow-ball.gc`) wait 0.5 s after a hit before they hit again, now per
   player (player 2's in the roller's unused `state-time`): before, a snowball rolling into both players hit the first one
   and only pushed the other aside (#57).
+- Swing poles (`swingpole`, `generic-obs.gc`) ask every player whether they can catch the pole, and stay
+  taken while either one hangs on it. Before, a pole asked only the nearest player: one still jumping up to
+  it (a pole is caught while falling) kept it from the partner falling past it (#178). As before, one player at a
+  time hangs on a pole.
+- A yeti (`yeti.gc`, `aggro?`) lets a new slave appear only 6 m or more away from every player; before, only from
+  the nearest one, so one could appear on top of the other player (#178).
+- Snowy Mountain's precursor blockers (`snow-bumper`) still shove only the nearest player, on purpose: the shoved
+  one is thrown out of its 5 m range, the other one is then the nearest and is shoved 0.5 s after the
+  first, so neither can stay beside it (#178, measured).
 - The Citadel's blue eco chain platforms (`citb-chain-plat`, `citb-plat.gc`) rise and stay up while
   any player within their 70 m carries blue eco (`coop-powerup-player-near`): before, a partner
   without eco standing nearer, or riding one, let it sink (#59).
