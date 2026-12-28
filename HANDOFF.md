@@ -124,12 +124,11 @@ on a detached HEAD at `origin/jak1-coop`, then
 ## Next
 
 1. **The owner plays the new package** (`builds/jak1-coop.tar.gz` in the tools checkout, from
-   `d5fa2e8a6`). One session can cover #163 (sky black? which view, time of day), #11 (non-debug
+   `3499fe723`, with #199 and #201). One session can cover #163 (sky black? which view, time of day), #11 (non-debug
    build), #8 (two controllers: rumble, light, triggers), a player who gets stuck (place and time) and
    the #180 recording: Misc Options > "Co-op: record route" on, play Sentinel Beach from Sandover,
    alone is fine, then the game log.
-2. Fix what the playtest finds. The owner's package is older than #199 and #201: build a new one
-   after the fixes.
+2. Fix what the playtest finds, then build a new package.
 3. **A new public release** after the playtest, with the owner's OK (proposed: v0.2.0, bump `minor`).
    The notes should name the Visual C++ Redistributable for Windows.
 4. #180 part 2, combat rules in `autopilot.gc`: a nav enemy within a few metres ahead: face it,
