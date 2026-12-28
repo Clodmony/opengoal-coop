@@ -1672,7 +1672,8 @@
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
 (deftype coop-timers (structure)
-  ((p2-missing time-frame)))
+  ((p2-missing time-frame)    ;; since when player 2 is missing (0: they aren't)
+   (p1-not-free time-frame))) ;; the last time since then that player 1 wasn't free (coop-target-free?)
 
 ;; a time-frame is 64 bits, a symbol's value only 32, so the timer lives in a structure
 (define *coop-timers* (new 'static 'coop-timers))
@@ -2608,15 +2609,35 @@
        (if p2 (coop-despawn-player2)))
       ((not p2)
        ;; player 2 is missing (not spawned yet, died, or killed by a player 1 restart).
-       ;; respawn next to player 1 after a short delay, once player 1 is in control.
-       (cond
-         ((zero? (-> *coop-timers* p2-missing)) (set! (-> *coop-timers* p2-missing) (current-time)))
-         ;; player 1 coming out of a warp gate: player 2 comes out right behind them
-         ((or (coop-player-warping-in? p1)
-              (and (coop-target-ready? p1) (time-elapsed? (-> *coop-timers* p2-missing) (-> *coop* respawn-delay))))
-          (set! (-> *coop-timers* p2-missing) 0)
-          (coop-despawn-player2) ;; clean up a camera rig left behind
-          (coop-spawn-player2 (coop-safe-position-near p1 (new 'stack-no-clear 'vector))))))
+       ;; respawn next to player 1 after a short delay, once player 1 is in control. Player 1 can hang
+       ;; from a ledge or a pole for as long as they like: then where a dead player would come back
+       ;; (coop-respawn-place, #195), but not while they ride (a long jump on the zoomer).
+       (if (not (coop-target-free? p1)) (set! (-> *coop-timers* p1-not-free) (current-time)))
+       (let ((ground (new 'stack-no-clear 'vector))
+             (place (the-as symbol #f)))
+         (cond
+           ((zero? (-> *coop-timers* p2-missing))
+            (set! (-> *coop-timers* p2-missing) (current-time))
+            (set! (-> *coop-timers* p1-not-free) (current-time)))
+           ;; player 1 coming out of a warp gate: player 2 comes out right behind them
+           ((or (coop-player-warping-in? p1)
+                (and p1
+                     (time-elapsed? (-> *coop-timers* p2-missing) (-> *coop* respawn-delay))
+                     (begin
+                       (set! place
+                             (coop-respawn-place p1
+                                                 p1
+                                                 (and (not (coop-player-riding? p1)) (time-elapsed? (-> *coop-timers* p1-not-free) (seconds 3)))
+                                                 ground))
+                       place)))
+            (set! (-> *coop-timers* p2-missing) 0)
+            (coop-despawn-player2) ;; clean up a camera rig left behind
+            (case place
+              (('ground) (coop-spawn-player2 ground))
+              (('checkpoint)
+               (coop-wants-checkpoint 1 (-> *game-info* current-continue))
+               (coop-spawn-player2 (-> *game-info* current-continue trans)))
+              (else (coop-spawn-player2 (coop-safe-position-near p1 (new 'stack-no-clear 'vector)))))))))
       (else
        (set! (-> *coop-timers* p2-missing) 0)
        ;; distance leash, a safety net only: streaming keeps each player's own pair of levels (four
