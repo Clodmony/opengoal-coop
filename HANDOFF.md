@@ -7,7 +7,7 @@ memory is not read by a session that starts in another worktree. State goes
 here; stable recipes go into `docs/splitscreen/`; personal data and hardware
 never.
 
-Last updated 2026-12-28 (#175 and #191 merged; next: release dry run, playtest package).
+Last updated 2026-12-28 (release dry run passed, playtest package ready; next: the owner's playtest).
 
 ## This session (2026-12-28, #184)
 
@@ -35,7 +35,7 @@ has played the game through in co-op by hand. The Ponytail plugin is on for this
 
 Owner decisions:
 - The goal is a public mod in this repository. Replace the public v0.1.1 (2026-10-11, far behind)
-  after the owner's playtest. Label Windows and macOS builds untested (no tester).
+  after the owner's playtest. Label the Windows build untested (no tester). No macOS version for now (#196).
 - Music, hints and checkpoints keep following player 1.
 - #178: fix all three checks in one small PR.
 - Players extracting their level data again and shipping the ffmpeg libraries are fine (#184).
@@ -85,9 +85,8 @@ row (56-67). Tools README's campaign list names them all.
   workspace created by Orca itself: check for `setup: branch ...` in its first terminal.
 - #185 (`coop/184-upstream-sync`, #184, the upstream merge) was merged on 2026-12-28.
 - #186 (`coop/audit-fixes`, 12 fixes from a code audit, results in TESTING.md) was merged on 2026-12-28.
-  The release workflow still needs a dry run on GitHub.
 - macOS ARM: `goalc-test` crashed in `WithGameTests.Sort` (illegal instruction) on #186; cause unknown,
-  the other five builds pass. Releases ship the Intel build only.
+  the other five builds pass (#193).
 - The Build workflow failed on the fork's `master`: the tests look for a folder named `jak-project` and
   the runner's is `opengoal-coop`. #186 finds the project by its marker files.
 
@@ -99,6 +98,8 @@ scenarios: 1489 of 1502 checks, goalc-test 1694, compat ok. The failures:
 - `snowy-mountain`, `friendly-fire`, `death-dissolve`: pass when rerun, cause unknown.
 - `sentinel-beach`, once: after the first scout fly the two players weren't both standing free for
   minutes. Not explained; 5 later runs pass. `sv_unheld` now prints the players' states when it happens.
+#197 (#196: no macOS in the release workflow, dry runs from any branch) merged the same day. Its dry run
+passed every job: Linux and Windows built, bundled and started, release put together, nothing published.
 New issues: #193 (macOS ARM test crash), #195 (player 2's first spawn while player 1 hangs).
 
 The harness's games run hidden (headless gamescope); `SHOW_GAMES=1` or the file
@@ -115,13 +116,14 @@ on a detached HEAD at `origin/jak1-coop`, then
 
 ## Next
 
-1. **A dry run of the release workflow** on GitHub (`mod-release-pipeline.yml`, nothing published): it
-   hasn't run since #186 and the branch rename.
-2. **A new playtest package, then the owner plays it.** One session can cover #163 (sky black? which
-   view, time of day), #11 (non-debug build), #8 (two controllers: rumble, light, triggers) and the
-   #180 recording: Misc Options > "Co-op: record route" on, play Sentinel Beach from Sandover, alone
-   is fine, then the game log. The owner hasn't really played with two people since 2026-10-16.
-3. **A new public release** after the playtest.
+1. **The owner plays the new package** (`builds/jak1-coop.tar.gz` in the tools checkout, from
+   `d5fa2e8a6`). One session can cover #163 (sky black? which view, time of day), #11 (non-debug
+   build), #8 (two controllers: rumble, light, triggers), a player who gets stuck (place and time) and
+   the #180 recording: Misc Options > "Co-op: record route" on, play Sentinel Beach from Sandover,
+   alone is fine, then the game log.
+2. Fix what the playtest finds; #195 and #177 are small and could go in before the release.
+3. **A new public release** after the playtest, with the owner's OK (proposed: v0.2.0, bump `minor`).
+   The notes should name the Visual C++ Redistributable for Windows.
 4. #180 part 2, combat rules in `autopilot.gc`: a nav enemy within a few metres ahead: face it,
    punch/spin, back to the route; hit: wait out the invulnerability; knocked out: resume after the
    co-op respawn; log each encounter. Test on the canyon route with its enemies alive (`AB_KILL`
@@ -164,8 +166,7 @@ hidden (single player too); the "record route" menu line hasn't been looked at i
 - `goalc-test` leaves a SIGABRT core at exit in `--tests` runs while all tests pass (pre-existing).
 - Playtest packages: `scripts/coop-mod/package_mod.py --bin-dir <build> --allow-dynamic --out-dir
   <tools>/builds` (needs `extractor` in the build folder). The newest package:
-  `builds/coop-180-110083135/jak1-coop.tar.gz` (PR #182's branch: the tip plus the record option,
-  binaries `scratch/build-play`); the tip's own: `builds/tip-07ea0fb0d/`.
+  `builds/jak1-coop.tar.gz`, a static build (no `--allow-dynamic`).
 - Pushes: the owner's global push guard (pre-push) blocks Claude-Session links and secrets, and on
   public pushes runs a headless review. Never `--no-verify`. Its review text comes from `git log -p
   -- .`, which drops a clean `--no-ff` merge whose tree equals the branch's: the review then sees
@@ -176,7 +177,7 @@ hidden (single player too); the "record route" menu line hasn't been looked at i
 
 - Main checkout on `jak1-coop` (the owner's; its `build/` is old, don't copy
   binaries from it).
-- Superset is no longer used (2026-12-28); a leftover worktree of it is still on disk.
+- Superset is no longer used (2026-12-28).
 - A REPL call that crashes the game shows up as "Runtime is not responding", then every call as
   "Compilation generated code, but wasn't supposed to" (goalc lost the listener): `boot fresh=True`.
   Reading `(-> lev info ...)` of an inactive slot crashes the game.
@@ -259,7 +260,7 @@ machine low on memory once and killed a worker mid-change: close finished worker
 ## Cleanup
 
 Done 2026-10-17 (owner approved): the 14 worker workspaces archived, `~/dev-scratch/jak-project/tip/`
-and `streams/` removed, the extra packages removed. Left: `scratch/build-play` (the newest package's
-binaries) and `scratch/build-gk` (the installed launcher mod's); `builds/jak1-coop.tar.gz` (the
-installed package); the backup bundle in `~/Documents/jak-coop-backup/`; gk core dumps (systemd ages
+and `streams/` removed, the extra packages removed. Left: `scratch/build-play`
+(the mod installed in the launcher loads its libraries from it: delete only once the new package is
+installed); the backup bundle in `~/Documents/jak-coop-backup/`; gk core dumps (systemd ages
 them out); the test instances' run folders `run/i<n>/` in the tools checkout.
