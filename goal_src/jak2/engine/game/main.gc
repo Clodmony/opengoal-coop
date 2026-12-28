@@ -897,7 +897,7 @@
 
     ;; using the position of the in-game camera, update visiblity and matrices for rendering.
     (with-profiler 'camera *profile-camera-color*
-      (update-camera)
+      (with-coop-view-camera (update-camera)) ;; og:preserve-this coop
       )
 
     ;; map texture stuff
@@ -911,6 +911,10 @@
     ;; drawing - this runs foreground/background drawing.
     (with-profiler 'draw-hook *profile-draw-hook-color*
       (*draw-hook*)
+      ;; og:preserve-this coop
+      (if (= (-> *coop* views) 2)
+          (coop-draw-player2-view)
+          )
       )
 
     ;; another level load

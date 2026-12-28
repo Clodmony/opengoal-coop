@@ -13,11 +13,11 @@
 
 (deftype coop-settings (structure)
   ((active? symbol) ;; player contexts installed, player 2 may exist
-   (split?  symbol) ;; the next frame shows two views
+   (views   int32)  ;; views of the frame being drawn
    (p2-pad  int32)  ;; cpad index of player 2
    ))
 
-(define *coop* (new 'static 'coop-settings :active? #f :split? #f :p2-pad 1))
+(define *coop* (new 'static 'coop-settings :active? #f :views 1 :p2-pad 1))
 
 (defmacro coop-active? ()
   "Is local co-op running?"
@@ -27,4 +27,23 @@
   "The pad of the player whose context the code runs in (pad 0 without co-op)."
   `(-> *cpad-list* cpads (if (zero? *coop-player*) 0 (-> *coop* p2-pad))))
 
+(defmacro with-coop-view-camera (&rest body)
+  "Camera updates inside body use the aspect ratio of one view (side by side) on split-screen frames,
+   and the PC (non-vis) projection, which handles any aspect ratio."
+  `(let ((coop-saved-aspect (-> *pc-settings* aspect-ratio))
+         (coop-saved-use-vis (-> *pc-settings* use-vis?))
+         )
+     (when (= (-> *coop* views) 2)
+       (set! (-> *pc-settings* aspect-ratio) (* 0.5 coop-saved-aspect))
+       (set! (-> *pc-settings* use-vis?) #f)
+       )
+     ,@body
+     (set! (-> *pc-settings* aspect-ratio) coop-saved-aspect)
+     (set! (-> *pc-settings* use-vis?) coop-saved-use-vis)
+     )
+  )
+
 (define-extern coop-kill-camera-processes (function none))
+(define-extern coop-want-split? (function symbol))
+(define-extern coop-draw-player2-view (function none))
+(define-extern coop-finish-player2-view (function none))

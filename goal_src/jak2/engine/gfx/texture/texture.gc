@@ -1830,6 +1830,11 @@ additionally, some texture pages have a chunk system that allows more specific c
       )
     )
 
+  ;; og:preserve-this coop: called once per view, both use the masks. The last view resets them.
+  (if (and (= (-> *coop* views) 2) (zero? *coop-player*))
+      (return 0)
+      )
+
   ;; og:preserve-this constant
   ;; reset masks and closest array for the next frame!
   (dotimes (v1-16 LEVEL_TOTAL)

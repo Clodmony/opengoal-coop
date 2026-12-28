@@ -1811,7 +1811,11 @@
       (clear! *simple-sprite-system*)
       )
     ;; og:preserve-this
-    (set! (-> s5-1 bucket-group) (dma-buffer-add-buckets (-> s5-1 calc-buf) (enum-length bucket-id)))
+    ;; coop: on split-screen frames player 2's group of buckets follows player 1's
+    (set! (-> *coop* views) (if (and (coop-active?) (coop-want-split?)) 2 1))
+    (set! (-> s5-1 bucket-group)
+          (dma-buffer-add-buckets (-> s5-1 calc-buf) (* (enum-length bucket-id) (-> *coop* views)))
+          )
     )
 
   (service-cpads)
@@ -2085,6 +2089,10 @@
               (set! (-> pp clock) (-> *display* real-clock))
               )
           (upload-textures *texture-pool*)
+          ;; og:preserve-this coop
+          (if (= (-> *coop* views) 2)
+              (coop-finish-player2-view)
+              )
           (set! (-> pp clock) s3-1)
           )
         )
@@ -2142,7 +2150,8 @@
         )
 
       ;; link all buckets to build the final massive dma list.
-      (dma-buffer-patch-buckets (-> s4-0 bucket-group) (enum-length bucket-id))
+      ;; og:preserve-this coop: both views' groups
+      (dma-buffer-patch-buckets (-> s4-0 bucket-group) (* (enum-length bucket-id) (-> *coop* views)))
 
       ;; append the final END
       (let* ((v1-71 s5-0)

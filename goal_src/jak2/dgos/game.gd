@@ -332,7 +332,6 @@
   "menu.o"
   "popup-menu.o" ;; added
   "speedruns.o" ;; added
-  "splitscreen.o" ;; added (coop)
   "drawable.o"
   "drawable-group.o"
   "drawable-inline-array.o"
@@ -346,6 +345,7 @@
   "subtitle2-h.o" ;; added
   "subtitle2.o" ;; added
   "main.o"
+  "splitscreen.o" ;; added (coop)
   "collide-cache.o"
   "collide-debug.o"
   "relocate.o"

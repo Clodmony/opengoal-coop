@@ -94,11 +94,15 @@ class OpenGLRenderer {
                              bool sync_after_buckets,
                              bool primary_view = true);
   int count_jak1_views(const DmaFollower& dma) const;
-  void dispatch_jak1_split_views(DmaFollower& dma,
+  int count_jak2_views(const DmaFollower& dma) const;
+  void dispatch_split_views(DmaFollower& dma,
                                  ScopedProfilerNode& prof,
                                  const RenderOptions& settings,
                                  int num_views);
-  void dispatch_buckets_jak2(DmaFollower dma, ScopedProfilerNode& prof, bool sync_after_buckets);
+  void dispatch_buckets_jak2(DmaFollower& dma,
+                             ScopedProfilerNode& prof,
+                             bool sync_after_buckets,
+                             bool primary_view = true);
   void dispatch_buckets_jak3(DmaFollower dma, ScopedProfilerNode& prof, bool sync_after_buckets);
   void dispatch_buckets_jakx(DmaFollower dma, ScopedProfilerNode& prof, bool sync_after_buckets);
 

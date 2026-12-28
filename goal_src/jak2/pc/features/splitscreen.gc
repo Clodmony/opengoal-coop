@@ -261,6 +261,121 @@
   (none)
   )
 
+;;;;;;;;;;;;;;;;;;;;;;;;
+;; second view
+;;;;;;;;;;;;;;;;;;;;;;;;
+
+(defun coop-want-split? ()
+  "Should the next frame show two views? Menus and cutscenes use one full-screen view of player 1."
+  (if (and (coop-active?)
+           (coop-player-target 1)
+           (handle->process (-> *coop-context-p2* combiner-handle))
+           (= *master-mode* 'game)
+           (not (movie?))
+           (not *progress-process*)
+           )
+      #t
+      #f
+      )
+  )
+
+(defun coop-draw-view-only ()
+  "The view dependent part of real-main-draw-hook, for player 2's view. Nothing here may advance the
+   simulation: particles, touching events, actors-update and time of day only run in player 1's pass."
+  (let ((frame (-> *display* frames (-> *display* on-screen))))
+    (foreground-initialize-engines)
+    (if (-> *sky-work* draw-vortex)
+        (draw-vortex)
+        (draw *sky-work*)
+        )
+    ;; the waves are made again for this camera, from the same point in time
+    (let ((scroll-x (-> *ocean* st-scroll x))
+          (scroll-y (-> *ocean* st-scroll y))
+          (frame-num (-> *ocean* frame-num))
+          (frame-num2 (-> *ocean* frame-num2))
+          )
+      (draw! *ocean*)
+      (if *ocean-map*
+          (update-map *ocean*)
+          )
+      (set! (-> *ocean* st-scroll x) scroll-x)
+      (set! (-> *ocean* st-scroll y) scroll-y)
+      (set! (-> *ocean* frame-num) frame-num)
+      (set! (-> *ocean* frame-num2) frame-num2)
+      )
+    (foreground-engine-execute *foreground-draw-engine* frame)
+    (foreground-execute-cpu-vu0-engines)
+    (if (logtest? (vu1-renderer-mask sprite) (-> *display* vu1-enable-user))
+        (sprite-draw *display*)
+        )
+    (init-background)
+    (execute-connections *background-draw-engine* frame)
+    (finish-background)
+    ;; display-frame-finish does this for player 1's group
+    (tfrag-vu1-init-buffers)
+    (tie-vu1-init-buffers)
+    (merc-vu1-init-buffers)
+    (generic-vu1-init-buffers)
+    )
+  (none)
+  )
+
+(defmacro with-coop-player2-group (frame &rest body)
+  "Run body with player 2's globals, drawing into player 2's group of buckets."
+  `(let ((coop-prev (coop-switch-context 1))
+         (p1-group (-> ,frame bucket-group))
+         )
+     (set! (-> ,frame bucket-group)
+           (the-as (inline-array dma-bucket) (&+ (the-as pointer p1-group) (* 16 (enum-length bucket-id))))
+           )
+     ,@body
+     (set! (-> ,frame bucket-group) p1-group)
+     (coop-switch-context coop-prev)
+     )
+  )
+
+(defun coop-finish-player2-view ()
+  "The end of player 2's group of buckets. Called by display-frame-finish after player 1's texture
+   uploads: the pool keeps track of what is in vram, so the uploads are made in the order they run."
+  (let ((frame (-> *display* frames (-> *display* on-screen))))
+    (with-coop-player2-group frame
+      (upload-textures *texture-pool*)
+      (let ((bucket 6))
+        (while (>= (bucket-id debug2) bucket)
+          (default-end-buffer
+            (the-as bucket-id bucket)
+            (new 'static 'gs-zbuf :zbp #x130 :psm (gs-psm ct24))
+            (new 'static 'gs-test :zte #x1 :ztst (gs-ztest greater-equal))
+            )
+          (+! bucket 1)
+          )
+        )
+      )
+    )
+  (none)
+  )
+
+(defun coop-draw-player2-view ()
+  "Render player 2's view into the second group of buckets. Called by display-loop-main after player
+   1's view (*draw-hook*) on split-screen frames."
+  (let ((frame (-> *display* frames (-> *display* on-screen)))
+        (look-through *camera-look-through-other*)
+        (p1-cam *math-camera*)
+        )
+    (with-coop-player2-group frame
+      ;; update-time-of-day computed this frame's fog into player 1's camera
+      (set! (-> *math-camera* fog-start) (-> p1-cam fog-start))
+      (set! (-> *math-camera* fog-end) (-> p1-cam fog-end))
+      (set! (-> *math-camera* fog-max) (-> p1-cam fog-max))
+      (set! (-> *math-camera* fog-min) (-> p1-cam fog-min))
+      (with-coop-view-camera (update-camera))
+      (set! *camera-look-through-other* look-through)
+      (coop-draw-view-only)
+      )
+    )
+  (none)
+  )
+
 (defun coop-start ()
   "Start local co-op: install the kernel hooks and spawn player 2 beside player 1."
   (when (and (not (coop-active?)) *target* *camera*)
@@ -274,6 +389,8 @@
     (pc-coop-set-input-enabled! #t)
     (set! *coop-player* 0)
     (set! (-> *coop* active?) #t)
+    ;; shortcut: precomputed visibility off (it follows one camera), until each view has its own vis bits
+    (set! *artist-all-visible* #t)
     (set! *player-context-restore* coop-context-restore)
     (set! *player-context-for-event* coop-context-for-event)
     (set! *player-context-for-process* coop-context-for-process)
@@ -301,7 +418,7 @@
     (set! *player-context-for-process* (the-as (function process int) #f))
     (set! *player-context-for-event* (the-as (function process process symbol int) #f))
     (set! (-> *coop* active?) #f)
-    (set! (-> *coop* split?) #f)
+    (set! *artist-all-visible* #f)
     ;; deactivating a target resets the camera mode of the shared settings
     (set! (-> *setting-control* cam-default mode-name) 'cam-string)
     (pc-coop-set-input-enabled! #f)

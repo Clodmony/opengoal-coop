@@ -1711,15 +1711,26 @@ int OpenGLRenderer::count_jak1_views(const DmaFollower& dma) const {
 }
 
 /*!
- * Jak 1 local co-op: render each view's bucket group into its own framebuffer at the origin, so
+ * Jak 2 local co-op: the views' bucket groups follow each other without a header, and the chain ends
+ * with a flushe packet marked by a VIF mark. A second group is there if that mark isn't right after
+ * the first one.
+ */
+int OpenGLRenderer::count_jak2_views(const DmaFollower& dma) const {
+  const u32 offset = dma.current_tag_offset() + 16 * (u32)jak2::BucketId::MAX_BUCKETS;
+  const VifCode vif0(dma.read_val<u32>(offset + 8));
+  return vif0.kind == VifCode::Kind::MARK ? 1 : 2;
+}
+
+/*!
+ * Local co-op (Jak 1 and 2): render each view's bucket group into its own framebuffer at the origin, so
  * renderers that read back or clear the whole framebuffer (depth cue, distort sprites, stencil
  * shadows, the GS scissor emulation) stay inside their view. Then copy each view into its rect of
  * the game framebuffer. Presentation (pcrtc effects, blackout) happens once, afterwards.
  */
-void OpenGLRenderer::dispatch_jak1_split_views(DmaFollower& dma,
-                                               ScopedProfilerNode& prof,
-                                               const RenderOptions& settings,
-                                               int num_views) {
+void OpenGLRenderer::dispatch_split_views(DmaFollower& dma,
+                                          ScopedProfilerNode& prof,
+                                          const RenderOptions& settings,
+                                          int num_views) {
   const auto rects =
       splitscreen::view_rects(settings.game_res_w, settings.game_res_h,
                               splitscreen::layout_from_int(settings.splitscreen_layout));
@@ -1784,7 +1795,11 @@ void OpenGLRenderer::dispatch_jak1_split_views(DmaFollower& dma,
 
     {
       auto view_prof = prof.make_scoped_child(view == 0 ? "view-0" : "view-1");
-      dispatch_buckets_jak1(dma, view_prof, settings.gpu_sync, view == 0);
+      if (m_version == GameVersion::Jak2) {
+        dispatch_buckets_jak2(dma, view_prof, settings.gpu_sync, view == 0);
+      } else {
+        dispatch_buckets_jak1(dma, view_prof, settings.gpu_sync, view == 0);
+      }
     }
 
     // copy into this view's rect of the game framebuffer (same sample count, same size: a plain
@@ -1834,12 +1849,16 @@ void OpenGLRenderer::dispatch_jak1_split_views(DmaFollower& dma,
   glViewport(0, 0, settings.game_res_w, settings.game_res_h);
 }
 
-void OpenGLRenderer::dispatch_buckets_jak2(DmaFollower dma,
+void OpenGLRenderer::dispatch_buckets_jak2(DmaFollower& dma,
                                            ScopedProfilerNode& prof,
-                                           bool sync_after_buckets) {
+                                           bool sync_after_buckets,
+                                           bool primary_view) {
   // The first thing the DMA chain should be a call to a common default-registers chain.
   // this chain resets the state of the GS. After this is buckets
-  m_category_times.fill(0);
+  // (split screen: the second view adds to the first view's times)
+  if (primary_view) {
+    m_category_times.fill(0);
+  }
 
   m_render_state.buckets_base = dma.current_tag_offset();  // starts at 0 in jak 2
   m_render_state.next_bucket = m_render_state.buckets_base + 16;
@@ -1861,7 +1880,9 @@ void OpenGLRenderer::dispatch_buckets_jak2(DmaFollower dma,
     //  should have ended at the start of the next chain
     ASSERT(dma.current_tag_offset() == m_render_state.next_bucket);
     m_render_state.next_bucket += 16;
-    vif_interrupt_callback(bucket_id + 1);
+    if (primary_view) {
+      vif_interrupt_callback(bucket_id + 1);
+    }
     m_category_times[(int)m_bucket_categories[bucket_id]] += bucket_prof.get_elapsed_time();
 
     // hack to draw the collision mesh in the middle the drawing
@@ -1871,7 +1892,9 @@ void OpenGLRenderer::dispatch_buckets_jak2(DmaFollower dma,
       m_collide_renderer.render(&m_render_state, p);
     }
   }
-  vif_interrupt_callback(m_bucket_renderers.size());
+  if (primary_view) {
+    vif_interrupt_callback(m_bucket_renderers.size());
+  }
 
   // TODO ending data.
 }
@@ -1990,23 +2013,26 @@ void OpenGLRenderer::dispatch_buckets(DmaFollower dma,
   m_render_state.version = m_version;
   m_render_state.frame_idx++;
   switch (m_version) {
-    case GameVersion::Jak1: {
+    case GameVersion::Jak1:
+    case GameVersion::Jak2: {
       m_split_resolved = false;
-      const int num_views = count_jak1_views(dma);
+      const bool jak2 = m_version == GameVersion::Jak2;
+      const int num_views = jak2 ? count_jak2_views(dma) : count_jak1_views(dma);
       if (num_views > 1) {
-        dispatch_jak1_split_views(dma, prof, settings, num_views);
+        dispatch_split_views(dma, prof, settings, num_views);
       } else {
         // free the split-screen framebuffer once split frames have stopped for a while (menus and
         // cutscenes are short single-view stretches)
         if (m_view_fbo.valid && ++m_frames_since_split > 600) {
           m_view_fbo.clear();
         }
-        dispatch_buckets_jak1(dma, prof, sync_after_buckets);
+        if (jak2) {
+          dispatch_buckets_jak2(dma, prof, sync_after_buckets);
+        } else {
+          dispatch_buckets_jak1(dma, prof, sync_after_buckets);
+        }
       }
     } break;
-    case GameVersion::Jak2:
-      dispatch_buckets_jak2(dma, prof, sync_after_buckets);
-      break;
     case GameVersion::Jak3:
       dispatch_buckets_jak3(dma, prof, sync_after_buckets);
       break;
