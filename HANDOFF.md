@@ -122,11 +122,12 @@ hidden (single player too); the "record route" menu line hasn't been looked at i
   bridge for the worktree when none runs and stops it afterwards.
 - `demo/selftest.py` (about 20 s, no game, instances 6 and 7): run after a change to the bridge or
   the campaign loader.
-- A worktree's binaries and data: `demo/worktree-setup.sh <worktree> [<build>]` (reflinks from
-  `~/dev-scratch/jak-project/tip/`). `.superset/setup.sh` runs it in a new Superset workspace.
-  **`tip/` was removed after the run**: before the next worktree, recreate it (`tip/src` a detached
-  worktree of the tip with game data and a compiled `out/`, `tip/build` a build of it; commands at
-  the top of `worktree-setup.sh`), or pass a build folder.
+- A new worktree: `scripts/splitscreen/setup_worktree.sh` (Orca runs it, `orca.yaml`). It copies the
+  binaries and game data from `~/dev-scratch/jak-project/tip/` through the harness's
+  `demo/worktree-setup.sh <worktree> [<build>]`. `tip/build` is the static build of the commit in
+  `tip/build/COMMIT` (`gk`, `goalc`, `goalc-test`, the ffmpeg libraries), `tip/src` the game data and a
+  compiled `out/`. **Keep `tip/`**; after a merge that changes C++, copy the new binaries in and update
+  `COMMIT`: the script warns when a branch's C++ differs.
 - Static build like the release's (this distribution has no static OpenSSL): the Ubuntu 22.04 packages
   of `linux-build-clang.yaml` plus `lld` in a podman image, the worktree, the main checkout's `.git`
   (read-only) and the build folder mounted at their own paths, preset `Release-linux-clang-static`.
@@ -154,9 +155,7 @@ hidden (single player too); the "record route" menu line hasn't been looked at i
 
 - Main checkout on `jak1-coop` (the owner's; its `build/` is old, don't copy
   binaries from it).
-- The Superset workspace of #180 (`coop/180-autopilot`, merged): archive it.
-- Worktrees `~/dev-scratch/jak-project/audit-fixes` (the audit branch) and `pre-merge` (the version before
-  the merge, for comparison; remove when the audit pull request is merged).
+- Superset is no longer used (2026-12-28); a leftover worktree of it is still on disk.
 - A REPL call that crashes the game shows up as "Runtime is not responding", then every call as
   "Compilation generated code, but wasn't supposed to" (goalc lost the listener): `boot fresh=True`.
   Reading `(-> lev info ...)` of an inactive slot crashes the game.
@@ -231,7 +230,7 @@ Harness mechanics:
 - Compare against the base with `git worktree add --detach <scratch>/base <sha>` plus
   `worktree-setup.sh` (a minute); compare with a `coop=False` boot before blaming co-op.
 
-Running parallel workers (step 2): one Superset workspace and one test instance per stream, a
+Running parallel workers (step 2): one Orca workspace and one test instance per stream, a
 fixed TESTING.md row range per stream, merges one at a time in issue order (TESTING.md and
 ARCHITECTURE.md conflicts were all "keep both"). Several test games plus compiles at once ran the
 machine low on memory once and killed a worker mid-change: close finished workers' terminals.
