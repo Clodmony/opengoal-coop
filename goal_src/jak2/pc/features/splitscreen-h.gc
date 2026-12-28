@@ -24,7 +24,7 @@
 
 (defmacro coop-pad ()
   "The pad number of the player whose context the code runs in (0 without co-op)."
-  `*coop-player*
+  '*coop-player*
   )
 
 (defmacro coop-player-cpad ()

@@ -4,7 +4,7 @@
   JAK2_TEST_INSTANCE=<4-7> jak2_test.py serve &       compiler and game of this worktree, until `quit`
   jak2_test.py boot                                   compile what changed, (re)start the game, connect
   jak2_test.py eval '<goal form>' [seconds]           run one form, print its output
-  jak2_test.py test [pads views drive]                the checks (all without names); exit code 1 on a failure
+  jak2_test.py test [name ...]                        the checks (all without names); exit code 1 on a failure
   jak2_test.py shot <out.png>                         a picture of the running game
   jak2_test.py quit
 
@@ -226,6 +226,53 @@ def test_drive(pads):
     time.sleep(3)
     s = state().get(2, ("gone",))[0]
     check("player 2 gets off", s != "gone" and "pilot" not in s, s)
+
+
+def test_rumble(pads):
+    """Player 2's ground pound shakes pad 2 only."""
+    go("atoll-start")
+    form = '(format #t "@B ~D ~D ~A~%" (-> *cpad-list* cpads 0 buzz-time 1) (-> *cpad-list* cpads 1 buzz-time 1) (-> *cpad-list* cpads 1 buzz))'
+    get = lambda: re.search(r"@B (-?\d+) (-?\d+) (\S+)", ev(form)).groups()  # noqa: E731
+    a = get()
+    pads[1].button("cross", True)
+    time.sleep(0.25)
+    pads[1].button("cross", False)
+    pads[1].button("square", True)
+    time.sleep(0.2)
+    pads[1].button("square", False)
+    time.sleep(1.5)
+    b = get()
+    check("player 2's ground pound shakes pad 2 only", a[0] == b[0] and a[1] != b[1], f"{a} -> {b}")
+    check("rumble is on for pad 2", b[2] != "#f")
+
+
+def test_marks(pads):
+    """A character only one player sees counts as on screen; animated textures keep their speed with two views."""
+    go("atoll-start")
+    pads[1].stick("l", 0.0, 1.0)
+    time.sleep(1.2)
+    pads[1].neutral()
+    time.sleep(0.5)
+    seen = ev("""(format #t "@S ~A ~A~%" (logtest? (-> (coop-player-target 0) draw status) (draw-control-status on-screen))
+      (logtest? (-> (coop-player-target 1) draw status) (draw-control-status on-screen)))""")
+    check("player 1, behind player 2's camera, is on screen", "@S #t #t" in seen)
+    form = """(let ((a (-> *sky-texture-anim-array* array-data 1))) (format #t "@A ~f ~f ~f ~D~%" (-> a frame-time) (-> a frame-delta)
+      (-> a frame-mod) (-> *display* game-clock frame-counter)))"""
+
+    def speed():
+        def sample():
+            return [float(v) for v in re.search(r"@A " + " ".join([r"(-?[\d.]+)"] * 4), ev(form)).groups()]
+        a = sample()
+        time.sleep(0.5)
+        b = sample()
+        want = b[1] * (b[3] - a[3]) / 300
+        moved = (b[0] - a[0]) % b[2]
+        return moved / want if want else -1.0
+    two = speed()
+    ev("(begin (coop-stop) 0)")
+    time.sleep(0.5)
+    one = speed()
+    check("the sky moves at the same speed with two views", 0.9 < two < 1.1 and 0.9 < one < 1.1, f"(two views {two:.2f}, one view {one:.2f})")
 
 
 TESTS = {k[5:]: v for k, v in list(globals().items()) if k.startswith("test_")}
