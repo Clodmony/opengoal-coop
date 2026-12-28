@@ -317,7 +317,7 @@
 (defmethod init-proj-settings! ((this turret-shot))
   "Init relevant settings for the [[projectile]] such as gravity, speed, timeout, etc"
   (set! (-> this tail-pos quad) (-> this root trans quad))
-  (cpad-set-buzz! (-> *cpad-list* cpads 0) 1 204 (seconds 0.1))
+  (cpad-set-buzz! (coop-player-cpad) 1 204 (seconds 0.1)) ;; og:preserve-this coop
   (set! (-> this attack-mode) 'turret)
   (set! (-> this max-speed) 1228800.0)
   (set! (-> this move) guard-shot-move)

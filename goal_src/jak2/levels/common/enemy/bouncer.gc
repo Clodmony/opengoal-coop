@@ -170,7 +170,7 @@
 (defstate fire (bouncer)
   :virtual #t
   :code (behavior ()
-    (cpad-set-buzz! (-> *cpad-list* cpads 0) 1 178 (seconds 0.1))
+    (cpad-set-buzz! (coop-player-cpad) 1 178 (seconds 0.1)) ;; og:preserve-this coop
     (ja-no-eval :group! (get-art-by-name (-> self draw art-group) "idle" art-joint-anim)
                 :num! (seek!)
                 :frame-num (ja-aframe 6.0 0)

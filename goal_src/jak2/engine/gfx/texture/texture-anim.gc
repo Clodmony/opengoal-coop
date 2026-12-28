@@ -631,7 +631,8 @@
 (define-extern *toxic-slime-texture-anim-array* (texture-anim-array texture-anim))
 
 (defun pc-update-anim-frame-time ((anim texture-anim))
-  (when (not (paused?))
+  ;; og:preserve-this coop: both views upload textures, only the first advances time.
+  (when (and (zero? *coop-player*) (not (paused?)))
     (with-pp
       (let ((f0-2 (+ (-> anim frame-time) (* (-> anim frame-delta) (seconds-per-frame))))
             (f1-2 (-> anim frame-mod))
@@ -1066,17 +1067,8 @@ struct SlimeInput {
                 ((-> anim func) dma-buf anim)
                 )
 
-            ;; advance animation.
-            (when (not (paused?))
-              (let ((f0-2 (+ (-> anim frame-time) (* (-> anim frame-delta) (seconds-per-frame))))
-                    (f1-2 (-> anim frame-mod))
-                    )
-                (set! (-> anim frame-time) (- f0-2 (* (the float (the int (/ f0-2 f1-2))) f1-2)))
-                )
-              (if (< (-> anim frame-time) 0.0)
-                  (+! (-> anim frame-time) (-> anim frame-mod))
-                  )
-              )
+            ;; og:preserve-this coop: share the clock with the fixed animation path.
+            (pc-update-anim-frame-time anim)
             )
           )
         (+! anim-idx 1)

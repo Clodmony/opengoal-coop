@@ -802,7 +802,8 @@
                   (let* ((s1-0 (-> (the-as connection v1-19) param1))
                          (s0-0 (-> (the-as dma-buffer s1-0) data-buffer 0))
                          )
-                    (when (not (paused?))
+                    ;; og:preserve-this coop: update every connection once, draw in both views.
+                    (when (and (zero? *coop-player*) (not (paused?)))
                       (case s0-0
                         ((1 2)
                          (lightning-update (the-as lightning-control s1-0))

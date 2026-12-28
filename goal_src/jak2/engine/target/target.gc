@@ -1864,7 +1864,7 @@
       (align! (-> self align) (align-opts adjust-quat) 1.0 1.0 1.0)
       (when (and (= (-> self fact eco-type) 2) (>= (-> self fact eco-level) 1.0))
         (do-effect (-> self skel effect) 'group-red-eco-spinkick (ja-frame-num 0) 38)
-        (cpad-set-buzz! (-> *cpad-list* cpads 0) 1 153 (seconds 0.1))
+        (cpad-set-buzz! (coop-player-cpad) 1 153 (seconds 0.1)) ;; og:preserve-this coop
         (talker-spawn-func (-> *talker-speech* 328) *entity-pool* (target-pos 0) (the-as region #f))
         )
       ;; og:preserve-this - High FPS Fix - https://github.com/open-goal/jak-project/pull/3178
@@ -2119,7 +2119,7 @@
           )
       (when (and (= (-> self fact eco-type) 2) (>= (-> self fact eco-level) 1.0))
         (do-effect (-> self skel effect) 'group-red-eco-spinkick (ja-frame-num 0) 22)
-        (cpad-set-buzz! (-> *cpad-list* cpads 0) 1 153 (seconds 0.1))
+        (cpad-set-buzz! (coop-player-cpad) 1 153 (seconds 0.1)) ;; og:preserve-this coop
         (talker-spawn-func (-> *talker-speech* 328) *entity-pool* (target-pos 0) (the-as region #f))
         )
       )
@@ -2464,7 +2464,7 @@
       )
     (when (and (= (-> self fact eco-type) 2) (>= (-> self fact eco-level) 1.0))
       (do-effect (-> self skel effect) 'group-red-eco-spinkick (ja-frame-num 0) 31)
-      (cpad-set-buzz! (-> *cpad-list* cpads 0) 1 153 (seconds 0.1))
+      (cpad-set-buzz! (coop-player-cpad) 1 153 (seconds 0.1)) ;; og:preserve-this coop
       (talker-spawn-func (-> *talker-speech* 328) *entity-pool* (target-pos 0) (the-as region #f))
       )
     (when (and (cpad-pressed? (-> self control cpad number) r1) (zero? (-> self gun fire-pending)))
@@ -2722,7 +2722,7 @@
     (mod-var-jump #t #t (cpad-hold? (-> self control cpad number) x) (-> self control transv))
     (when (and (= (-> self fact eco-type) 2) (>= (-> self fact eco-level) 1.0))
       (do-effect (-> self skel effect) 'group-red-eco-spinkick (ja-frame-num 0) 22)
-      (cpad-set-buzz! (-> *cpad-list* cpads 0) 1 153 (seconds 0.1))
+      (cpad-set-buzz! (coop-player-cpad) 1 153 (seconds 0.1)) ;; og:preserve-this coop
       )
     (if (and (= (-> self control danger-mode) 'uppercut)
              (< (vector-dot (-> self control dynam gravity-normal) (-> self control transv)) -8192.0)
@@ -2910,7 +2910,7 @@
                        (logtest? (-> self darkjak stage) (darkjak-stage active))
                        )
                   )
-          (cpad-set-buzz! (-> *cpad-list* cpads 0) 1 255 (seconds 0.5))
+          (cpad-set-buzz! (coop-player-cpad) 1 255 (seconds 0.5)) ;; og:preserve-this coop
           (if (and (= (-> self fact eco-type) 2) (>= (-> self fact eco-level) 1.0))
               (do-effect (-> self skel effect) 'group-red-eco-strike-ground (ja-frame-num 0) 0)
               )
@@ -2937,7 +2937,7 @@
                                                                                     18
                                                                                     )
                  )
-      (cpad-set-buzz! (-> *cpad-list* cpads 0) 1 153 (seconds 0.1))
+      (cpad-set-buzz! (coop-player-cpad) 1 153 (seconds 0.1)) ;; og:preserve-this coop
       )
     (when (and (not (-> self control danger-mode)) (ja-group? jakb-flop-down-ja) (>= (ja-aframe-num 0) 8.0))
       (target-start-attack)
@@ -3090,7 +3090,7 @@
           )
       )
     (target-land-effect)
-    (cpad-set-buzz! (-> *cpad-list* cpads 0) 1 255 (seconds 0.1))
+    (cpad-set-buzz! (coop-player-cpad) 1 255 (seconds 0.1)) ;; og:preserve-this coop
     (set-time! (-> self state-time))
     (set! (-> self control unknown-word04) (the-as uint arg0))
     (set-forward-vel 0.0)
@@ -3123,7 +3123,7 @@
                                                                                     18
                                                                                     )
                  )
-      (cpad-set-buzz! (-> *cpad-list* cpads 0) 1 153 (seconds 0.1))
+      (cpad-set-buzz! (coop-player-cpad) 1 153 (seconds 0.1)) ;; og:preserve-this coop
       )
     (if (and (ja-group? jakb-flop-down-land-ja) (>= (ja-aframe-num 0) 28.0))
         (logior! (-> *flop-land-mods* flags) (surface-flag check-edge))

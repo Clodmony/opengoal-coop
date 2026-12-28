@@ -908,6 +908,7 @@
     (a0-84 int)
     (a3-11 uint128)
     (sv-16 process-drawable)
+    (drawn-in-first-view? symbol) ;; og:preserve-this coop
     (tod time-of-day-context)
     (shadow-mask uint)
     (lev-idx-for-mood uint)
@@ -955,8 +956,9 @@
             )
         )
 
-      ;; clear previous on-screen flag, we don't know if we're on-screen yet.
-      (logclear! (-> dc status) (draw-control-status on-screen))
+      ;; og:preserve-this coop: on-screen means visible in either view.
+      (if (zero? *coop-player*) (logclear! (-> dc status) (draw-control-status on-screen)))
+      (set! drawn-in-first-view? (logtest? (-> dc status) (draw-control-status on-screen)))
 
       ;; only if we should draw...
       (when (not (logtest? (-> dc status) (draw-control-status no-draw no-draw-temp uninited)))
@@ -1112,7 +1114,8 @@
                             (set! (-> target-shadow-dir z) (* (-> target-shadow-dir z) f0-17))
                             )
                           )
-                        (when (not (paused?))
+                        ;; og:preserve-this coop: still seek for shadows seen only by player 2.
+                        (when (not (or drawn-in-first-view? (paused?)))
                           (vector-seek! current-shadow-dir target-shadow-dir (* 0.2 (seconds-per-frame)))
                           (vector-normalize! current-shadow-dir 1.0)
                           )
@@ -1273,7 +1276,8 @@
                               (if (and (zero? (logand (ash 1 eff-i) (-> dc effect-mask)))
                                        (logtest? (effect-bits cross-fade) (-> dc mgeo effect eff-i effect-bits)))
                                   (false! (-> *pc-settings* force-envmap?)))))
-                          (foreground-draw dc dma-buf dist-w)
+                          ;; og:preserve-this coop
+                          (foreground-draw dc dma-buf dist-w drawn-in-first-view?)
                           )
                         )
                     )
@@ -1316,8 +1320,8 @@
   "Generate DMA for a foreground-hud process-drawable."
   (local-vars (a3-4 uint128))
 
-  ;; clear old value of on-screen
-  (logclear! (-> arg1 status) (draw-control-status on-screen))
+  ;; og:preserve-this coop: on-screen means visible in either view.
+  (if (zero? *coop-player*) (logclear! (-> arg1 status) (draw-control-status on-screen)))
 
   ;; only draw if we're enabled
   (when (not (logtest? (-> arg1 status) (draw-control-status no-draw no-draw-temp uninited)))
@@ -2056,6 +2060,22 @@
   (none)
   )
 
+;; og:preserve-this coop
+(defun end-normal-buckets ()
+  "End each normal bucket in the current view with the standard GS state reset."
+  (let ((bucket 6))
+    (while (>= (bucket-id debug2) bucket)
+      (default-end-buffer
+        (the-as bucket-id bucket)
+        (new 'static 'gs-zbuf :zbp #x130 :psm (gs-psm ct24))
+        (new 'static 'gs-test :zte #x1 :ztst (gs-ztest greater-equal))
+        )
+      (+! bucket 1)
+      )
+    )
+  (none)
+  )
+
 (defun display-frame-finish ((arg0 display))
   "Do final DMA setup after drawing.
    Note that this runs _after_ rendering, while VU1/GS are not doing anything.
@@ -2107,19 +2127,8 @@
       (update-eyes)
 
 
-      ;; end each normal bucket with the standard GS state reset
-      (let ((s3-3 6)
-            (s2-2 (bucket-id debug2))
-            )
-        (while (>= s2-2 s3-3)
-          (default-end-buffer
-            (the-as bucket-id s3-3)
-            (new 'static 'gs-zbuf :zbp #x130 :psm (gs-psm ct24))
-            (new 'static 'gs-test :zte #x1 :ztst (gs-ztest greater-equal))
-            )
-          (+! s3-3 1)
-          )
-        )
+      ;; og:preserve-this coop
+      (end-normal-buckets)
 
       ;; initialize buckets with weird custom settings (disable z buffer)
       (default-init-buffer
