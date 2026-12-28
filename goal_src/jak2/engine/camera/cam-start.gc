@@ -8,9 +8,16 @@
 ;; DECOMP BEGINS
 
 (defun cam-stop ()
-  (kill-by-name "camera-master" *active-pool*)
-  (kill-by-name "camera-slave" *active-pool*)
-  (kill-by-name "camera-combiner" *active-pool*)
+  (cond
+    ((coop-active?) ;; og:preserve-this coop: only the current player's rig
+     (coop-kill-camera-processes)
+     )
+    (else
+      (kill-by-name "camera-master" *active-pool*)
+      (kill-by-name "camera-slave" *active-pool*)
+      (kill-by-name "camera-combiner" *active-pool*)
+      )
+    )
   (set! *camera* #f)
   (set! *camera-combiner* #f)
   #f

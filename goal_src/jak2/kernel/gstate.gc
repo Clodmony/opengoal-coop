@@ -539,10 +539,18 @@ It type checks the arguments for the entry function.
     (when (and (valid? arg0 process (the-as string #f) #f 0)
                (nonzero? (-> (the-as process arg0) pid))
                (-> (the-as process arg0) event-hook) (-> arg1 from))
-      (let ((gp-0 pp))
+      (let ((gp-0 pp)
+            ;; og:preserve-this coop: handle the event in the context of the player involved
+            (coop-prev (if *player-context-for-event*
+                           (*player-context-for-event* (the-as process arg0) (-> arg1 from 0) (-> arg1 message))
+                           -1
+                           )
+                       )
+            )
         (set! pp (the-as process arg0))
         (let ((v0-0 ((-> (the-as process arg0) event-hook) (-> arg1 from 0) (-> arg1 num-params) (-> arg1 message) arg1)))
           (set! pp gp-0)
+          (if (>= coop-prev 0) (*player-context-restore* coop-prev)) ;; og:preserve-this coop
           v0-0
           )
         )

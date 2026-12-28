@@ -353,6 +353,7 @@
 
 
 (define-perm *target* target #f)
+(define-extern target-coop-spawn (state vector target)) ;; og:preserve-this coop: player 2's target-continue
 
 (deftype sidekick (process-drawable)
   ((parent               (pointer target) :override)

@@ -1769,6 +1769,13 @@
     )
   )
 
+;; og:preserve-this coop: PC local co-op (split-screen), #f unless co-op runs (pc/features/splitscreen.gc).
+;; Each process runs with the player globals (*target*, *camera* ...) of the player it belongs to.
+(define *coop-player* 0) ;; whose globals are installed, 0 = player 1
+(define *player-context-for-process* (the-as (function process int) #f)) ;; returns the previous player, -1: no switch
+(define *player-context-for-event* (the-as (function process process symbol int) #f))
+(define *player-context-restore* (the-as (function int none) #f))
+
 (defun execute-process-tree ((arg0 process-tree) (arg1 (function object object)) (arg2 kernel-context))
   "Iterate over the process tree, running only if the mask doesn't prevent it.
    Update the mask of the process-tree to have kernel-run if and only if we run at least one process."
@@ -1780,13 +1787,20 @@
   ;;  - we are a process-tree
   ;;  - we are prevent-from-run
   ;;  - we don't return #t for run-logic?
-  (let ((s3-0 (or (logtest? (-> arg0 mask) (process-mask process-tree))
+  ;; og:preserve-this coop: run-logic? and the process run in its player's context
+  (let* ((coop-prev (if (and *player-context-for-process* (not (logtest? (-> arg0 mask) (process-mask process-tree))))
+                        (*player-context-for-process* (the-as process arg0))
+                        -1
+                        )
+                    )
+         (s3-0 (or (logtest? (-> arg0 mask) (process-mask process-tree))
                   ;; prevent if not both (clear to run and run-logic? = #t)
                   (not (and (not (logtest? (-> arg2 prevent-from-run) (-> arg0 mask))) (run-logic? arg0)))
                   (begin (logior! (-> arg0 mask) (process-mask kernel-run)) (arg1 arg0))
                   )
               )
         )
+    (if (>= coop-prev 0) (*player-context-restore* coop-prev)) ;; og:preserve-this coop
     (cond
       ((= s3-0 'dead)
        ;; don't check children if dead.

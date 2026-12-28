@@ -1,0 +1,30 @@
+;;-*-Lisp-*-
+(in-package goal)
+
+#|
+  Local split-screen co-op for Jak 2 (PC port addition), header. Proof of concept.
+  The design is Jak 1's (goal_src/jak1/pc/features/splitscreen-h.gc): one world simulation, one copy of
+  the "player globals" (*target*, *camera*, *math-camera* ...) per player, swapped as a unit around each
+  process run and each event. Everything is inert until coop-start.
+
+  Different from Jak 1: the process mask has no free bits, so the player a process belongs to is
+  found by walking up the process tree to that player's target or camera pool.
+|#
+
+(deftype coop-settings (structure)
+  ((active? symbol) ;; player contexts installed, player 2 may exist
+   (split?  symbol) ;; the next frame shows two views
+   (p2-pad  int32)  ;; cpad index of player 2
+   ))
+
+(define *coop* (new 'static 'coop-settings :active? #f :split? #f :p2-pad 1))
+
+(defmacro coop-active? ()
+  "Is local co-op running?"
+  `(-> *coop* active?))
+
+(defmacro coop-player-cpad ()
+  "The pad of the player whose context the code runs in (pad 0 without co-op)."
+  `(-> *cpad-list* cpads (if (zero? *coop-player*) 0 (-> *coop* p2-pad))))
+
+(define-extern coop-kill-camera-processes (function none))

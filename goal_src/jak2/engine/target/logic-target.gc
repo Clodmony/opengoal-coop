@@ -3011,7 +3011,8 @@
   (if (not arg0)
       (set! arg0 (get-current-continue-forced *game-info*))
       )
-  (set-continue! *game-info* arg0 #f)
+  ;; og:preserve-this coop: the continue point is session state, player 2 doesn't set it
+  (if (zero? *coop-player*) (set-continue! *game-info* arg0 #f))
   ;; og:preserve-this changed from 1024
   (stack-size-set! (-> this main-thread) 2048)
   (logior! (-> this mask) (process-mask target))
@@ -3119,7 +3120,7 @@
   (set! (-> this control camera-pos quad) (-> arg0 trans quad))
   (set! (-> this focus-search) (new 'process 'boxed-array collide-shape 128))
   (set! (-> this focus-search length) 0)
-  (set! (-> this control cpad) (-> *cpad-list* cpads 0))
+  (set! (-> this control cpad) (coop-player-cpad)) ;; og:preserve-this coop
   (set! (-> this control current-surface) (new 'process 'surface))
   (set! (-> this control current-surface name) 'current)
   (set! (-> this control current-surface active-hook) nothing)
@@ -3213,7 +3214,7 @@
   (if (and *debug-segment* (!= (-> this tobot?) 'tobot))
       (add-connection *debug-engine* this target-print-stats this *stdcon0* #f)
       )
-  (if (!= (-> this tobot?) 'tobot)
+  (if (and (!= (-> this tobot?) 'tobot) (zero? *coop-player*)) ;; og:preserve-this coop: no hud for player 2 yet
       (activate-hud this)
       )
   (set! (-> this fp-hud) (the-as handle #f))
@@ -3241,6 +3242,7 @@
   (init-target self arg0 #f)
   (set! (-> self event-hook) (-> target-continue event))
   (logior! (-> self focus-status) (focus-status teleporting))
+  (if (nonzero? *coop-player*) (go target-coop-spawn (-> arg0 trans))) ;; og:preserve-this coop
   (go target-continue arg0)
   (none)
   )
