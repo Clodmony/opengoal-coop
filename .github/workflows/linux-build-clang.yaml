@@ -13,6 +13,11 @@ on:
         required: false
         type: boolean
         default: false
+      versionTag:
+        description: "Version the binaries report; set as a tag in this checkout only, never pushed"
+        required: false
+        default: ""
+        type: "string"
 
 jobs:
   build:
@@ -33,6 +38,10 @@ jobs:
         with:
           fetch-depth: 0
           fetch-tags: true
+
+      - name: Set the Version
+        if: ${{ inputs.versionTag }}
+        run: git tag "${{ inputs.versionTag }}"
 
       - name: Install Package Dependencies
         run: |
