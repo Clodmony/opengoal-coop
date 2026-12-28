@@ -75,7 +75,7 @@ row (56-67). Tools README's campaign list names them all.
 
 ## Open pull requests
 
-- **#PRNUM** (`coop/184-upstream-sync`, #184): the upstream merge. Waits for the owner's word.
+- **#185** (`coop/184-upstream-sync`, #184): the upstream merge. Waits for the owner's word.
 - `coop/audit-fixes` (on top of it, not pushed yet): 12 fixes from a code audit: checkpoint levels after
   a death on foot, import backups, release workflow (start each bundle, tag last), `coop-log.gc`. Its
   full suite is running; the pull request follows. The release workflow needs a dry run on GitHub.
