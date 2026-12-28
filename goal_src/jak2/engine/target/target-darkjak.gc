@@ -1111,7 +1111,7 @@
         (the-as (function gui-connection symbol) #f)
         (the-as process #f)
         )
-      (cpad-set-buzz! (-> *cpad-list* cpads 0) 1 255 (seconds 0.5))
+      (cpad-set-buzz! (coop-player-cpad) 1 255 (seconds 0.5)) ;; og:preserve-this coop
       (activate! *camera-smush-control* 819.2 15 75 1.0 0.9 (-> *display* camera-clock))
       (target-start-attack)
       (target-danger-set! 'bomb #f)
@@ -1467,7 +1467,7 @@
       (suspend)
       (ja-eval)
       )
-    (cpad-set-buzz! (-> *cpad-list* cpads 0) 1 255 (seconds 0.5))
+    (cpad-set-buzz! (coop-player-cpad) 1 255 (seconds 0.5)) ;; og:preserve-this coop
     (activate! *camera-smush-control* 819.2 15 75 1.0 0.9 (-> *display* camera-clock))
     (let ((gp-0 (-> self post-hook)))
       (set! (-> self post-hook) target-no-move-post)
