@@ -7,7 +7,7 @@ memory is not read by a session that starts in another worktree. State goes
 here; stable recipes go into `docs/splitscreen/`; personal data and hardware
 never.
 
-Last updated 2026-12-28 (#184 upstream sync; next: #175).
+Last updated 2026-12-28 (#175 and #191 merged; next: release dry run, playtest package).
 
 ## This session (2026-12-28, #184)
 
@@ -76,8 +76,7 @@ row (56-67). Tools README's campaign list names them all.
 ## Open pull requests
 
 - #189 (#178: swing poles, yeti slaves) and #190 (#183: launcher doors) were merged on 2026-12-28, tested
-  together. #175 is in work on `coop/175-spool-buffers`. New: #191 (a partner hanging from a ledge or
-  pole blocks the respawn).
+  together; #192 (#175) and #194 (#191) later that day. None open.
 - Orca took #189 for upstream's pull request of that number and pointed the branch at its author's
   repository; its project link is cleared. After opening a pull request check `git branch -vv`.
 - 2026-12-28: the co-op branch `feature/jak1-local-splitscreen` is now `jak1-coop`. It and `master` are
@@ -92,17 +91,32 @@ row (56-67). Tools README's campaign list names them all.
 - The Build workflow failed on the fork's `master`: the tests look for a folder named `jak-project` and
   the runner's is `opengoal-coop`. #186 finds the project by its marker files.
 
+Later that day: #192 (#175: Daxter crash, gambler intro, idle animations end on the player's own stick)
+and #194 (#191: a hanging partner no longer blocks the respawn) merged. Checked together first, all 97
+scenarios: 1489 of 1502 checks, goalc-test 1694, compat ok. The failures:
+- `mountain-pass`, `autopilot-beach`: mistakes in the scenarios and `route.py`, corrected; both pass.
+- `streaming` (one slow frame): passes with no other game running, 3 of 3.
+- `snowy-mountain`, `friendly-fire`, `death-dissolve`: pass when rerun, cause unknown.
+- `sentinel-beach`, once: after the first scout fly the two players weren't both standing free for
+  minutes. Not explained; 5 later runs pass. `sv_unheld` now prints the players' states when it happens.
+New issues: #193 (macOS ARM test crash), #195 (player 2's first spawn while player 1 hangs).
+
+The harness's games run hidden (headless gamescope); `SHOW_GAMES=1` or the file
+`~/dev-scratch/jak-project/show-games` shows them. Orca may add a remote `pr-...` and point a branch at
+it (it looks our pull request numbers up in the original project): check `git remote` and `git branch -vv`
+after opening a pull request.
+
 Merge style: locally as Claude,
 `git merge --no-ff -m "Merge pull request #N from Clodmony/<branch> (AI-assisted)"`
 on a detached HEAD at `origin/jak1-coop`, then
 `git push origin HEAD:jak1-coop`. Only when the owner says so; never
 `gh pr merge` (it authors the merge with the owner's account). `gh` without
-`--repo Clodmony/opengoal-coop` queries upstream.
+`--repo Clodmony/opengoal-coop` queries upstream unless `gh repo set-default` was run in the clone.
 
 ## Next
 
-1. **#175** (Daxter `sidekick-clone` crash, gambler intro stall; likely the shared `*art-control*`),
-   then #191. (#183 and #178 are done.)
+1. **A dry run of the release workflow** on GitHub (`mod-release-pipeline.yml`, nothing published): it
+   hasn't run since #186 and the branch rename.
 2. **A new playtest package, then the owner plays it.** One session can cover #163 (sky black? which
    view, time of day), #11 (non-debug build), #8 (two controllers: rumble, light, triggers) and the
    #180 recording: Misc Options > "Co-op: record route" on, play Sentinel Beach from Sandover, alone
