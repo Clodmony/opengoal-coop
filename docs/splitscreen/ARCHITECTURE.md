@@ -382,11 +382,27 @@ the same behaviour as the existing PC "force actors" option, without changing th
   carries blue eco, checked per player (`coop-for-each-player-context`), and launch each player on the pad
   who carries it; a partner without eco on an active pad isn't launched. Before, a partner without eco
   standing on the pad nearer its middle kept it off for the player with eco (#56: Spider Cave's tunnel exit).
+- The doors over the blue eco launchers (`launcherdoor.gc`: jungle temple, robot cave, Lost Precursor City) open for
+  any player launched below them, within 10 m of their axis, and stay open until nobody is on the way up. Before,
+  the door asked only the nearest player: with the first one up standing on it, the partner hit it and fell back. A
+  launched player lands on the closed door, so while it is open a player on it is put on the
+  ground around it (`launcherdoor-coop-clear-player`; 3.7 m from the axis, 5 m in Spider Cave's wider shaft); otherwise they fall down the shaft into the partner. In the jungle, passing
+  the door wants Sandover and the jungle for the players up there only (`*coop-want-player*`): before, the temple
+  unloaded under the partner still in it, who fell to their death. The door's checkpoint follows player 1 (#183).
 - Spider Cave's dark crystals (`dark-crystal.gc`): the blast hurts every player within its radius (7 m, no
   wall between) and shakes every player's camera; before, only the nearest player (#56).
 - Snowy Mountain's snowballs (`snow-ball-roller`, `snow-ball.gc`) wait 0.5 s after a hit before they hit again, now per
   player (player 2's in the roller's unused `state-time`): before, a snowball rolling into both players hit the first one
   and only pushed the other aside (#57).
+- Swing poles (`swingpole`, `generic-obs.gc`) ask every player whether they can catch the pole, and stay
+  taken while either one hangs on it. Before, a pole asked only the nearest player: one still jumping up to
+  it (a pole is caught while falling) kept it from the partner falling past it (#178). As before, one player at a
+  time hangs on a pole.
+- A yeti (`yeti.gc`, `aggro?`) lets a new slave appear only 6 m or more away from every player; before, only from
+  the nearest one, so one could appear on top of the other player (#178).
+- Snowy Mountain's precursor blockers (`snow-bumper`) still shove only the nearest player, on purpose: the shoved
+  one is thrown out of its 5 m range, the other one is then the nearest and is shoved 0.5 s after the
+  first, so neither can stay beside it (#178, measured).
 - The Citadel's blue eco chain platforms (`citb-chain-plat`, `citb-plat.gc`) rise and stay up while
   any player within their 70 m carries blue eco (`coop-powerup-player-near`): before, a partner
   without eco standing nearer, or riding one, let it sink (#59).

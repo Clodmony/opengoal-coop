@@ -75,6 +75,11 @@ row (56-67). Tools README's campaign list names them all.
 
 ## Open pull requests
 
+- #189 (#178: swing poles, yeti slaves) and #190 (#183: launcher doors) were merged on 2026-12-28, tested
+  together. #175 is in work on `coop/175-spool-buffers`. New: #191 (a partner hanging from a ledge or
+  pole blocks the respawn).
+- Orca took #189 for upstream's pull request of that number and pointed the branch at its author's
+  repository; its project link is cleared. After opening a pull request check `git branch -vv`.
 - 2026-12-28: the co-op branch `feature/jak1-local-splitscreen` is now `jak1-coop`. It and `master` are
   protected on GitHub: no force push, no deletion; direct pushes still work (#187).
 - #188 (Orca sets up new workspaces, Superset removed) was merged on 2026-12-28. Not yet seen in a
@@ -97,7 +102,7 @@ on a detached HEAD at `origin/jak1-coop`, then
 ## Next
 
 1. **#175** (Daxter `sidekick-clone` crash, gambler intro stall; likely the shared `*art-control*`),
-   then **#183** and #178.
+   then #191. (#183 and #178 are done.)
 2. **A new playtest package, then the owner plays it.** One session can cover #163 (sky black? which
    view, time of day), #11 (non-debug build), #8 (two controllers: rumble, light, triggers) and the
    #180 recording: Misc Options > "Co-op: record route" on, play Sentinel Beach from Sandover, alone

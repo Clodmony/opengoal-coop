@@ -458,9 +458,12 @@
       (if (< (vector-vector-xz-distance-squared arg0 (-> (the-as (pointer yeti-slave) s5-0) 0 collide-info trans)) 603979800.0)
         (return #f))
       (set! s5-0 (-> s5-0 0 brother))))
-  (when *target*
-    (if (< (vector-vector-xz-distance-squared arg0 (target-pos 0)) 603979800.0) (return #f)))
-  #t)
+  ;; og:preserve-this coop: 6 m away from every player, not only the nearest one
+  (let ((coop-clear #t))
+    (coop-for-each-player-context
+      (when *target*
+        (if (< (vector-vector-xz-distance-squared arg0 (target-pos 0)) 603979800.0) (set! coop-clear #f))))
+    coop-clear))
 
 (defmethod yeti-method-20 ((this yeti) (arg0 vector) (arg1 vector))
   (let ((s3-0 (-> this path curve num-cverts)))

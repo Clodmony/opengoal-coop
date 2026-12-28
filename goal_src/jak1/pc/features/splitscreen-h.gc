@@ -519,6 +519,8 @@
 
 ;; want-levels hook (issue #110): each player's own pair of levels, the wants are their union
 (define-extern coop-want-levels (function load-state symbol symbol int))
+;; the player the next want-levels is for, -1: both (set right before it)
+(define-extern *coop-want-player* int)
 
 ;; both players' pairs become the first two wants (co-op start, checkpoint reload)
 (define-extern coop-wants-reset (function none))
