@@ -7,7 +7,8 @@ Compares the working tree (committed or not) with its merge base on upstream (up
 else master) and checks:
 
   1. Files other games compile must be identical to upstream:
-     - everything under goal_src/ outside goal_src/jak1/ (goal-lib.gc, common/, jak2/, jak3/, jakx/)
+     - everything under goal_src/ outside goal_src/jak1/ and goal_src/jak2/ (goal-lib.gc, common/, jak3/, jakx/;
+       jak2/ belongs to the co-op on the branch jak2-coop only)
      - the Jak 1 files Jak 2/3/X reuse (read from their project-lib.gp: pckernel-h, ...)
   2. Hand edits in decompiled files (files with ";; DECOMP BEGINS") carry an "og:preserve-this"
      marker, so upstream's decompiler tooling keeps them.
@@ -164,13 +165,13 @@ def main():
 
     shared_goal = jak1_files_reused_by_other_games()
     for path, status in sorted(changes.items()):
-        outside_jak1 = path.startswith("goal_src/") and not path.startswith("goal_src/jak1/")
-        if outside_jak1 or path in shared_goal:
+        outside_coop = path.startswith("goal_src/") and not path.startswith(("goal_src/jak1/", "goal_src/jak2/"))
+        if outside_coop or path in shared_goal:
             print(f"ERROR shared with other games, must match upstream: {path} ({status})")
             errors += 1
 
     for path, status in sorted(changes.items()):
-        if status == "M" and path.startswith("goal_src/jak1/") and path.endswith(".gc"):
+        if status == "M" and path.startswith(("goal_src/jak1/", "goal_src/jak2/")) and path.endswith(".gc"):
             for line, text in unmarked_hunks(base, path):
                 print(f"ERROR {path}:{line}: edit without '{MARKER}': {text[:80]}")
                 errors += 1

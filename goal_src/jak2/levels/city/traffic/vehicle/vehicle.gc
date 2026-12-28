@@ -94,21 +94,21 @@
       (cond
         ((< (* 286720.0 f28-0) (-> arg0 impulse))
          (if (logtest? (-> this flags) (rigid-body-object-flag player-driving))
-             (cpad-set-buzz! (-> *cpad-list* cpads 0) 1 255 (seconds 1))
+             (cpad-set-buzz! (-> *cpad-list* cpads (coop-pad)) 1 255 (seconds 1)) ;; og:preserve-this coop
              )
          (apply-damage this 1.0 arg0)
          (vehicle-method-76 this 2 (the-as uint 300))
          )
         ((< (* 131072.0 f28-0) (-> arg0 impulse))
          (if (logtest? (-> this flags) (rigid-body-object-flag player-driving))
-             (cpad-set-buzz! (-> *cpad-list* cpads 0) 1 255 (seconds 0.5))
+             (cpad-set-buzz! (-> *cpad-list* cpads (coop-pad)) 1 255 (seconds 0.5)) ;; og:preserve-this coop
              )
          (apply-damage this 0.25 arg0)
          (vehicle-method-76 this 1 (the-as uint 75))
          )
         ((< (* 102400.0 f28-0) (-> arg0 impulse))
          (if (logtest? (-> this flags) (rigid-body-object-flag player-driving))
-             (cpad-set-buzz! (-> *cpad-list* cpads 0) 1 255 (seconds 0.25))
+             (cpad-set-buzz! (-> *cpad-list* cpads (coop-pad)) 1 255 (seconds 0.25)) ;; og:preserve-this coop
              )
          (apply-damage this 0.125 arg0)
          (vehicle-method-76 this 1 (the-as uint 75))
@@ -123,7 +123,7 @@
             )
           (when (< (* 32768.0 f28-0) (-> arg0 impulse))
             (if (logtest? (-> this flags) (rigid-body-object-flag player-driving))
-                (cpad-set-buzz! (-> *cpad-list* cpads 0) 1 255 (seconds 0.1))
+                (cpad-set-buzz! (-> *cpad-list* cpads (coop-pad)) 1 255 (seconds 0.1)) ;; og:preserve-this coop
                 )
             )
           (if (< 0.1 f30-0)
@@ -171,7 +171,7 @@
       (when (< (square 12288.0) f0-25)
         (set! (-> this scrape-sound-envelope) 1.0)
         (if (logtest? (-> this flags) (rigid-body-object-flag player-driving))
-            (cpad-set-buzz! (-> *cpad-list* cpads 0) 0 255 (seconds 0.05))
+            (cpad-set-buzz! (-> *cpad-list* cpads (coop-pad)) 0 255 (seconds 0.05)) ;; og:preserve-this coop
             )
         )
       )
@@ -364,23 +364,23 @@
     ((and (zero? (-> this crash-level))
           (not (logtest? (rigid-body-object-flag ai-driving measure-control-parameters) (-> this flags)))
           )
-     (when (and (cpad-pressed? 0 r2) (not *pause-lock*))
+     (when (and (cpad-pressed? (coop-pad) r2) (not *pause-lock*)) ;; og:preserve-this coop
        (if (zero? (-> this flight-level-index))
            (switch-zone-high! this)
            (switch-zone-low! this)
            )
        )
      (let ((s5-0 (new 'stack-no-clear 'vector)))
-       (set! (-> s5-0 x) (analog-input (the-as int (-> *cpad-list* cpads 0 leftx)) 128.0 48.0 110.0 -1.0))
-       (set! (-> s5-0 w) (analog-input (the-as int (-> *cpad-list* cpads 0 lefty)) 128.0 48.0 110.0 -1.0))
-       (set! (-> s5-0 y) (fmin 1.0 (* 0.023529412 (the float (-> *cpad-list* cpads 0 abutton (abutton-idx x)))))) ;; og:preserve-this abutton indexing
-       (set! (-> s5-0 z) (fmin 1.0 (* 0.023529412 (the float (-> *cpad-list* cpads 0 abutton (abutton-idx square)))))) ;; og:preserve-this abutton indexing
+       (set! (-> s5-0 x) (analog-input (the-as int (-> *cpad-list* cpads (coop-pad) leftx)) 128.0 48.0 110.0 -1.0)) ;; og:preserve-this coop
+       (set! (-> s5-0 w) (analog-input (the-as int (-> *cpad-list* cpads (coop-pad) lefty)) 128.0 48.0 110.0 -1.0)) ;; og:preserve-this coop
+       (set! (-> s5-0 y) (fmin 1.0 (* 0.023529412 (the float (-> *cpad-list* cpads (coop-pad) abutton (abutton-idx x)))))) ;; og:preserve-this abutton indexing
+       (set! (-> s5-0 z) (fmin 1.0 (* 0.023529412 (the float (-> *cpad-list* cpads (coop-pad) abutton (abutton-idx square)))))) ;; og:preserve-this abutton indexing
        (vehicle-method-95 this (the-as vector (&-> s5-0 x)))
        )
-     (if (or (cpad-hold? 0 l1) (and (logtest? (-> this info flags) 512) (cpad-hold? 0 r1)))
+     (if (or (cpad-hold? (coop-pad) l1) (and (logtest? (-> this info flags) 512) (cpad-hold? (coop-pad) r1))) ;; og:preserve-this coop
          (start-jump this)
          )
-     (if (cpad-pressed? 0 circle)
+     (if (cpad-pressed? (coop-pad) circle) ;; og:preserve-this coop
          (vehicle-method-66 this)
          )
      )

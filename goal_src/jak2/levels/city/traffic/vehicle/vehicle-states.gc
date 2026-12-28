@@ -184,7 +184,7 @@
       (if (not *target*)
           (go-virtual waiting)
           )
-      (when (and (cpad-pressed? 0 triangle)
+      (when (and (cpad-pressed? (coop-pad) triangle) ;; og:preserve-this coop
                  (not (logtest? (-> self info flags) 256))
                  (-> *setting-control* user-current pilot-exit)
                  (not (focus-test? *target* dead hit grabbed))

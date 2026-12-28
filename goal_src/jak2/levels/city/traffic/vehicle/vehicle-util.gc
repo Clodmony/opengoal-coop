@@ -326,7 +326,7 @@
                   (bucket-id progress)
                   )
                 )
-              (when (cpad-pressed? 0 triangle)
+              (when (cpad-pressed? (coop-pad) triangle) ;; og:preserve-this coop
                 (cond
                   (s4-1
                     (when (send-event *target* 'change-mode 'pilot this 0 #f)
