@@ -76,9 +76,10 @@ row (56-67). Tools README's campaign list names them all.
 ## Open pull requests
 
 - #185 (`coop/184-upstream-sync`, #184, the upstream merge) was merged on 2026-12-28.
-- **#186** (`coop/audit-fixes`): 12 fixes from a code audit: checkpoint levels after a death on foot,
-  import backups, release workflow (start each bundle, tag last), `coop-log.gc`. Results in TESTING.md.
-  Waits for the owner's word. The release workflow needs a dry run on GitHub.
+- #186 (`coop/audit-fixes`, 12 fixes from a code audit, results in TESTING.md) was merged on 2026-12-28.
+  The release workflow still needs a dry run on GitHub.
+- macOS ARM: `goalc-test` crashed in `WithGameTests.Sort` (illegal instruction) on #186; cause unknown,
+  the other five builds pass. Releases ship the Intel build only.
 - The Build workflow failed on the fork's `master`: the tests look for a folder named `jak-project` and
   the runner's is `opengoal-coop`. #186 finds the project by its marker files.
 
