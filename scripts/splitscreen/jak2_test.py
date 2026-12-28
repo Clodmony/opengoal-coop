@@ -4,7 +4,7 @@
   JAK2_TEST_INSTANCE=<4-7> jak2_test.py serve &       compiler and game of this worktree, until `quit`
   jak2_test.py boot                                   compile what changed, (re)start the game, connect
   jak2_test.py eval '<goal form>' [seconds]           run one form, print its output
-  jak2_test.py test [pads views drive]                the checks (all without names); exit code 1 on a failure
+  jak2_test.py test [pads views drive driver]                the checks (all without names); exit code 1 on a failure
   jak2_test.py shot <out.png>                         a picture of the running game
   jak2_test.py quit
 
@@ -226,6 +226,43 @@ def test_drive(pads):
     time.sleep(3)
     s = state().get(2, ("gone",))[0]
     check("player 2 gets off", s != "gone" and "pilot" not in s, s)
+
+
+def park(car):
+    """A parked car of the world, 4 m from player 1, as *coop-parked-car* (one made by 'change-mode belongs to the player)."""
+    ev(f"""(let ((p (new 'static 'traffic-object-spawn-params)) (c (-> (coop-player-target 0) control)))
+      (set! (-> p position quad) (-> c trans quad)) (+! (-> p position x) (meters 4)) (+! (-> p position y) (meters 1))
+      (quaternion-copy! (-> p rotation) (-> c quat)) (set! (-> p behavior) (the-as uint 0)) (set! (-> p id) (the-as uint 0))
+      (define *coop-parked-car* (the-as vehicle (vehicle-spawn *traffic-manager* {car} p))) 0)""")
+    time.sleep(1)
+
+
+def beside_car(player, x, y, z):
+    """Put a player at a place given in the car's own axes, in metres."""
+    ev(f"""(let ((v *coop-parked-car*) (o (new 'stack 'vector)))
+      (set-vector! o (meters {x}) (meters {y}) (meters {z}) 1.0) (vector-matrix*! o o (-> v node-list data 0 bone transform))
+      (move-to-point! (-> (coop-player-target {player - 1}) control) o) 0)""")
+
+
+def test_driver(pads):
+    """The driver keeps the controls while the partner stands nearer to the middle of the car."""
+    for me, other in ((1, 2), (2, 1)):
+        go("ctysluma-start")
+        park("carb")
+        ev(f"(begin (send-event (coop-player-target {me - 1}) 'change-mode 'pilot *coop-parked-car* 0 #f) 0)")
+        time.sleep(3)
+        beside_car(other, 0, 0.8, 0)
+        time.sleep(0.3)
+        a = state()
+        check(f"player {me} sits in the car", a.get(me, ("gone",))[0] == "target-pilot-stance", a.get(me, ("gone",))[0])
+        near = re.search(r"@N " + F + " " + F, ev(f"""(let ((c (-> *coop-parked-car* root trans)))
+          (format #t "@N ~M ~M~%" (vector-vector-distance c (-> (coop-player-target {me - 1}) control trans))
+          (vector-vector-distance c (-> (coop-player-target {other - 1}) control trans))))"""))
+        check(f"player {other} is nearer to its middle", near and float(near[2]) < float(near[1]), near and near[0])
+        pads[me - 1].button("cross", True)
+        time.sleep(1.5)
+        pads[me - 1].button("cross", False)
+        check(f"pad {me} drives", dist(a, state(), me) > 5, f"({dist(a, state(), me):.1f} m)")
 
 
 TESTS = {k[5:]: v for k, v in list(globals().items()) if k.startswith("test_")}
