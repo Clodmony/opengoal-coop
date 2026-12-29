@@ -1140,12 +1140,9 @@
        (dotimes (gp-0 (length *ship-turrets-first-pass*))
          (set! (-> *barons-ship-turrets* (-> *ship-turrets-first-pass* gp-0) alive) #f)
          )
-       ;; og:preserve-this coop: the ship flies and shoots along the turret's rider, whose turret sends this
-       (coop-pin-to self *coop-player*)
        (go-virtual idle)
        )
       (('trigger)
-       (coop-pin-to self *coop-player*) ;; og:preserve-this coop
        (go-virtual idle)
        )
       (('pass-complete?)
