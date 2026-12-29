@@ -69,6 +69,9 @@ a non-debug build, other hardware, two people.
 - **Ammo and dark eco** are each player's own: `gun-ammo` and `eco-pill-dark` of `*game-info*` are swapped with the
   player context, the rest is shared. Player 2 starts with a copy of player 1's ammo and no dark eco, also after
   loading. The save file has player 1's; `auto-save-command` always runs in player 1's context.
+- **City traffic** updates once per frame. A cell stays active near either player or in either camera's normal range;
+  new traffic appears outside both views only. More than 40 m apart, each street leaves part of each type to the
+  other. Guards share the alarm and remember each player's last sighting (`traffic-guard-status`).
 - **Dark Jak**: each view is drawn with its own player's skin value (`coop-finish-player2-view`), and
   `coop-darkjak-fade` darkens only the player's own view.
 - Tried with both pads: four guns, Dark Jak (punch, dive bomb), hoverboard (ride, jump, grind); the partner is not hit.
@@ -83,8 +86,7 @@ a non-debug build, other hardware, two people.
   motion also slows the partner; camera settings of the hoverboard and giant Dark Jak apply to both cameras.
 - The players can't hurt each other (Jak 1 has an option). Dark eco pills fly only to the nearest player.
 - Player 2 comes back with full health at the distance limit, and on foot if they drove.
-- Citizens and vehicles are only made in player 1's camera view or close to it (`traffic-engine.gc`,
-  `per-frame-cell-update`): behind player 1 half of the streets are empty at 75 to 100 m, so player 2 can still
-  stand in an empty street. Level loading follows player 1 too.
+- Level loading follows player 1. Loading around player 2 too would take about 200 to 350 lines and is risky: the
+  six `load-state` entries share a few heaps, and the traffic engine has room for two city grids.
 - Precomputed visibility is off with co-op, everything loaded is drawn twice.
 - Missions, minigames and scenes still read only pad 1 (about 110 lines).

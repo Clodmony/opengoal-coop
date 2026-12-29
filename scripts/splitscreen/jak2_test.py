@@ -485,6 +485,36 @@ def test_ridedeath(pads):
         check(f"the {who} dies: nothing reset, settings back", after == NORMAL + [deaths], f"({deaths}: {after})")
 
 
+def test_streets(pads):
+    """The city lives around player 2 too, 138 m from player 1, and the guards see the player they are after."""
+    go("ctysluma-start")
+    ev("(begin (move-to-point! (-> (coop-player-target 1) control) (new 'static 'vector :x (meters 924.7) :y (meters 9) :z (meters 242.6) :w 1.0)) 0)")
+    time.sleep(12)
+    near = lambda p: int(re.search(r"@N (\d+)", ev(f"""(let ((n 0) (at (-> (coop-player-target {p}) control trans)))
+      (dotimes (k 2) (let ((tr (if (zero? k) (-> *traffic-engine* citizen-tracker-array) (-> *traffic-engine* vehicle-tracker-array))))
+        (dotimes (i (the int (-> tr active-object-count)))
+          (let ((p (the-as process-drawable (handle->process (-> tr active-object-list i)))))
+            (if (and p (< (vector-vector-distance (-> p root trans) at) (meters 70))) (+! n 1))))))
+      (format #t "@N ~D~%" n))"""))[1])  # noqa: E731
+    n = [near(0), near(1)]
+    check("traffic around both players, 138 m apart", min(n) >= 5, n)
+    frames = lambda: int(re.search(r"@F (\d+)", ev('(format #t "@F ~D~%" (-> *display* base-clock integral-frame-counter))'))[1])  # noqa: E731
+    a, t = frames(), time.monotonic()
+    time.sleep(4)
+    fps = (frames() - a) / (time.monotonic() - t)
+    check("60 frames per second", fps > 57, f"({fps:.1f})")
+    ev("(begin (send-event *traffic-manager* 'increase-alert-level 1 (coop-player-target 1)) 0)")
+    seen = False
+    for _ in range(20):
+        time.sleep(1)
+        seen = seen or "@S #t" in ev("""(let ((s (-> *traffic-engine* alert-state target-status-array 1)) (p (coop-player-target 1)))
+          (format #t "@S ~A~%" (and p (= (handle->process (-> s handle)) p) (logtest? (-> s flags) (traffic-target-flag visible-ever)))))""")
+        if seen:
+            break
+    check("a guard sees player 2", seen)
+    ev("(begin (send-event *traffic-manager* 'set-alert-level 0) 0)")
+
+
 def test_distance(pads):
     """Too far apart: player 2 comes back beside player 1, or into the free seat of the vehicle they drive."""
     far, near = '(-> (get-continue-by-name *game-info* "ctysluma-alley") trans)', "(new 'static 'vector :x (meters 924.7) :y (meters 9) :z (meters 242.6) :w 1.0)"
