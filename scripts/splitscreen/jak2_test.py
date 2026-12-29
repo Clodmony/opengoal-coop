@@ -1990,6 +1990,142 @@ def test_friendly_fire(pads):
         setting("#t")
 
 
+def test_title(pads):
+    """Main menu > Local co-op: a new game up to the first free moment, the mark in the save list, loading together and alone.
+    Uses the first save slot."""
+    def now():
+        """[menu page, line, co-op, player 1's state, player 2's]"""
+        return re.search(r"@M (\S+) (\S+) (\S+) (\S+) (\S+)", ev("""(let ((p (the-as progress (if *progress-process* (-> *progress-process* 0) #f)))
+          (p1 (coop-player-target 0)) (p2 (coop-player-target 1)))
+          (format #t "@M ~A ~D ~A ~A " (if p (-> p current) #f) (if p (-> p option-index) -1) (coop-active?) (if p1 (-> p1 state name) #f))
+          (format #t "~A ~%" (if p2 (-> p2 state name) #f)))""", 10)).groups()
+
+    def page(name, limit=20):
+        end = time.monotonic() + limit
+        while now()[0] != name:
+            if time.monotonic() > end:
+                sys.exit(f"FAIL title: no menu page {name}, but {now()}")
+            time.sleep(0.2)
+        # it takes no button while it moves in
+        wait(f"menu page {name}", """(format #t "@~A~%" (and *progress-process* (= (-> *progress-process* 0 menu-transition) 0.0)
+          (= (-> *progress-process* 0 ring-angle) (-> *progress-process* 0 ring-want-angle)) (= (-> *progress-process* 0 next) 'none)))""", "@#t", 10)
+        time.sleep(0.5)
+
+    def title():
+        # an open menu, such as the auto-save's message, would stay over the title
+        ev("(begin (if *progress-process* (deactivate (-> *progress-process* 0))) (set-master-mode 'game) 0)")
+        ev("""(begin (start 'play (get-continue-by-name *game-info* "title-start")) 0)""")
+        wait("the title", '(format #t "@~A~%" (if *target* (-> *target* state name) #f))', "@target-title", 20)
+        time.sleep(1)
+        end = time.monotonic() + 15
+        while now()[0] != "title" and time.monotonic() < end:
+            press(pads[0], "start")
+            time.sleep(0.5)
+        page("title")
+
+    def line(n):
+        for _ in range(12):
+            if now()[1] == str(n):
+                return
+            press(pads[0], "down")
+            time.sleep(0.4)
+        sys.exit(f"FAIL title: line {n} not reached")
+
+    def enter(n, name):
+        line(n)
+        press(pads[0], "cross")
+        page(name)
+
+    def play(limit, *states):
+        """Skip the scenes, answer the auto-save's message, until the players stand"""
+        end = time.monotonic() + limit
+        while time.monotonic() < end:
+            m = now()
+            if m[0] == "icon-info":
+                press(pads[0], "cross")
+            elif "@Y #t" in ev('(format #t "@Y ~A~%" (if *scene-player* #t #f))'):
+                press(pads[0], "triangle")
+            elif m[0] == "#f" and m[3:] == states:
+                return m
+            time.sleep(0.3)
+        return now()
+
+    def marks():
+        """The number in the header of the first slot, as the save list reads it"""
+        return re.search(r"@K (\d+)", ev('(format #t "@K ~D~%" (-> *progress-save-info* file 0 coop))'))[1]
+
+    both, alone = ("target-stance", "target-stance"), ("target-stance", "#f")
+    ev("(begin (set! *cheat-mode* #f) 0)")  # a debug game shows the secrets, a new player's menu has no such line
+    title()
+    line(0)
+    seen = []
+    for b in ["down"] * 5 + ["up"] * 5:
+        press(pads[0], b)
+        time.sleep(0.4)
+        seen.append(now()[1])
+    check("title: the menu skips the hidden secrets", seen == list("1235053210"), seen)
+    shot(f"{RUN}/title-menu.png")
+    enter(2, "title-coop")
+    press(pads[0], "triangle")
+    page("title")
+    check("title: back from Local co-op", now()[1] == "2", now())
+    enter(2, "title-coop")
+    enter(0, "select-save-title")
+    press(pads[0], "cross")
+    time.sleep(1)
+    if now()[0] == "already-exists":
+        for b in ("left", "cross"):
+            press(pads[0], b)
+            time.sleep(0.4)
+    m = play(60, *both)
+    check("title: a new game together, both stand after the scenes", m[2:] == ("#t",) + both, m)
+    time.sleep(4)  # the auto-save's message may come late
+    play(10, *both)
+    for i, pad in enumerate(pads):
+        a = state()
+        pad.stick("l", 0.0, 1.0)
+        time.sleep(0.8)
+        pad.neutral()
+        time.sleep(0.4)
+        b = state()
+        check(f"title: pad {i + 1} moves player {i + 1} only", dist(a, b, i + 1) > 0.5 and 0 <= dist(a, b, 2 - i) < 0.3,
+              f"({dist(a, b, 1):.1f} m, {dist(a, b, 2):.1f} m)")
+    ev("(begin (auto-save-command 'auto-save 0 0 *default-pool* #f) 0)")
+    time.sleep(3)
+    title()
+    check("title: co-op is off again", now()[2] == "#f", now())
+    enter(1, "select-load")
+    check("title: the save has the co-op mark", marks() == "1", marks())
+    shot(f"{RUN}/title-mark.png")
+    press(pads[0], "cross")
+    m = play(40, *alone)
+    check("title: loaded alone", m[2:] == ("#f",) + alone, m)
+    ev("(begin (auto-save-command 'auto-save 0 0 *default-pool* #f) 0)")
+    time.sleep(3)
+    title()
+    enter(2, "title-coop")
+    enter(1, "select-load")
+    check("title: the mark stays after playing alone", marks() == "1", marks())
+    press(pads[0], "cross")
+    m = play(40, *both)
+    check("title: loaded together", m[2:] == ("#t",) + both, m)
+    title()
+    enter(0, "select-save-title")
+    press(pads[0], "cross")
+    time.sleep(1)
+    for b in ("left", "cross"):  # replace the save
+        press(pads[0], b)
+        time.sleep(0.4)
+    m = play(60, *alone)
+    check("title: a new game alone", m[2:] == ("#f",) + alone, m)
+    ev("(begin (auto-save-command 'auto-save 0 0 *default-pool* #f) 0)")
+    time.sleep(3)
+    title()
+    enter(1, "select-load")
+    check("title: its save has no mark", marks() == "0", marks())
+    ev("(begin (set! *cheat-mode* #t) 0)")
+
+
 def test_saves(pads):
     """Alone and together use the same slots, and auto-save goes on when co-op is switched."""
     root = f"{RUN}/config/OpenGOAL/jak2/saves"

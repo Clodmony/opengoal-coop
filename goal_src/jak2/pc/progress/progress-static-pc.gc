@@ -8,8 +8,8 @@ This gives us more freedom to write code how we want.
 
 (define *title-pc*
   (new 'static 'menu-option-list
-    :y-center #xc6
-    :y-space 30
+    :y-center #xc0 ;; og:preserve-this coop: was #xc6 and 30, there is one more line
+    :y-space 24
     :scale 0.82
     :options (new 'static 'boxed-array :type menu-option
       (new 'static 'menu-sub-menu-option
@@ -18,6 +18,7 @@ This gives us more freedom to write code how we want.
         :next-state 'select-save-title
         )
       (new 'static 'menu-sub-menu-option :name (text-id progress-load-game) :scale #t :next-state 'select-load)
+      (new 'static 'menu-sub-menu-option :name (text-id progress-local-coop) :scale #t :next-state 'title-coop) ;; og:preserve-this coop
       (new 'static 'menu-sub-menu-option
         :name (text-id progress-title-options)
         :scale #t
@@ -32,6 +33,18 @@ This gives us more freedom to write code how we want.
         :name (text-id progress-quit)
         :scale #f
         )
+      )
+    )
+  )
+
+(define *title-coop-pc* ;; og:preserve-this coop
+  (new 'static 'menu-option-list
+    :y-center #xc6
+    :y-space 30
+    :scale 0.82
+    :options (new 'static 'boxed-array :type menu-option
+      (new 'static 'menu-sub-menu-option :name (text-id progress-title-new-game) :scale #t :next-state 'select-save-title)
+      (new 'static 'menu-sub-menu-option :name (text-id progress-load-game) :scale #t :next-state 'select-load)
       )
     )
   )
@@ -517,8 +530,24 @@ This gives us more freedom to write code how we want.
           (set! (-> *pc-settings* fast-progress?) val)
           (pc-settings-save))))
 
-;; og:preserve-this coop: only the last confirmed choice applies when gameplay resumes.
+;; og:preserve-this coop: only the last choice applies, when gameplay resumes.
 (define *coop-menu-enabled?* #f)
+
+(defun coop-menu-choose ((on? symbol))
+  "Co-op on or off once the menu is closed and player 1 is there: after a scene, and at the title when a game has started."
+  (set! *coop-menu-enabled?* on?)
+  (when (and (!= on? (coop-active?)) (not (process-by-name "coop-menu" *default-pool*)))
+    (process-spawn-function process :name "coop-menu"
+      (lambda :behavior process ()
+        (until (and (= *master-mode* 'game)
+                    (not *progress-process*)
+                    (not *scene-player*)
+                    (not (aif (level-get *level* 'title) (= (-> it status) 'active))) ;; the title has a target too
+                    *target*
+                    (not (focus-test? *target* teleporting)))
+          (suspend))
+        (if *coop-menu-enabled?* (coop-start) (coop-stop)))))
+  (none))
 
 (defmacro misc-options-pc-local-coop ()
   `(new 'static 'menu-generic-boolean-option
@@ -527,15 +556,7 @@ This gives us more freedom to write code how we want.
         :falsey-text (text-id progress-off)
         :get-value-fn (lambda ()
           (if (process-by-name "coop-menu" *default-pool*) *coop-menu-enabled?* (coop-active?)))
-        :on-confirm (lambda ((val symbol))
-          (set! *coop-menu-enabled?* val)
-          (when (and (!= val (coop-active?)) (not (process-by-name "coop-menu" *default-pool*)))
-            (process-spawn-function process :name "coop-menu"
-              (lambda :behavior process ()
-                (until (and (= *master-mode* 'game) (not *progress-process*))
-                  (suspend))
-                (if *coop-menu-enabled?* (coop-start) (coop-stop)))))
-          (none))))
+        :on-confirm (lambda ((val symbol)) (coop-menu-choose val))))
 
 ;; og:preserve-this coop: player 1's pad goes to player 2 and back. Greyed out unless both have one, or player 1
 ;; could be left without. Kept across hotplug by the runtime (coop_slots.cpp).

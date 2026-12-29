@@ -54,6 +54,7 @@
    (game-time1             uint32     :overlay-at (-> blind-data 9))
    (secrets                uint32     :overlay-at (-> blind-data 10))
    (features               uint32     :overlay-at (-> blind-data 11))
+   (coop                   uint32     :overlay-at (-> blind-data 15)) ;; og:preserve-this coop: 1 = played with co-op on, same number in Jak 1
    )
   :pack-me
   )
