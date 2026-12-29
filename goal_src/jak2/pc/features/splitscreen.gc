@@ -220,11 +220,13 @@
   (let ((result -1))
     (dotimes (i 2)
       (let ((tgt (coop-player-target i)))
-        (if (and tgt
-                 (not (focus-test? tgt dead teleporting))
-                 (or (focus-test? tgt mech indax tube)
-                     (and (-> tgt state) (= (-> tgt state name) 'target-turret-stance))
-                     )
+        ;; it lasts through their death, which starts both players again
+        (if (and tgt (if (focus-test? tgt dead teleporting)
+                         (= (-> *coop-hold* solo) i)
+                         (or (focus-test? tgt mech indax tube)
+                             (and (-> tgt state) (= (-> tgt state name) 'target-turret-stance))
+                             )
+                         )
                  )
             (set! result (if (< result 0) i 2))
             )
@@ -240,20 +242,20 @@
   (let ((p1 (coop-player-target 0))
         (p2 (coop-player-target 1))
         )
-    (if (and (or (not p1) (and (focus-test? p1 dead) (!= (-> p1 attack-info mode) 'bot)))
-             p2
-             (not (focus-test? p2 dead))
-             )
-        1
-        (cond
-          ((and p2 (focus-test? p2 dead) (= (-> p2 attack-info mode) 'bot) (not (and p1 (focus-test? p1 dead))))
-           1
-           )
-          (else
-            (max 0 (-> *coop-hold* solo))
-            )
-          )
+    (cond
+      ((>= (-> *coop-hold* solo) 0)
+       (-> *coop-hold* solo)
+       )
+      ((or (not p1) (and (focus-test? p1 dead) (!= (-> p1 attack-info mode) 'bot)))
+       (if (and p2 (not (focus-test? p2 dead))) 1 0)
+       )
+      ((and p2 (not (focus-test? p1 dead)) (focus-test? p2 dead) (= (-> p2 attack-info mode) 'bot))
+       1
+       )
+      (else
+        0
         )
+      )
     )
   )
 
