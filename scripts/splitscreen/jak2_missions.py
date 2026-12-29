@@ -146,6 +146,7 @@ def start(task):
     before = status()["players"].get(1, {}).get("pid")
     out = t.ev(f"(begin (dm-play-task-with-continue (game-task {task}) (the-as string #f)) 0)")
     if "Error" in out:
+        status()  # raises Crashed if it was the game
         raise CouldNotStart(out[-300:])
     end, since, coop = time.monotonic() + 60, None, False
     while time.monotonic() < end:
@@ -165,7 +166,8 @@ def start(task):
 
 
 def move_to(player, actor):
-    """Put a player where the actor of this name is. False if there is none."""
+    """Put a player where the actor of this name is. False if there is none. More than 150 m from the other one,
+    player 2 is brought back by the game."""
     return "@MOVED" in t.ev(f"""(let ((p (process-by-ename "{actor}")) (e (entity-by-name "{actor}"))
       (tgt (coop-player-target {player - 1})) (to (new 'stack-no-clear 'vector)))
       (when (and tgt (or p e))
@@ -259,13 +261,15 @@ def close(task, pads):
     nodes = TASKS[task]["nodes"]
     node = next((n[0] for n in nodes if "close-task" in n[2]), nodes[-1][0])
     protect()
+    before = status()
     t.ev(f"(begin (task-node-close! (game-task-node {node})) 0)")
     after, seen = watch(40, 5, pads)
     problems = []
     if "@C #t" not in t.ev(f'(format #t "@C ~A~%" (task-node-closed? (game-task-node {node})))'):
         problems.append(f"{node} did not close")
-    if running(after, task):
-        problems.append(f"still a task manager: {', '.join(running(after, task))}")
+    # a manager that only starts now is the next part's (a level's way out)
+    if left := running(before, task).keys() & running(after, task).keys():
+        problems.append(f"still a task manager: {', '.join(left)}")
     if not seen["settled"]:
         problems.append(f"not both in play: {describe(after)}")
     return not problems, "; ".join(problems)
@@ -287,9 +291,9 @@ def flood(since):
     return f"{count} times: {line[:120]}" if count > 150 else None
 
 
-def check(task, pads):
-    """{step: (True, False or None for "not there", detail)}; prints each as it comes. Raises Crashed."""
-    result = {}
+def check(task, pads, result):
+    """Fills result with {step: (True, False or None for "not there", detail)} and prints each as it comes.
+    Raises Crashed."""
 
     def report(step, ok, detail=""):
         result[step] = (ok, detail)
@@ -301,7 +305,7 @@ def check(task, pads):
         s = start(task)
     except CouldNotStart as e:
         report("start", False, f"could not start: {e}")
-        return result
+        return
     report("start", s["views"] == 2, f"two players, {s['views']} view{'s' * (s['views'] != 1)}")
     managers = running(s, task)
     owners = [n[0] for n in TASKS[task]["nodes"] if n[3]]
@@ -322,10 +326,9 @@ def check(task, pads):
                 start(task)
             except CouldNotStart as e:
                 report("clean", False, f"could not start again after {step}: {e}")
-                return result
+                return
     problems = ([f"a player is missing after {', '.join(missing)}"] if missing else []) + ([f"flood, {f}"] if (f := flood(mark)) else [])
     report("clean", not problems, "; ".join(problems))
-    return result
 
 
 def write_table(results):
@@ -343,14 +346,14 @@ def sweep(tasks, pads):
     results = {}
     for n, task in enumerate(tasks):
         print(f"== {n + 1}/{len(tasks)} {task}", flush=True)
-        begin = time.monotonic()
+        begin, result = time.monotonic(), results.setdefault(task, {})
         try:
-            results[task] = check(task, pads)
-        except (Crashed, KeyError) as e:  # KeyError: a player went missing in the middle of a step
+            check(task, pads, result)
+        except Exception as e:  # one mission's trouble must not end the sweep
             alive = "@UP" in t.ev('(format #t "@UP~%")', 10)
-            detail = "a player went missing" if alive else "the game crashed or hangs"
-            print(f"FAIL {task}: {detail} {e!r}", flush=True)
-            results[task] = {"clean": (False, detail)}
+            what = f"broke off, {type(e).__name__}" if alive else "the game crashed or hangs"
+            result["clean"] = (False, f"{what} after {list(result)[-1] if result else 'nothing'}")
+            print(f"FAIL {task}: {result['clean'][1]} {e!r}", flush=True)
             if not alive:
                 os.replace(f"{t.RUN}/gk.log", f"{t.RUN}/crash-{task}.log")
                 t.boot()
@@ -380,10 +383,17 @@ if __name__ == "__main__":
             if cmd == "start":
                 try:
                     print(f"started {args[0]}: {describe(start(args[0]))}")
-                except CouldNotStart as e:
+                except (CouldNotStart, Crashed) as e:
                     sys.exit(f"could not start {args[0]}: {e}")
                 sys.exit(0)
-            results = {args[0]: check(args[0], pads)} if cmd == "check" else sweep(args or MAIN, pads)
+            if cmd == "check":
+                results = {args[0]: {}}
+                try:
+                    check(args[0], pads, results[args[0]])
+                except (Crashed, KeyError) as e:  # KeyError: a player went missing in the middle of a step
+                    sys.exit(f"FAIL {args[0]}: the game crashed, hangs or lost a player: {e!r}")
+            else:
+                results = sweep(args or MAIN, pads)
             sys.exit(0 if all(ok is not False for r in results.values() for ok, _ in r.values()) else 1)
         finally:
             for p in pads:
