@@ -168,6 +168,22 @@ def go(place):
     time.sleep(2)
 
 
+def test_solo(pads):
+    """Must be the first after boot: a death in a game in which co-op was never on."""
+    def tgt():
+        return ev('(format #t "@~A~%" (if *target* (-> *target* state name) #f))')
+    ev("(begin (set-master-mode 'game) (start 'play (get-continue-by-name *game-info* \"ctysluma-start\")) 0)")
+    time.sleep(3)
+    wait("player 1 stands", '(format #t "@~A~%" (if *target* (-> *target* state name) #f))', "@target-stance", 40)
+    ev("(begin (send-event *target* 'attack-invinc #f (static-attack-info ((id (new-attack-id)) (mode 'endlessfall)))) 0)")
+    died = any("target-death" in tgt() or time.sleep(0.1) for _ in range(20))
+    end, back = time.monotonic() + 20, False
+    while died and not back and time.monotonic() < end:
+        time.sleep(0.5)
+        back = "@target-stance" in tgt()
+    check("co-op never on: player 1 dies and comes back", died and back, (died, back))
+
+
 def test_pads(pads):
     """Each pad moves only its own player and turns only their own camera."""
     go("atoll-start")
@@ -939,6 +955,66 @@ def test_level_missions(pads):
           (new 'static 'vector :x (meters {spot[0] - 2}) :y (meters {spot[1]}) :z (meters {spot[2]}) :w 1.0)) 0)""")
     time.sleep(0.5)
     check("player 2 on foot sets the checkpoint of a region", before != name and where() == name, f"({before} -> {where()}, {name})")
+
+
+def test_bosses(pads):
+    """Boss fights start with both and a boss stays with the player it attacks, also when the partner is nearer. Both die:
+    one restart, with the boss and the floor back. The camera of a minigame is for the player who plays it."""
+    import jak2_missions as m
+    find = lambda kind: f"(search-process-tree *active-pool* (lambda ((p process)) (= (-> p type symbol) '{kind})))"  # noqa: E731
+    cams = """(dotimes (i 2) (let ((c (coop-player-camera i))) (if (and c (-> c slave)) (format #t "@~A " (-> c slave 0 next-state name)))))"""
+
+    def boss(kind):
+        """(pinned player or 0, player its code runs for, position)"""
+        text = ev(f"""(let ((b (the-as process-drawable {find(kind)}))) (if b (format #t "@B ~D ~D ~M ~M ~M~%"
+          (if (= (handle->process (-> *coop-pin* proc)) b) (+ (-> *coop-pin* player) 1) 0) (+ (coop-player-for-process b) 1)
+          (-> b root trans x) (-> b root trans y) (-> b root trans z))) 0)""")
+        g = re.search(r"@B (\d) (\d) " + " ".join([F] * 3), text)
+        return (int(g[1]), int(g[2]), [float(v) for v in g.groups()[2:]]) if g else (0, 0, None)
+
+    for task, kind in (("palace-boss", "squid"), ("castle-boss", "krew-boss")):
+        m.start(task)
+        end = time.monotonic() + 15
+        while not (b := boss(kind))[0] and time.monotonic() < end:
+            if kind == "krew-boss":  # he shoots when his clones are gone
+                ev(f"(let ((b (the-as krew-boss {find(kind)}))) (if b (set! (-> b num-clones-to-spawn) 0)) 0)")
+                m.kill_enemies("krew-boss-clone", 300)
+            time.sleep(0.2)
+        who, s = b[0], state()
+        check(f"{kind}: attacks one of two players", who and len(s) == 2, f"(player {who})")
+        if not who:
+            continue
+        x, y, z = (a + (c - a) * 0.5 for a, c in zip(s[who][1], b[2]))
+        ev(f"""(begin (move-to-point! (-> (coop-player-target {2 - who}) control) (new 'static 'vector
+          :x (meters {x:.2f}) :y (meters {s[who][1][1] + 1:.2f}) :z (meters {z:.2f}) :w 1.0)) 0)""")
+        time.sleep(0.1)
+        s, b = state(), boss(kind)
+        gap = {i: sum((s[i][1][j] - b[2][j]) ** 2 for j in (0, 2)) ** 0.5 for i in s}
+        check(f"{kind}: stays with them, the partner is nearer", b[1] == who and gap[3 - who] < gap[who],
+              f"(player {b[1]}, {gap[who]:.0f} m and {gap[3 - who]:.0f} m away)")
+
+    m.start("tomb-boss")
+    deaths = m.status()["deaths"]
+    kill(1, "generic")
+    kill(2, "generic")
+    time.sleep(6)
+    s = standing(15, 1, 2)
+    time.sleep(3)
+    deaths = m.status()["deaths"] - deaths
+    check("widow: both die, one restart with the boss back", [v[0] for v in s.values()] == ["target-stance"] * 2 and deaths == 1
+          and boss("widow")[2], f"({deaths} deaths, {[v[0] for v in s.values()]})")
+
+    m.start("city-whack")
+    go("hiphog-start")
+    ev("(begin (task-node-close! (game-task-node city-whack-introduction)) (task-node-close! (game-task-node city-whack-wait)) 0)")
+    end = time.monotonic() + 15
+    while not (b := boss("whack-a-metal"))[0] and time.monotonic() < end:
+        time.sleep(0.3)
+    time.sleep(1.5)
+    got = re.findall(r"@(cam-\S+)", ev(f"(begin {cams} 0)"))
+    check("Whack-a-Metal: only the one who plays gets its camera", b[0] and len(got) == 2 and got[b[0] - 1] == "cam-fixed"
+          and got[2 - b[0]] == "cam-string", f"(player {b[0]} plays, {got})")
+    ev(f"(let ((b {find('whack-a-metal')})) (if b (deactivate b)) (send-event (coop-player-target 1) 'end-mode) 0)")
 
 
 def test_hud(pads):

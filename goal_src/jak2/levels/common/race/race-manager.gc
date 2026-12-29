@@ -1418,12 +1418,12 @@
          (draw-message-retry self)
          (when (time-elapsed? (-> self state-time) (seconds 0.5))
            (cond
-             ((cpad-pressed? 0 confirm)
+             ((coop-cpad-pressed? confirm) ;; og:preserve-this coop
               (stop-speech self)
               (send-event (ppointer->process (-> self parent)) 'retry-immediately)
               (sleep-code)
               )
-             ((cpad-pressed? 0 triangle)
+             ((coop-cpad-pressed? triangle) ;; og:preserve-this coop
               (stop-speech self)
               (send-event (ppointer->process (-> self parent)) 'fail-immediately)
               (sleep-code)
@@ -1434,7 +1434,7 @@
         (else
           (draw-message-continue self)
           (when (time-elapsed? (-> self state-time) (seconds 0.5))
-            (when (cpad-pressed? 0 confirm)
+            (when (coop-cpad-pressed? confirm) ;; og:preserve-this coop
               (stop-speech self)
               (send-event (ppointer->process (-> self parent)) 'complete)
               (sleep-code)
@@ -1471,12 +1471,12 @@
       (-> self race-state info)
       (when (time-elapsed? (-> self state-time) (seconds 0.5))
         (cond
-          ((cpad-pressed? 0 confirm)
+          ((coop-cpad-pressed? confirm) ;; og:preserve-this coop
            (stop-speech self)
            (send-event (ppointer->process (-> self parent)) 'retry-immediately)
            (sleep-code)
            )
-          ((cpad-pressed? 0 triangle)
+          ((coop-cpad-pressed? triangle) ;; og:preserve-this coop
            (stop-speech self)
            (send-event (ppointer->process (-> self parent)) 'fail-immediately)
            (sleep-code)

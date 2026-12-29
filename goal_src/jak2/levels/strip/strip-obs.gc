@@ -1275,7 +1275,7 @@
         (process->handle (as-type (send-event (ppointer->process (-> this parent)) 'target) process-drawable))
         )
   (set! (-> this part) (create-launch-control group-grenade-armed this))
-  (cpad-set-buzz! (-> *cpad-list* cpads 0) 1 204 (seconds 0.1))
+  (cpad-set-buzz! (coop-player-cpad) 1 204 (seconds 0.1)) ;; og:preserve-this coop
   (none)
   )
 

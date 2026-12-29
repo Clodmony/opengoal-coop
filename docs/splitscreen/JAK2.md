@@ -85,12 +85,23 @@ a non-debug build, other hardware, two people.
   waits while the other player is inside.
 - **Actors**: with co-op all actors of a level exist; the PC port's list of exceptions needs a player within 60 m. Player 2
   has their own 16k pool too (Daxter and the mech).
+- **Bosses and minigames**: `coop-pin self` ties a process and its children to the nearest player until the next `coop-pin`,
+  `coop-unpin`, or that player's death, which hands it to the survivor. Bosses call it when an attack starts, minigames
+  (with `coop-pin-view`) when they take the player. There is one pin. Test: `bosses`.
+- **Camera settings** (`mode-name`, `entity-name`) are shared, but only reach the camera of the player who is current when
+  they change. `coop-check-camera` runs every frame for each camera: the rider of a turret or the player of a minigame gets
+  the camera that was set, the partner the normal one.
 - **City traffic** updates once per frame. A cell stays active near either player or in either camera's normal range;
   new traffic appears outside both views only. More than 40 m apart, each street leaves part of each type to the
   other. Guards share the alarm and remember each player's last sighting (`traffic-guard-status`).
 - **Dark Jak**: each view is drawn with its own player's skin value (`coop-finish-player2-view`), and
   `coop-darkjak-fade` darkens only the player's own view.
 - Tried with both pads: four guns, Dark Jak (punch, dive bomb), hoverboard (ride, jump, grind); the partner is not hit.
+
+**Testing a mission:** `scripts/splitscreen/jak2_missions.py` uses the game of `jak2_test.py`: `list` (tasks, nodes, levels,
+continue points), `start <task>` (the debug menu's "play task", then co-op), `check <task>` (each player dies, both die, the
+last node is closed by script), `sweep [task ...]` (none: all 64 main missions, about 35 s each). All 64 start with two
+players. 36 of them have no task manager at their continue point, so for these the deaths only show that both come back.
 
 ## Known gaps
 
