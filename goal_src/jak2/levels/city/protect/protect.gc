@@ -409,7 +409,7 @@
                 )
           (s5-0 (new 'stack-no-clear 'vector))
           )
-      (vector-! s5-0 (target-pos 0) s4-0)
+      (vector-! s5-0 (coop-pos-near s4-0) s4-0) ;; og:preserve-this coop
       (let ((v1-1 s5-0))
         (if (and (< (sqrtf (+ (* (-> v1-1 x) (-> v1-1 x)) (* (-> v1-1 z) (-> v1-1 z)))) 122880.0)
                  (< 0.0 (vector-dot s5-0 gp-0))
@@ -427,7 +427,7 @@
            (new 'stack-no-clear 'vector)
            (new 'stack-no-clear 'vector)
            0.0
-           (let ((f0-7 (vector-vector-xz-distance (target-pos 0) (-> s5-1 t-pos))))
+           (let ((f0-7 (vector-vector-xz-distance (coop-pos-near-xz (-> s5-1 t-pos)) (-> s5-1 t-pos)))) ;; og:preserve-this coop
              (cond
                ((and (< f0-7 327680.0) (< 204800.0 f0-7))
                 (when (and (not (handle->process (-> self slave gp-1))) (< (the int (-> self data-float gp-1)) (current-time)))
@@ -563,7 +563,9 @@
     ()
     (when (handle->process (-> self slave 0))
       (let ((f0-0
-              (vector-vector-xz-distance (new 'static 'vector :x 3132661.8 :y 33669.12 :z -2965708.8 :w 1.0) (target-pos 0))
+              (let ((seal (new 'static 'vector :x 3132661.8 :y 33669.12 :z -2965708.8 :w 1.0)))
+                (vector-vector-xz-distance seal (coop-pos-near-xz seal)) ;; og:preserve-this coop
+                )
               )
             )
         (cond

@@ -187,12 +187,15 @@
          (sv-96
            (the-as
              symbol
-             (send-event
-               arg0
-               'attack
-               arg2
-               (static-attack-info ((id (the-as uint arg3)) (mode arg1) (count (the-as uint arg4)) (penetrate-using sv-224)))
-               )
+             (if (coop-hits-partner? arg0 self) ;; og:preserve-this coop: friendly fire
+                 (coop-player-attack arg0 self arg2)
+                 (send-event
+                   arg0
+                   'attack
+                   arg2
+                   (static-attack-info ((id (the-as uint arg3)) (mode arg1) (count (the-as uint arg4)) (penetrate-using sv-224)))
+                   )
+                 )
              )
            )
          )

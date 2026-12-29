@@ -1538,24 +1538,20 @@
   (none)
   )
 
-;; WARN: Return type mismatch object vs symbol.
+;; og:preserve-this coop: a switch or door can release the player several seconds after the grab.
+(define-extern coop-note-grab (function process none))
+
 (defbehavior process-grab? process ((arg0 process) (arg1 symbol))
-  (let ((a0-1 (command-get-process arg0 *target*)))
-    (the-as symbol (if a0-1
-                       (send-event a0-1 'change-mode 'grab (cond
-                                                             ((= arg1 #t)
-                                                              #f
-                                                              )
-                                                             ((= arg1 'dead)
-                                                              'dead
-                                                              )
-                                                             (else
-                                                               #t
-                                                               )
-                                                             )
-                                   )
-                       )
-            )
+  (let* ((proc (command-get-process arg0 *target*))
+         (mode (cond ((= arg1 #t) #f) ((= arg1 'dead) 'dead) (else #t)))
+         (result (the-as symbol (if proc (send-event proc 'change-mode 'grab mode))))
+         )
+    ;; og:preserve-this coop: a #t argument only asks whether a grab would work. Noted without co-op too: it may start
+    ;; during the grab, and then the object must not go over to player 2 and leave player 1 grabbed.
+    (when (and mode result (= proc *target*))
+      (coop-note-grab self)
+      )
+    result
     )
   )
 

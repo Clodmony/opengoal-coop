@@ -65,6 +65,23 @@
   )
 
 
+;; og:preserve-this coop
+(defun cboss-elevator-bring-partner ((lift cboss-elevator))
+  "Put the partner of the player on the lift beside them, unless they stand in its middle too. commited-to-ride?
+   is also true at the edge of the landing."
+  (let* ((other (- 1 *coop-player*))
+         (partner (coop-player-target other))
+         )
+    (when (and *target* partner (coop-in-play? other)
+               (< (meters 5) (vector-vector-xz-distance (-> lift root trans) (-> partner control trans)))
+               )
+      (move-to-point! (-> partner control) (-> *target* control trans))
+      (send-event (coop-player-camera other) 'teleport)
+      )
+    )
+  (none)
+  )
+
 (defstate running (cboss-elevator)
   :virtual #t
   :enter (behavior ()
@@ -73,7 +90,11 @@
           (t9-0)
           )
       )
-    (process-grab? *target* #f)
+    ;; og:preserve-this coop: both are held, and the partner comes along from the landing
+    (if (logtest? (-> self elevator-status) (elevator-status waiting-to-descend))
+        (cboss-elevator-bring-partner self)
+        )
+    (coop-for-each-target tgt (process-grab? tgt #f)) ;; og:preserve-this coop
     )
   :exit (behavior ()
     (let ((t9-0 (-> (method-of-type elevator running) exit)))
@@ -81,7 +102,8 @@
           (t9-0)
           )
       )
-    (process-release? *target*)
+    ;; og:preserve-this coop
+    (coop-for-each-target tgt (process-release? tgt)) ;; og:preserve-this coop
     (sound-stop (-> self sound-id))
     (sound-play "cas-elevate-end")
     )
@@ -2551,6 +2573,14 @@
     )
   )
 
+;; og:preserve-this coop: a hit on either player starts his volley again
+(defun krew-notify ((boss krew-boss))
+  (dotimes (i 2)
+    (send-event (coop-player-target i) 'get-notify boss)
+    )
+  (none)
+  )
+
 (defmethod nav-enemy-method-142 ((this krew-boss) (arg0 nav-control))
   (with-pp
     (cond
@@ -2604,6 +2634,7 @@
   :virtual #t
   :event enemy-event-handler
   :enter (behavior ()
+    (coop-pin self) ;; og:preserve-this coop
     (let ((gp-0 (/ (-> self hit-points) (if (logtest? (-> *game-info* secrets) (game-secrets hero-mode))
                                             2
                                             1
@@ -2623,7 +2654,7 @@
            (send-event (-> self hud-handle process 0) 'hide-and-die)
            (set! (-> self hud-handle) (the-as handle #f))
            (set! (-> self play-clone-wave-speech) #t)
-           (send-event *target* 'get-notify #f)
+           (krew-notify (the-as krew-boss #f)) ;; og:preserve-this coop
            (go-virtual idle)
            )
          )
@@ -2638,7 +2669,7 @@
            (send-event (-> self hud-handle process 0) 'hide-and-die)
            (set! (-> self hud-handle) (the-as handle #f))
            (set! (-> self play-clone-wave-speech) #t)
-           (send-event *target* 'get-notify #f)
+           (krew-notify (the-as krew-boss #f)) ;; og:preserve-this coop
            (go-virtual idle)
            )
          )
@@ -2689,11 +2720,12 @@
     (when (not (handle->process (-> self hud-handle)))
       (set! (-> self hud-handle) (ppointer->handle (process-spawn hud-krew-boss :init hud-init-by-other :to self)))
       (krew-comes-in-speech self)
-      (send-event *target* 'get-notify self)
+      (if (not (coop-active?)) (send-event *target* 'get-notify self)) ;; og:preserve-this coop
       )
     (logclear! (-> self nav flags) (nav-control-flag update-heading-from-facing))
     )
   :exit (behavior ()
+    (coop-unpin) ;; og:preserve-this coop
     (if (logtest? (enemy-flag enemy-flag43) (-> self enemy-flags))
         (logior! (-> self nav flags) (nav-control-flag update-heading-from-facing))
         (logclear! (-> self nav flags) (nav-control-flag update-heading-from-facing))
@@ -2701,7 +2733,13 @@
     )
   :trans (behavior ()
     (local-vars (v1-25 enemy-flag))
-    (let ((a0-1 (the-as process-focusable (handle->process (-> self focus handle)))))
+    (if (coop-active?) (krew-notify self)) ;; og:preserve-this coop: a player may have come back
+    ;; og:preserve-this coop: he circles the player he shoots at
+    (let ((a0-1 (if (coop-active?)
+                    *target*
+                    (the-as process-focusable (handle->process (-> self focus handle)))
+                    )
+                ))
       (if a0-1
           (set! (-> self focus-pos quad) (-> (get-trans a0-1 0) quad))
           )
@@ -2832,6 +2870,7 @@
          (set! (-> self next-shooting-frame) 100)
          (set! (-> self spawn-charge) #t)
          (set-time! (-> self state-time))
+         (coop-pin self) ;; og:preserve-this coop: the volley is over
          )
         (else
           (+! (-> self next-shooting-frame) 5)
@@ -2888,7 +2927,7 @@
     (send-event (-> this hud-handle process 0) 'hide-and-die)
     (set! (-> this hud-handle) (the-as handle #f))
     )
-  (send-event *target* 'get-notify #f)
+  (krew-notify (the-as krew-boss #f)) ;; og:preserve-this coop
   (add-process *gui-control* this (the-as gui-channel (-> this channel)) (gui-action play) "ds269" -99.0 0)
   ((method-of-type nav-enemy kill-prefer-falling) this)
   )

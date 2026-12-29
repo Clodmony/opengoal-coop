@@ -1133,7 +1133,9 @@
       (if a0-1
           (set! (-> self nav-mesh-aid) (-> a0-1 entity aid))
           )
-      (change-to a0-1 self)
+      (if a0-1 ;; og:preserve-this coop: nothing is loaded here if the driver was brought back to the other player
+          (change-to a0-1 self)
+          )
       )
     (when (not (-> self nav))
       (format #t "nav mesh not found~%")
@@ -2425,7 +2427,7 @@
                      (change-to (-> s3-2 nav-mesh) (the-as city-lurker s4-2))
                      )
                    )
-                 (let ((a0-73 *target*))
+                 (let ((a0-73 (coop-target-near (-> (the-as city-lurker s4-2) root trans) #t))) ;; og:preserve-this coop
                    (when (and a0-73 (focus-test? a0-73 pilot))
                      (let ((s3-3 (handle->process (-> a0-73 pilot vehicle))))
                        (when s3-3
@@ -2463,11 +2465,11 @@
                )
               ((= (-> self data-int32 s5-2) 1)
                (when (the-as city-lurker s4-2)
-                 (if (or (not *target*) (not (logtest? (focus-status pilot) (-> *target* focus-status))))
+                 (if (coop-abandoned? (-> (the-as city-lurker s4-2) vehicle)) ;; og:preserve-this coop
                      (send-event (the-as city-lurker s4-2) 'exit-vehicle (-> (the-as city-lurker s4-2) root trans))
                      )
                  (let ((s3-4 (-> self data-vector 3))
-                       (s2-1 (handle->process (-> *target* pilot vehicle)))
+                       (s2-1 (coop-ride-vehicle (-> (the-as city-lurker s4-2) vehicle))) ;; og:preserve-this coop
                        )
                    (cond
                      ((focus-test? (the-as city-lurker s4-2) pilot)
@@ -2563,7 +2565,7 @@
     ()
     (send-event *traffic-manager* 'decrease-alert-level 0)
     (send-event *traffic-manager* 'set-alert-duration (seconds 30))
-    (send-event *target* 'end-mode)
+    (coop-send-players 'end-mode) ;; og:preserve-this coop
     (set-time! (-> self state-time))
     (while (not (time-elapsed? (-> self state-time) (seconds 2)))
       (suspend)
@@ -2965,7 +2967,7 @@
                      (change-to (-> s3-2 nav-mesh) (the-as city-lurker s4-2))
                      )
                    )
-                 (let ((a0-95 *target*))
+                 (let ((a0-95 (coop-target-near (-> (the-as city-lurker s4-2) root trans) #t))) ;; og:preserve-this coop
                    (when (and a0-95 (focus-test? a0-95 pilot))
                      (let ((s3-3 (handle->process (-> a0-95 pilot vehicle))))
                        (when s3-3
@@ -3020,11 +3022,11 @@
                        )
                      )
                    )
-                 (if (or (not *target*) (not (logtest? (focus-status pilot) (-> *target* focus-status))))
+                 (if (coop-abandoned? (-> (the-as city-lurker s4-2) vehicle)) ;; og:preserve-this coop
                      (send-event (the-as city-lurker s4-2) 'exit-vehicle (-> (the-as city-lurker s4-2) root trans))
                      )
                  (let ((s3-5 (-> (the-as city-lurker s4-2) end-pos))
-                       (s2-2 (handle->process (-> *target* pilot vehicle)))
+                       (s2-2 (coop-ride-vehicle (-> (the-as city-lurker s4-2) vehicle))) ;; og:preserve-this coop
                        )
                    (cond
                      ((focus-test? (the-as city-lurker s4-2) pilot)

@@ -105,7 +105,9 @@
         (set! (-> vec w) 4096.0)
         (when (focus-test? target pilot)
           (let ((vehicle (handle->process (-> target pilot vehicle))))
-            (set! (-> vec quad) (-> (the-as vehicle vehicle) root root-prim prim-core world-sphere quad))
+            (if vehicle ;; og:preserve-this coop: it may be gone
+                (set! (-> vec quad) (-> (the-as vehicle vehicle) root root-prim prim-core world-sphere quad))
+                )
             )
           )
         (let ((dist-from-target (vector-vector-distance-squared (-> self root trans) vec)))
@@ -323,7 +325,7 @@
   (lambda :behavior task-manager
     ()
     (local-vars (moved-beyond-start? symbol))
-    (until (or moved-beyond-start? (and *target* (focus-test? *target* pilot)))
+    (until (or moved-beyond-start? (coop-piloting?)) ;; og:preserve-this coop
       (suspend)
       (set! moved-beyond-start?
             (< (square 122880.0) (vector-vector-distance-squared (-> self begin-pos) (target-pos 0)))

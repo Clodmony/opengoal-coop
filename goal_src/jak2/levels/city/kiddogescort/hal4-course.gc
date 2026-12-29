@@ -148,23 +148,40 @@
     )
   )
 
+;; og:preserve-this coop
+(defun hal-escort-target ((this hal-escort) (pilot? symbol))
+  "The player who is with the kid, pilot? as in coop-target-near: Hal himself, who only talks, stands somewhere else."
+  (if (not (coop-active?)) (return *target*)) ;; og:preserve-this coop
+  (let* ((kid-actor (-> this actor-group 0 data 1 actor))
+         (kid (if kid-actor
+                  (the-as process (as-type (-> kid-actor extra process) process-focusable))
+                  )
+              )
+         )
+    (if kid
+        (coop-target-near (-> (the-as process-focusable kid) root trans) pilot?)
+        *target*
+        )
+    )
+  )
+
 (defmethod hal-escort-method-227 ((this hal-escort))
-  (let ((s5-0 *target*))
-    (when (focus-test? s5-0 pilot-riding pilot)
+  (let ((s5-0 (hal-escort-target this #t))) ;; og:preserve-this coop
+    (when (and s5-0 (focus-test? s5-0 pilot-riding pilot)) ;; og:preserve-this coop
       (let* ((a0-2 (-> this actor-group 0 data 1 actor))
              (v1-5 (if a0-2
                        (the-as process (as-type (-> a0-2 extra process) process-focusable))
                        )
                    )
              )
-        (when (focus-test? (the-as process-focusable v1-5) pilot-riding pilot)
+        (when (and v1-5 (focus-test? (the-as process-focusable v1-5) pilot-riding pilot)) ;; og:preserve-this coop
           (let* ((v1-12 (-> this actor-group 0 data 2 actor))
                  (a0-5 (if v1-12
                            (the-as process (as-type (-> v1-12 extra process) process-focusable))
                            )
                        )
                  )
-            (if (not (focus-test? (the-as process-focusable a0-5) pilot-riding pilot))
+            (if (and a0-5 (not (focus-test? (the-as process-focusable a0-5) pilot-riding pilot))) ;; og:preserve-this coop
                 (and (< (square 245760.0)
                         (vector-vector-xz-distance-squared (get-trans (the-as process-focusable a0-5) 0) (get-trans s5-0 0))
                         )
@@ -185,7 +202,7 @@
                    (the-as process (as-type (-> v1-3 extra process) process-focusable))
                    )
                )
-         (s5-1 *target*)
+         (s5-1 (hal-escort-target this #f)) ;; og:preserve-this coop
          )
     (the-as
       symbol
@@ -291,7 +308,7 @@
   )
 
 (defmethod hal-escort-method-232 ((this hal-escort))
-  (let* ((target *target*)
+  (let* ((target (hal-escort-target this #t)) ;; og:preserve-this coop
          (v1-3 (-> this actor-group 0 data 1 actor))
          (s5-0 (if v1-3
                    (the-as process (as-type (-> v1-3 extra process) process-focusable))
@@ -584,7 +601,7 @@
                      )
                  )
            )
-      (if (and a0-1 (>= (vector-vector-xz-distance (get-trans (the-as process-focusable a0-1) 0) (target-pos 0))
+      (if (and a0-1 (>= (vector-vector-xz-distance (get-trans (the-as process-focusable a0-1) 0) (coop-pos-near-xz (get-trans (the-as process-focusable a0-1) 0))) ;; og:preserve-this coop
                         (-> arg0 too-far-warn-dist)
                         )
                )
@@ -1145,7 +1162,7 @@
                                    (not (focus-test? (the-as process-focusable s5-0) pilot))
                                    (not (logtest? (bot-flags bf17) (-> (the-as bot s5-0) bot-flags)))
                                    )
-                          (send-event *target* 'end-mode)
+                          (coop-send-players 'end-mode) ;; og:preserve-this coop
                           (ai-task-control-method-12 (-> arg1 ai-ctrl) arg1)
                           (go-to-waypoint! arg1 19 #f)
                           (ai-task-control-method-10 (-> arg1 ai-ctrl) arg1)
@@ -1382,10 +1399,11 @@
                         (ai-task-control-method-10 (-> arg1 ai-ctrl) arg1)
                         (return #t)
                         )
-                      (let ((s4-0 (target-pos 0))
-                            (s3-0 (-> arg1 hal4-course spots 9))
-                            (s5-0 *target*)
-                            )
+                      (let* ((s3-0 (-> arg1 hal4-course spots 9))
+                             ;; og:preserve-this coop
+                             (s5-0 (coop-target-near (-> s3-0 center) #f))
+                             (s4-0 (if s5-0 (-> s5-0 control trans) (target-pos 0)))
+                             )
                         (cond
                           ((and s5-0
                                 (>= (-> s3-0 center w) (vector-vector-xz-distance s4-0 (-> s3-0 center)))

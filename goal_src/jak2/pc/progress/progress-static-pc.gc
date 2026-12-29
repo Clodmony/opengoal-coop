@@ -537,6 +537,29 @@ This gives us more freedom to write code how we want.
                 (if *coop-menu-enabled?* (coop-start) (coop-stop)))))
           (none))))
 
+;; og:preserve-this coop: player 1's pad goes to player 2 and back. Greyed out unless both have one, or player 1
+;; could be left without. Kept across hotplug by the runtime (coop_slots.cpp).
+(defmacro misc-options-pc-swap-pads ()
+  `(new 'static 'menu-generic-confirm-option
+        :name (text-id progress-coop-swap-pads)
+        :should-disable? (lambda ()
+          (or (not (coop-active?))
+              (zero? (logand 4 (logand (pc-coop-slot-status 0) (pc-coop-slot-status 1)))))) ;; 4: connected
+        :on-confirm (lambda ((val symbol))
+          (if val (pc-coop-swap-players!))
+          (none))))
+
+(defmacro misc-options-pc-coop-friendly-fire ()
+  `(new 'static 'menu-generic-boolean-option
+        :name (text-id progress-coop-friendly-fire)
+        :truthy-text (text-id progress-on)
+        :falsey-text (text-id progress-off)
+        :should-disable? (lambda () (not (coop-active?)))
+        :get-value-fn (lambda () (-> *pc-settings* coop-friendly-fire?))
+        :on-confirm (lambda ((val symbol))
+          (set! (-> *pc-settings* coop-friendly-fire?) val)
+          (pc-settings-save))))
+
 (define *game-options-pc*
   (progress-new-generic-scrolling-page (text-id progress-root-game-options)
     (game-options-pc-input-options)
@@ -550,7 +573,9 @@ This gives us more freedom to write code how we want.
       (misc-options-pc-discord-rpc)
       (misc-options-pc-speedrunner-mode)
       (misc-options-pc-fast-progress)
-      (misc-options-pc-local-coop)))) ;; og:preserve-this coop
+      (misc-options-pc-local-coop) ;; og:preserve-this coop
+      (misc-options-pc-swap-pads) ;; og:preserve-this coop
+      (misc-options-pc-coop-friendly-fire)))) ;; og:preserve-this coop
 
 (define *game-options-title-pc*
   (progress-new-generic-scrolling-page (text-id progress-root-game-options)

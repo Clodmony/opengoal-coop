@@ -141,6 +141,8 @@
 (defmethod init-proj-settings! ((this gun-dark-shot))
   "Init relevant settings for the [[projectile]] such as gravity, speed, timeout, etc"
   (set! (-> this attack-mode) 'eco-dark)
+  ;; og:preserve-this coop: it also goes off when it touches the partner
+  (logior! (-> this root root-prim prim-core collide-with) (the-as collide-spec (coop-shot-spec this)))
   (vector-normalize! (-> this root transv) (+ 225280.0 (* 225280.0 (-> this charge-level))))
   (set! (-> this part) (create-launch-control group-gun-dark-shot-trail this))
   (set! (-> this blast-radius) 40960.0)
@@ -575,6 +577,7 @@
       (set! (-> gp-1 penetrate-using) (penetrate explode))
       (explosion-spawn (the-as process-drawable *default-pool*) explosion gp-1)
       )
+    (coop-blast-partner self (-> self root trans)) ;; og:preserve-this coop
     (let ((s3-0 (the-as (array collide-shape) ((method-of-type array new)
                                                (the-as symbol (new 'stack-no-clear 'array 'collide-shape 16))
                                                array

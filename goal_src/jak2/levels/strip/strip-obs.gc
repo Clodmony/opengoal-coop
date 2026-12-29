@@ -1275,7 +1275,7 @@
         (process->handle (as-type (send-event (ppointer->process (-> this parent)) 'target) process-drawable))
         )
   (set! (-> this part) (create-launch-control group-grenade-armed this))
-  (cpad-set-buzz! (-> *cpad-list* cpads 0) 1 204 (seconds 0.1))
+  (cpad-set-buzz! (coop-player-cpad) 1 204 (seconds 0.1)) ;; og:preserve-this coop
   (none)
   )
 
@@ -1427,6 +1427,7 @@
   (lambda :behavior task-manager
     ()
     (send-event *target* 'attack-invinc #f (static-attack-info ((id (new-attack-id)) (mode 'big-explosion))))
+    (coop-attack-partner 'big-explosion) ;; og:preserve-this coop
     (none)
     )
   )
@@ -1606,7 +1607,8 @@
       (set! (-> gp-0 map-icon) (the-as uint 15))
       (set! (-> self arrow) (process->handle (task-arrow-spawn gp-0 self)))
       )
-    (while (>= (vector-vector-distance (target-pos 0) (-> self info end-sphere)) (-> self info end-sphere r))
+    ;; og:preserve-this coop
+    (while (>= (vector-vector-distance (coop-pos-near (-> self info end-sphere)) (-> self info end-sphere)) (-> self info end-sphere r))
       (suspend)
       )
     (send-event (handle->process (-> self arrow)) 'leave)

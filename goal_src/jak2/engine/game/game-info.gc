@@ -294,7 +294,7 @@
   )
 
 (defmethod initialize! ((this game-info) (arg0 symbol) (arg1 game-save) (arg2 string))
-  (local-vars (v0-3 int))
+  (local-vars (v0-3 int) (coop-prev int)) ;; og:preserve-this coop
   (case arg0
     (('dead 'life)
      (+! (-> this total-deaths) 1)
@@ -385,6 +385,9 @@
      (set! (-> this money-total) 0.0)
      (set! (-> this fuel) 0.0)
      (set! (-> this buzzer-total) 0.0)
+     ;; og:preserve-this coop: a new game can be requested during player 2's section for one.
+     (set! coop-prev *coop-player*)
+     (if (nonzero? coop-prev) (coop-switch-context 0))
      (set! (-> this eco-pill-dark) 0.0)
      (set! (-> this eco-pill-dark-total) 0.0)
      (set! (-> this gem) 0.0)
@@ -402,6 +405,7 @@
      (set! (-> this gun-ammo 1) (-> *FACT-bank* ammo-red-start))
      (set! (-> this gun-ammo 2) (-> *FACT-bank* ammo-blue-start))
      (set! (-> this gun-ammo 3) (-> *FACT-bank* ammo-dark-start))
+     (if (nonzero? coop-prev) (coop-switch-context coop-prev)) ;; og:preserve-this coop
      (set! (-> this shield) 100.0)
      (set! (-> this score) 0.0)
      (set! (-> this score-owner) (the-as handle #f))
@@ -493,6 +497,10 @@
      (set! (-> this gun-ammo 3)
            (fmax (-> this gun-ammo 3) (* (you-suck-scale *game-info* #f) (-> *FACT-bank* ammo-dark-start)))
            )
+     ;; og:preserve-this coop: the other player's too
+     (if (coop-active?)
+         (coop-least-ammo (- 1 *coop-player*))
+         )
      )
     )
   (let ((v1-135 (-> this mode)))
@@ -525,16 +533,24 @@
                        process
                        (lambda :behavior process
                          ((arg0 symbol) (arg1 symbol) (arg2 continue-point) (arg3 game-save))
+                         (local-vars (load-player int)) ;; og:preserve-this coop
                          (set! (-> self mask) (process-mask))
                          (stop arg0)
                          (reset-actors arg1)
                          (close! (-> *game-info* sub-task-list (game-task-node fortress-escape-start)) 'event)
                          (set-continue! *game-info* arg2 #f)
+                         ;; og:preserve-this coop: this deferred process can run for player 2 even though auto-save ran for 1.
+                         (set! load-player (if (and (coop-active?) (= arg1 'game)) (coop-switch-context 0) -1))
                          (when arg3
                            (load-game *game-info* arg3)
                            (set! arg2 (get-current-continue-forced *game-info*))
                            (reset-actors 'life)
                            (send-event (handle->process (-> *game-info* auto-save-proc)) 'done)
+                           )
+                         ;; og:preserve-this coop: a new or loaded game has player 1's ammo only
+                         (when (>= load-player 0)
+                           (coop-copy-ammo)
+                           (coop-switch-context load-player)
                            )
                          (suspend)
                          (start arg0 arg2)

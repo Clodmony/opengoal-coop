@@ -37,8 +37,12 @@ The design is Jak 1's (see [ARCHITECTURE.md](ARCHITECTURE.md)); only the differe
 - **Hud**: each player's target owns its own health, dark eco symbol and gun pieces. Player 2's use the gui
   channels 92 to 94 and are drawn into the second group of buckets (`coop-draw-hud`). Map, gems, orbs,
   counters and timers exist once, in player 1's view.
-- **Menu**: Options > Game Options > Miscellaneous > Local co-op, in the game only. The last confirmed choice
-  is carried out when the menu has closed.
+- **Menu**: Start > Game Options > Miscellaneous > Local co-op, in the game only. The last confirmed choice is
+  carried out when the menu has closed. **Swap controllers** below it gives player 1's pad to player 2 and back;
+  greyed out unless both players have one. It stays through unplugging while co-op is on, not across game starts.
+- **Saves**: with co-op on, saves are in `saves/coop` (`coop-set-save-folder`). Auto-save is off after co-op starts or
+  stops until a slot is picked again. Co-op ends at the title, so its slots are the normal ones. Needs a `gk` with
+  `pc-set-memcard-namespace!` for Jak 2; an older one keeps the normal folder.
 
 ## What was tried
 
@@ -63,16 +67,93 @@ checks (its docstring says how).
 Not tried: cutscenes, missions, fights, the gun, dark Jak, the hoverboard, drowning, lava,
 a non-debug build, other hardware, two people.
 
+## Night run, 2026-12-29
+
+- **Gun and hoverboard**: player 2 has their own pool for the two processes, the game's has only two slots.
+- **Ammo and dark eco** are each player's own: `gun-ammo` and `eco-pill-dark` of `*game-info*` are swapped with the
+  player context, the rest is shared. Player 2 starts with a copy of player 1's ammo and no dark eco, also after
+  loading. The save file has player 1's; `auto-save-command` always runs in player 1's context.
+- **Missions**: a mission's processes run with player 1's globals, or player 2's while player 1 is dead alone
+  (`coop-mission-player`). One dead: the mission goes on, its counters and timers move to the new target. Both dead, or
+  a failure for another reason: it fails once and starts again with both. A scene always runs with player 1's globals.
+  `coop-hold-update` holds the partner during a scene or a failure and gives them back; if the scene moved player 1,
+  player 2 follows. Either pad skips a scene and answers "Try again?".
+- **Lifts and grabs**: an elevator checks the player who stands on it (`coop-elevator-committed?`). On a gated or
+  level-changing ride a free partner on the same landing comes aboard at departure. A world object that grabs a player
+  runs with their globals until it lets go (`coop-note-grab`). Paired air locks, tubes, solo mech and Daxter sections
+  and the flooded lock in the underport still need tests.
+- **Sections for one player**: while one player is in a mech, turret, tube or plays Daxter, the other is held, hidden and
+  carried along (`coop-hold-update`), and is beside them at the end. World objects, missions and regions run with that
+  player. Dying in such a section starts both again.
+- **Regions** run for both players (`coop-region-partner`). Player 2's pass skips scripts that load levels; an exit script
+  waits while the other player is inside.
+- **Region exits** that load, display or change sounds run in the first pass; other exits wait for the last player.
+- **Escorts**: a bot is too far away only when both players are (`bot-check-too-far` asks for both). Hal belongs to the
+  player nearest to his companions (`hal-follow-player`). `coop-either?` asks whether a check about `*target*` holds for
+  either player. Ashelin's battle is lost when neither player is on the platform.
+- **Cameras of switches and gates** are for the player the object grabbed (`coop-grabbed?`); the partner keeps view and control.
+- **Camera regions** run for player 2's camera too, without the scripts that load. `scene-play` does nothing for player 2
+  while the scene's level is not there; player 1 starts it.
+- **Co-op on or off in the middle of something**: an object that holds player 1 stays theirs when co-op starts
+  (`process-grab?` notes every grab, also without co-op). When co-op stops, player 2's minigame or talk ends
+  (`coop-pin-view` marks it) and a gun course goes back to its start (`coop-player-gone`). Two deaths that end in the same
+  frame start one restart. Test: `holds`. Known: a death on the slide of the fortress exit never ends, also without co-op.
+- **Fixed cameras of regions** are for player 1's view only: player 2's pass ignores `setting-pers entity-name`. Exit scripts
+  wait for the last player only in regions with an inside (spheres, volumes); a region of planes is left by the first one.
+- **Actors**: with co-op all actors of a level exist; the PC port's list of exceptions needs a player within 60 m. Player 2
+  has their own 16k pool too (Daxter and the mech).
+- **Bosses and minigames**: `coop-pin self` ties a process and its children to the nearest player until the next `coop-pin`,
+  `coop-unpin`, or that player's death, which hands it to the survivor. Bosses call it when an attack starts, minigames
+  (with `coop-pin-view`) when they take the player. There is one pin. Test: `bosses`.
+- **Camera settings** (`mode-name`, `entity-name`) are shared, but only reach the camera of the player who is current when
+  they change. `coop-check-camera` runs every frame for each camera: the rider of a turret or the player of a minigame gets
+  the camera that was set, the partner the normal one.
+- **Friendly fire**: attacks, shots and blasts cost the partner a normal hit (2 health), push them 2 m away and leave them safe
+  for the usual time. `coop-contact-update` (each frame) decides whether the players can hit each other and sets
+  the collide-spec bits 27 (player 1) and 28 (player 2) on their bodies; attack spheres and shots (`coop-shot-spec`) look for the partner's.
+  `coop-player-attack` is the hit, `coop-blast-partner` the blasts (10 m). The players still walk through each other, vehicles drive
+  through them. Option "Co-op: friendly fire", on by default, in the settings file. Test: `friendly_fire`.
+- **Save reminder**: `coop-save-hint` shows "Auto-save is off..." for 6 s of play after each switch, until a slot is picked. Test: `saves`.
+- **Races**: both players race. `*coop-race*` (`race-h.gc`) says which racer is whose; `coop-race-two?` is true while both
+  have one. Player 2's is added by `coop-race-add` behind those of `race-info` while the race is idle (the ninth in the
+  stadium, the third in the city). `coop-race-update` replaces the end of `active` for two racers: off-track death, who is
+  out, each player's counters, and the end. The first player across the line ends the race: won in first place, else lost.
+  A dead racer is held beside the partner; both out is a fail. In Errol's challenge each player has their own ring count.
+  The race files are level code: nothing in `splitscreen.gc` may call them. Tests: `races`, `city_missions`.
+- **City missions**: a goal that a mission measures itself uses `coop-target-near` / `coop-pos-near` (the nearest living player,
+  optionally one in a vehicle) instead of `*target*` / `target-pos`. For a passenger use `coop-ride-vehicle` and
+  `coop-abandoned?`: `pilot` is 0, not `#f`, for a player who was never in a vehicle. Test: `city_missions`.
+- **Double doors** (air locks) follow whoever leads; the partner is brought through before levels change. Test: `airlock`.
+- **Passenger's seat**: the hint and the button share `coop-passenger-check`; the text is in the view of the one getting in.
+- **City traffic** updates once per frame. A cell stays active near either player or in either camera's normal range;
+  new traffic appears outside both views only. More than 40 m apart, each street leaves part of each type to the
+  other. Guards share the alarm and remember each player's last sighting (`traffic-guard-status`).
+- **Dark Jak**: each view is drawn with its own player's skin value (`coop-finish-player2-view`), and
+  `coop-darkjak-fade` darkens only the player's own view.
+- Tried with both pads: four guns, Dark Jak (punch, dive bomb), hoverboard (ride, jump, grind); the partner is not hit.
+
+**Testing a mission:** `scripts/splitscreen/jak2_missions.py` uses the game of `jak2_test.py`: `list` (tasks, nodes, levels,
+continue points), `start <task>` (the debug menu's "play task", then co-op), `check <task>` (each player dies, both die, the
+last node is closed by script), `sweep [task ...]` (none: all 64 main missions, about 35 s each). All 64 start with two
+players. 36 of them have no task manager at their continue point, so for these the deaths only show that both come back.
+
+**Playing alone:** `jak2_missions.py sweep --solo` runs the missions with co-op never started (into `missions-solo.md`; use a
+freshly booted game). The test `coop_off` switches co-op on and off again at the start of five missions and plays on with one
+player. `city-escort-kid`, `stadium-race-class2` and `fortress-save-friends` fail a check of the sweep, also alone. The race only
+hangs when a player is killed in the first two seconds after a restart, before the countdown, which play can not do.
+
+**Test order:** `solo` first after a boot, `saves` last, `lift` before `mission_rules`. That one leaves missions open which
+load another version of the sewer shaft, so the lift is unloaded during the ride, also without co-op.
+
 ## Known gaps
 
-- An exploding vehicle still freezes the world and sets player 1's camera for about 2 seconds
-  (`target-pilot-death`). Deaths in the mech, the tube and as Daxter alone reset both players.
-- A mission that fails for another reason while player 1 is dying alone may miss its reset (found by reading).
+- A goal a mission measures itself (`target-pos` in update hooks, such as Keira's delivery point) counts only player 1's
+  position. Other grabs than scenes (doors, lifts, talks) hold only the player they grab.
 - No on-screen text for the passenger seat; the passenger sits like a driver.
-- Ammo and dark eco are one shared value, both huds show it.
+- Both players share the Dark Jak skin textures: a view shows both with its own player's skin. The dive bomb's slow
+  motion also slows the partner; camera settings of the hoverboard and giant Dark Jak apply to both cameras.
+- Dark eco pills fly only to the nearest player.
 - Player 2 comes back with full health at the distance limit, and on foot if they drove.
-- Citizens and vehicles are only made in player 1's camera view or close to it (`traffic-engine.gc`,
-  `per-frame-cell-update`): behind player 1 half of the streets are empty at 75 to 100 m, so player 2 can still
-  stand in an empty street. Level loading follows player 1 too.
+- Level loading follows player 1. Loading around player 2 too would take about 200 to 350 lines and is risky: the
+  six `load-state` entries share a few heaps, and the traffic engine has room for two city grids.
 - Precomputed visibility is off with co-op, everything loaded is drawn twice.
-- Missions, minigames and scenes still read only pad 1 (about 110 lines).

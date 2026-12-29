@@ -1020,7 +1020,7 @@
                               (part-tracker-spawn :to this :group group-land-poof-stn :mat-joint (-> s1-0 position))
                               (when (or (zero? s4-0) (= s4-0 1))
                                 (sound-play "bb-walk" :position (-> s1-0 position))
-                                (cpad-set-buzz! (-> *cpad-list* cpads 0) 1 (the int (* 255.0 (* 0.0012207031 f30-1))) (seconds 0.2))
+                                (cpad-set-buzz! (coop-player-cpad) 1 (the int (* 255.0 (* 0.0012207031 f30-1))) (seconds 0.2)) ;; og:preserve-this coop
                                 )
                               )
                             )

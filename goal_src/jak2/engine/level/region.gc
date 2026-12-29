@@ -601,7 +601,7 @@
     (while (begin (label cfg-22) (nonzero? gp-2))
       (+! gp-2 -1)
       (let* ((a2-5 (-> (scratchpad-object region-prim-area) region-enter-list gp-2))
-             (s5-2 (-> a2-5 on-enter))
+             (s5-2 (coop-region-script (-> a2-5 on-enter) (the-as region #f))) ;; og:preserve-this coop
              )
         (when s5-2
           ;; og:preserve-this
@@ -625,7 +625,7 @@
     (while (begin (label cfg-31) (nonzero? gp-3))
       (+! gp-3 -1)
       (let* ((a2-6 (-> (scratchpad-object region-prim-area) region-exit-list gp-3))
-             (s5-3 (-> a2-6 on-exit))
+             (s5-3 (coop-region-script (-> a2-6 on-exit) a2-6)) ;; og:preserve-this coop
              )
         (when s5-3
           ;; og:preserve-this
@@ -647,7 +647,7 @@
   ;; og:preserve-this
   (countdown (gp-4 (-> (scratchpad-object region-prim-area) region-inside-count))
     (let* ((a2-7 (-> (scratchpad-object region-prim-area) region-inside-list gp-4))
-           (s5-4 (-> a2-7 on-inside))
+           (s5-4 (coop-region-script (-> a2-7 on-inside) (the-as region #f))) ;; og:preserve-this coop
            )
       (if s5-4
           (script-eval
@@ -664,6 +664,8 @@
   )
 
 (defun region-execute ()
+  ;; og:preserve-this coop: the player in a section for one is the one who moves
+  (let ((coop-prev (coop-switch-context (coop-region-player))))
   (set! (-> *level* camera-pos 1 quad) (-> *level* camera-pos 0 quad))
   (set! (-> *level* camera-pos 0 quad) (-> (camera-pos) quad))
   (set! (-> *level* target-pos 1 quad) (-> *level* target-pos 0 quad))
@@ -672,6 +674,9 @@
     (region-tree-execute 'camera (-> *level* camera-pos 1) (-> *level* camera-pos 0))
     (region-tree-execute 'target (-> *level* target-pos 1) (-> *level* target-pos 0))
     )
+    (coop-switch-context coop-prev)
+    )
+  (coop-region-partner) ;; og:preserve-this coop
   0
   (none)
   )

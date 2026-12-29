@@ -493,7 +493,11 @@
          (dig-log-method-22 self #t)
          )
        )
-     (go-virtual moving)
+     ;; og:preserve-this coop: restarting the rise here would abandon its grab and camera.
+     (if (and (-> self state) (= (-> self state name) 'moving))
+         #t
+         (go-virtual moving)
+         )
      )
     (('hud-dig-button)
      (dig-log-method-22 self (the-as symbol (-> arg3 param 0)))
@@ -539,6 +543,10 @@
 
 (defstate moving (dig-log)
   :virtual #t
+  ;; og:preserve-this coop: only the partner can press the next button while the log rises.
+  :event (behavior ((proc process) (argc int) (message symbol) (block event-message-block))
+    (if (coop-active?) (dig-log-event-handler proc argc message block))
+    )
   :enter (behavior ()
     (set-setting! 'ignore-target #t 0.0 0)
     )
@@ -546,7 +554,7 @@
     (remove-setting! 'ignore-target)
     )
   :code (behavior ()
-    (local-vars (v1-12 object))
+    (local-vars (v1-12 object) (rise-count int)) ;; og:preserve-this coop
     (let ((gp-0 (-> *dig-log-button-infos* (-> self last-button-id))))
       (let* ((t0-0 (if (= (-> self pressed-count) (-> self total-buttons))
                        "diglog5"
@@ -586,6 +594,7 @@
       (until (time-elapsed? (-> self state-time) (seconds 0.5))
         (suspend)
         )
+      (set! rise-count (-> self pressed-count)) ;; og:preserve-this coop
       (let ((f30-0
               (+ (-> (&-> *dig-log-heights* 0 data (- (-> self total-buttons) (-> self pressed-count))) 0) (-> self base-y))
               )
@@ -643,6 +652,8 @@
     (until (time-elapsed? (-> self state-time) (seconds 4))
       (suspend)
       )
+    ;; og:preserve-this coop: finish the old release before servicing later hits.
+    (if (!= rise-count (-> self pressed-count)) (go-virtual moving))
     (go-virtual idle)
     )
   :post transform-post

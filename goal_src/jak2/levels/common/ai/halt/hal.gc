@@ -108,13 +108,15 @@
 (set! (-> *hal-nav-enemy-info* fact-defaults) *fact-info-enemy-defaults*)
 
 (defun hal-simple-check-too-far ((arg0 hal))
-  (let ((s5-0 (-> *target* control trans))
-        (f30-0 40960000.0)
-        )
+  (let ((f30-0 40960000.0)) ;; og:preserve-this coop
     (countdown (s4-0 3)
       (let ((v1-6 (handle->process (-> arg0 slave-handle s4-0))))
         (when v1-6
-          (let ((f0-0 (vector-vector-xz-distance s5-0 (-> (the-as process-drawable v1-6) root trans))))
+          (let ((f0-0 (vector-vector-xz-distance
+                         (coop-pos-near-xz (-> (the-as process-drawable v1-6) root trans)) ;; og:preserve-this coop: this may be the other player
+                         (-> (the-as process-drawable v1-6) root trans)
+                         )
+                       ))
             (if (< f0-0 f30-0)
                 (set! f30-0 f0-0)
                 )
@@ -493,7 +495,41 @@
     )
   )
 
+;; og:preserve-this coop
+(defun hal-follow-player ((this hal))
+  "Hal's own place is not where his companions are: he runs with the globals of the player who is nearest to one of them."
+  (let ((best-dist 0.0)
+        (best -1)
+        )
+    (dotimes (i 2)
+      (when (coop-in-play? i)
+        (countdown (s 3)
+          (let ((bot (handle->process (-> this slave-handle s))))
+            (when bot
+              (let ((dist (vector-vector-distance
+                            (-> (coop-player-target i) control trans)
+                            (-> (the-as process-drawable bot) root trans)
+                            )
+                          ))
+                (when (or (< best 0) (< dist best-dist))
+                  (set! best-dist dist)
+                  (set! best i)
+                  )
+                )
+              )
+            )
+          )
+        )
+      )
+    (if (>= best 0)
+        (coop-pin-to this best)
+        )
+    )
+  (none)
+  )
+
 (defbehavior hal-post hal ()
+  (if (coop-active?) (hal-follow-player self)) ;; og:preserve-this coop
   (when (not (logtest? (-> self bot-flags) (bot-flags bf09)))
     (let ((t9-0 (-> self waypoint on-update)))
       (if t9-0

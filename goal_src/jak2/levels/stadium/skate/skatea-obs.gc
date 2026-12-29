@@ -294,7 +294,16 @@
     (set! (-> self last-sound-id)
           (add-process *gui-control* self (gui-channel sig) (gui-action play) "kei001" -99.0 0)
           )
-    (while (or (not *target*) (not (logtest? (focus-status board) (-> *target* focus-status))))
+    (while (let ((waiting? #t)) ;; og:preserve-this coop: either player's board will do
+             (dotimes (i (if (coop-active?) 2 1))
+               (let ((tgt (coop-player-target i)))
+                 (if (and tgt (focus-test? tgt board))
+                     (set! waiting? #f)
+                     )
+                 )
+               )
+             waiting?
+             )
       (if (= (get-status *gui-control* (-> self last-sound-id)) (gui-status unknown))
           (send-event (handle->process (-> self voicebox)) 'speak-effect #f)
           )
@@ -309,7 +318,7 @@
       (suspend)
       )
     (send-event (handle->process (-> self voicebox)) 'speak-effect #f)
-    (send-event *target* 'get-notify self)
+    (coop-send-players 'get-notify self) ;; og:preserve-this coop
     (set! (-> self trick-type) (board-tricks none))
     (until #f
       (render-text self (text-id board-tutorial-jump))
@@ -320,7 +329,7 @@
       )
     #f
     (label cfg-51)
-    (send-event *target* 'get-notify #f)
+    (coop-send-players 'get-notify #f) ;; og:preserve-this coop
     (go-virtual duck-jump)
     )
   )
@@ -343,7 +352,7 @@
       (suspend)
       )
     (send-event (handle->process (-> self voicebox)) 'speak-effect #f)
-    (send-event *target* 'get-notify self)
+    (coop-send-players 'get-notify self) ;; og:preserve-this coop
     (set! (-> self trick-type) (board-tricks none))
     (until #f
       (render-text self (text-id board-tutorial-duck-jump))
@@ -354,7 +363,7 @@
       )
     #f
     (label cfg-36)
-    (send-event *target* 'get-notify #f)
+    (coop-send-players 'get-notify #f) ;; og:preserve-this coop
     (go-virtual boost-jump)
     )
   )
@@ -386,7 +395,7 @@
       (set! (-> gp-1 map-icon) (the-as uint 15))
       (set! (-> self arrow) (process->handle (task-arrow-spawn gp-1 self)))
       )
-    (send-event *target* 'get-notify self)
+    (coop-send-players 'get-notify self) ;; og:preserve-this coop
     (set! (-> self trick-type) (board-tricks none))
     (let ((gp-2 #f)
           (s5-0 (+ (current-time) (seconds 15)))
@@ -425,7 +434,7 @@
       )
     #f
     (label cfg-42)
-    (send-event *target* 'get-notify #f)
+    (coop-send-players 'get-notify #f) ;; og:preserve-this coop
     (go-virtual grind)
     )
   )
@@ -455,7 +464,7 @@
       (set! (-> gp-1 map-icon) (the-as uint 15))
       (set! (-> self arrow) (process->handle (task-arrow-spawn gp-1 self)))
       )
-    (send-event *target* 'get-notify self)
+    (coop-send-players 'get-notify self) ;; og:preserve-this coop
     (set! (-> self trick-type) (board-tricks none))
     (let ((gp-2 #f))
       (until #f
@@ -489,7 +498,7 @@
       )
     #f
     (label cfg-35)
-    (send-event *target* 'get-notify #f)
+    (coop-send-players 'get-notify #f) ;; og:preserve-this coop
     (go-virtual spin)
     )
   )
@@ -515,7 +524,7 @@
       (suspend)
       )
     (send-event (handle->process (-> self voicebox)) 'speak-effect #f)
-    (send-event *target* 'get-notify self)
+    (coop-send-players 'get-notify self) ;; og:preserve-this coop
     (set! (-> self trick-type) (board-tricks none))
     (until #f
       (render-text self (text-id board-tutorial-spin))
@@ -526,7 +535,7 @@
       )
     #f
     (label cfg-36)
-    (send-event *target* 'get-notify #f)
+    (coop-send-players 'get-notify #f) ;; og:preserve-this coop
     (go-virtual flip)
     )
   )
@@ -549,7 +558,7 @@
       (suspend)
       )
     (send-event (handle->process (-> self voicebox)) 'speak-effect #f)
-    (send-event *target* 'get-notify self)
+    (coop-send-players 'get-notify self) ;; og:preserve-this coop
     (set! (-> self trick-type) (board-tricks none))
     (until #f
       (render-text self (text-id board-tutorial-flip))
@@ -560,7 +569,7 @@
       )
     #f
     (label cfg-36)
-    (send-event *target* 'get-notify #f)
+    (coop-send-players 'get-notify #f) ;; og:preserve-this coop
     (go-virtual trick)
     )
   )
@@ -583,7 +592,7 @@
       (suspend)
       )
     (send-event (handle->process (-> self voicebox)) 'speak-effect #f)
-    (send-event *target* 'get-notify self)
+    (coop-send-players 'get-notify self) ;; og:preserve-this coop
     (set! (-> self trick-type) (board-tricks none))
     (until #f
       (render-text self (text-id board-tutorial-trick))
@@ -602,7 +611,7 @@
       )
     #f
     (label cfg-47)
-    (send-event *target* 'get-notify #f)
+    (coop-send-players 'get-notify #f) ;; og:preserve-this coop
     (go-virtual game)
     )
   )
@@ -864,7 +873,7 @@
         )
     )
   :exit (behavior ()
-    (send-event *target* 'get-notify #f)
+    (coop-send-players 'get-notify #f) ;; og:preserve-this coop
     )
   :trans (behavior ()
     (let ((a1-0 (new 'stack-no-clear 'event-message-block)))
@@ -915,7 +924,7 @@
             )
         )
       )
-    (send-event *target* 'get-notify self)
+    (coop-send-players 'get-notify self) ;; og:preserve-this coop
     (hoverboard-training-manager-method-29 self)
     (when (not (-> self challenge-done))
       (when (and (not (-> self combo-done?))
@@ -1128,7 +1137,7 @@
     (set! (-> self task-bronze) (the-as uint 69))
     )
   :exit (behavior ()
-    (send-event *target* 'get-notify #f)
+    (coop-send-players 'get-notify #f) ;; og:preserve-this coop
     )
   :trans (behavior ()
     (let ((a1-0 (new 'stack-no-clear 'event-message-block)))
@@ -1182,7 +1191,7 @@
     (hoverboard-training-manager-method-29 self)
     )
   :code (behavior ()
-    (send-event *target* 'get-notify self)
+    (coop-send-players 'get-notify self) ;; og:preserve-this coop
     (until #f
       (let ((gp-0
               (ppointer->handle

@@ -158,6 +158,8 @@ def check(name, ok, detail=""):
 def go(place):
     """Both players fresh at a continue point."""
     # guards called by the test before would fill the memory for actors
+    # a finished mission's scene would hold the player and set its own continue point
+    ev("(begin (if *scene-player* (send-event (ppointer->process *scene-player*) 'abort)) 0)")
     ev("(begin (coop-stop) (set-master-mode 'game) (send-event *traffic-manager* 'set-alert-level 0) 0)")
     time.sleep(0.5)
     ev(f"""(begin (start 'play (get-continue-by-name *game-info* "{place}")) 0)""")
@@ -166,6 +168,23 @@ def go(place):
     time.sleep(1)
     ev("(begin (coop-start) 0)")
     time.sleep(2)
+
+
+def test_solo(pads):
+    """Must be the first after boot: a death in a game in which co-op was never on."""
+    def tgt():
+        return ev('(format #t "@~A~%" (if *target* (-> *target* state name) #f))')
+    ev("(begin (set-master-mode 'game) (start 'play (get-continue-by-name *game-info* \"ctysluma-start\")) 0)")
+    time.sleep(3)
+    wait("player 1 stands", '(format #t "@~A~%" (if *target* (-> *target* state name) #f))', "@target-stance", 40)
+    check("co-op never on: the test tools can read player 1", state().get(1, ("",))[0] == "target-stance", state())
+    ev("(begin (send-event *target* 'attack-invinc #f (static-attack-info ((id (new-attack-id)) (mode 'endlessfall)))) 0)")
+    died = any("target-death" in tgt() or time.sleep(0.1) for _ in range(20))
+    end, back = time.monotonic() + 20, False
+    while died and not back and time.monotonic() < end:
+        time.sleep(0.5)
+        back = "@target-stance" in tgt()
+    check("co-op never on: player 1 dies and comes back", died and back, (died, back))
 
 
 def test_pads(pads):
@@ -485,6 +504,83 @@ def test_ridedeath(pads):
         check(f"the {who} dies: nothing reset, settings back", after == NORMAL + [deaths], f"({deaths}: {after})")
 
 
+def test_streets(pads):
+    """The city lives around player 2 too, 138 m from player 1, and the guards see the player they are after."""
+    go("ctysluma-start")
+    ev("(begin (move-to-point! (-> (coop-player-target 1) control) (new 'static 'vector :x (meters 924.7) :y (meters 9) :z (meters 242.6) :w 1.0)) 0)")
+    time.sleep(12)
+    near = lambda p: int(re.search(r"@N (\d+)", ev(f"""(let ((n 0) (at (-> (coop-player-target {p}) control trans)))
+      (dotimes (k 2) (let ((tr (if (zero? k) (-> *traffic-engine* citizen-tracker-array) (-> *traffic-engine* vehicle-tracker-array))))
+        (dotimes (i (the int (-> tr active-object-count)))
+          (let ((p (the-as process-drawable (handle->process (-> tr active-object-list i)))))
+            (if (and p (< (vector-vector-distance (-> p root trans) at) (meters 70))) (+! n 1))))))
+      (format #t "@N ~D~%" n))"""))[1])  # noqa: E731
+    n = [near(0), near(1)]
+    check("traffic around both players, 138 m apart", min(n) >= 5, n)
+    frames = lambda: int(re.search(r"@F (\d+)", ev('(format #t "@F ~D~%" (-> *display* base-clock integral-frame-counter))'))[1])  # noqa: E731
+    a, t = frames(), time.monotonic()
+    time.sleep(4)
+    fps = (frames() - a) / (time.monotonic() - t)
+    check("60 frames per second", fps > 57, f"({fps:.1f})")
+    ev("(begin (send-event *traffic-manager* 'increase-alert-level 1 (coop-player-target 1)) 0)")
+    seen = False
+    for _ in range(20):
+        time.sleep(1)
+        seen = seen or "@S #t" in ev("""(let ((s (-> *traffic-engine* alert-state target-status-array 1)) (p (coop-player-target 1)))
+          (format #t "@S ~A~%" (and p (= (handle->process (-> s handle)) p) (logtest? (-> s flags) (traffic-target-flag visible-ever)))))""")
+        if seen:
+            break
+    check("a guard sees player 2", seen)
+    ev("(begin (send-event *traffic-manager* 'set-alert-level 0) 0)")
+
+
+def test_lift(pads):
+    """A lift asks the player who stands on it, and takes along the partner, who is nearer to its origin at the gate."""
+    lift = '(the-as elevator (-> (entity-by-name "sew-elevator-15") extra process))'
+    for rider in (1, 2):
+        go("sewer-start")
+        ev(f"""(let* ((o (-> {lift} root trans)) (on (new 'stack 'vector)) (off (new 'stack 'vector)))
+          (set! (-> on quad) (-> {lift} root root-prim prim-core world-sphere quad)) (set! (-> on y) (+ (-> o y) (meters 0.5))) (set! (-> on w) 1.0)
+          (set! (-> off quad) (-> o quad)) (set! (-> off x) (- (-> o x) (meters 3)))
+          (move-to-point! (-> (coop-player-target {rider - 1}) control) on) (move-to-point! (-> (coop-player-target {2 - rider}) control) off) 0)""")
+        a = state()
+        time.sleep(6)
+        b = state()
+        check(f"player {rider} takes the lift up, both arrive", len(b) == 2 and all(b[i][1][1] - a[rider][1][1] > 35 for i in b),
+              [round(b[i][1][1] - a[rider][1][1], 1) for i in b])
+        check("both are free", all(v[0] == "target-stance" for v in b.values()), [v[0] for v in b.values()])
+
+
+def test_airlock(pads):
+    """Player 2 leads from the atoll into the city. Both came through the lock before, so its doors are still open."""
+    def walk(player, a, b):
+        for i in range(int(abs(b - a))):
+            z = a + (i + 1) * (1 if b > a else -1)
+            ev(f"""(let* ((c (-> (coop-player-target {player - 1}) control)) (p (new 'stack 'vector))) (set! (-> p quad) (-> c trans quad))
+              (set! (-> p x) (meters 558.2)) (set! (-> p z) (meters {z})) (+! (-> p y) (meters 0.15)) (move-to-point! c p) 0)""")
+            time.sleep(0.08)
+
+    def is_open(door):
+        return "@open" in ev(f"""(let ((d (the-as process-drawable (process-by-ename "com-airlock-{door}")))) (format #t "@~A~%" (if d (-> d state name) #f)))""")
+
+    go("ctysluma-start")
+    go("atoll-airlock")
+    for i in (1, 2):
+        walk(i, -811, -845)
+    z = -845
+    for stop, door in ((-829, "outer-1"), (-825, "inner-18"), (-803, "inner-17")):
+        walk(2, z, stop)
+        z = stop
+        ok = any(is_open(door) or time.sleep(0.5) for _ in range(16))
+        check(f"player 2 leads: {door} opens", ok)
+        if not ok:
+            return
+    walk(2, z, -785)
+    time.sleep(3)
+    s = state()
+    check("the partner is through as well", len(s) == 2 and s[1][1][2] > -823, s)
+
+
 def test_distance(pads):
     """Too far apart: player 2 comes back beside player 1, or into the free seat of the vehicle they drive."""
     far, near = '(-> (get-continue-by-name *game-info* "ctysluma-alley") trans)', "(new 'static 'vector :x (meters 924.7) :y (meters 9) :z (meters 242.6) :w 1.0)"
@@ -580,6 +676,419 @@ def test_distance(pads):
           f"({dist(a, b, 1):.1f} m, left bike {moved:.1f} m)")
 
 
+def mission():
+    """What the running mission, its failure, the scene and the players do"""
+    text = ev("""(let ((c (-> *task-manager-engine* alive-list next0)) (f (the-as process (handle->process (-> *fail-mission-control* process)))))
+      (format #t "@M ~A" (if (!= c (-> *task-manager-engine* alive-list-end)) (-> (the-as process (-> (the-as connection c) param1)) state name) #f))
+      (format #t " ~A ~A ~A" (if f (-> f state name) #f) *master-mode* (if *scene-player* (-> *scene-player* 0 state name) #f))
+      (format #t " ~D ~D ~D" (-> *game-info* total-deaths) (-> *game-info* total-trys) (-> *coop* views))
+      (dotimes (i 2) (let ((p (coop-player-target i))) (format #t " ~A" (cond ((not p) 'gone) ((focus-test? p dead) 'dead)
+        ((focus-test? p grabbed) 'held) (else 'free))))) (format #t "~%"))""")
+    keys = ("manager", "fail", "mode", "scene", "deaths", "tries", "views", "p1", "p2")
+    return dict(zip(keys, (re.search(r"@M (.*)", text) or ["", ""])[1].split()))
+
+
+def until(limit, ok):
+    """The mission as soon as ok(mission), or after `limit` seconds"""
+    end = time.monotonic() + limit
+    while True:
+        m = mission()
+        if (m and ok(m)) or time.monotonic() > end:
+            return m
+        time.sleep(0.1)
+
+
+def play(task, node, place):
+    """Start a mission as the debug menu does, both players at its checkpoint"""
+    ev("(begin (coop-stop) (set-master-mode 'game) 0)")
+    ev(f"""(begin (play-task (game-task {task}) 'debug #f) {f"(task-node-close! (game-task-node {node}))" if node else ""}
+      (start 'play (get-continue-by-name *game-info* "{place}")) 0)""")
+    time.sleep(2)
+    wait(f"{task} starts", '(format #t "@~A~%" (if *target* (-> *target* state name) #f))', "@target-stance", 20)
+    ev("(begin (coop-start) 0)")
+    standing(6, 1, 2)
+    m = until(5, lambda m: m["manager"] == "active")
+    check(f"{task} runs", m.get("manager") == "active", m)
+
+
+def test_mission_rules(pads):
+    """One dead: the mission goes on. Both dead, or failed for another reason: it starts again once, with both. Scenes hold both."""
+    city = ("city-keira-delivery", "", "ctyport-hiphog-no-hiphog")  # fails with the question to try again
+    forest = ("forest-protect", "forest-protect-meeting", "forest-tree")  # fails with a message only
+
+    def event(what):
+        ev(f"""(begin (send-event (the-as process (-> (the-as connection (-> *task-manager-engine* alive-list next0)) param1)) '{what}) 0)""")
+
+    def again(what, before, limit=9):
+        """The mission has started again: once, both are free, beside each other"""
+        m = until(limit, lambda m: m["fail"] == "#f" and m["p1"] == m["p2"] == "free" and m["deaths"] + m["tries"] != before)
+        s = standing(5, 1, 2)
+        gap = dist({1: s[1]}, {1: s[2]}, 1) if len(s) == 2 else -1
+        time.sleep(1)
+        m = mission()
+        check(f"{what}: starts again once, both together", int(m["deaths"]) + int(m["tries"]) == 1 and
+              m["fail"] == "#f" and 0 <= gap < 3, f"({gap:.1f} m apart, {m})")
+        check(f"{what}: settings back", settings()[:5] == NORMAL, settings())
+
+    play(*city)
+    ev("""(let ((m (the-as task-manager (-> (the-as connection (-> *task-manager-engine* alive-list next0)) param1)))) (set-time! (-> m start-time)) 0)""")
+    time.sleep(0.5)
+    timer = """(let* ((m (the-as task-manager (-> (the-as connection (-> *task-manager-engine* alive-list next0)) param1)))
+      (h (handle->process (-> m hud-timer)))) (format #t "@T ~D ~D~%" (if h (-> h pid) 0) (if h (coop-owner-player h) -1)))"""
+    a = re.search(r"@T (\d+) (-?\d)", ev(timer)).groups()
+    for me in (1, 2):
+        kill(me, "generic")
+        time.sleep(0.6)
+        m = mission()
+        check(f"player {me} dies: the mission goes on", (m["manager"], m["fail"], m[f"p{me}"], m[f"p{3 - me}"]) == ("active", "#f", "dead", "free"), m)
+        standing(8, 1, 2)
+        m = mission()
+        check(f"player {me} is back: the mission still runs", (m["manager"], m["p1"], m["p2"], m["deaths"], m["tries"]) == ("active", "free", "free", "0", "0"), m)
+    b = re.search(r"@T (\d+) (-?\d)", ev(timer)).groups()
+    check("the mission's timer stays in player 1's view", a == b and a[1] == "0", f"{a} -> {b}")
+
+    kill(1, "generic")
+    time.sleep(0.5)
+    kill(2, "generic")
+    until(12, lambda m: m["mode"] == "freeze")
+    press(pads[1], "cross")
+    again("both dead", "00")
+
+    play(*city)
+    event("fail")
+    m = until(4, lambda m: m["mode"] == "freeze")
+    check("failed: both are held, one view", (m["p1"], m["p2"], m["mode"], m["views"]) == ("held", "held", "freeze", "1"), m)
+    press(pads[1], "triangle")
+    m = until(4, lambda m: m["fail"] == "#f" and m["p1"] == m["p2"] == "free")
+    check("given up with pad 2: both are free", (m["p1"], m["p2"], m["mode"]) == ("free", "free", "game"), m)
+
+    play(*forest)
+    event("fail")
+    m = until(4, lambda m: m["mode"] == "freeze")
+    check("failed without a question: player 2 is held", (m["p1"], m["p2"]) == ("dead", "held"), m)
+    press(pads[1], "cross")
+    again("failed without a question", "00")
+
+    play(*forest)
+    kill(1, "generic")
+    time.sleep(0.5)
+    event("fail")
+    again("failed while player 1 dies alone", "00", 14)
+
+    play(*forest)
+    ev("(begin (set! (-> (coop-player-target 1) fact health) 5.0) 0)")
+    a = state()
+    event("complete")
+    m = until(9, lambda m: m["scene"] == "play-anim")
+    check("scene: both are held, one view", (m["scene"], m["p1"], m["p2"], m["views"]) == ("play-anim", "held", "held", "1"), m)
+    time.sleep(1)
+    press(pads[1], "triangle")
+    m = until(6, lambda m: m["scene"] == "#f" and m["p1"] == m["p2"] == "free")
+    b = standing(3, 1, 2)
+    check("scene skipped with pad 2: both are free where they were", (m["p1"], m["p2"]) == ("free", "free") and
+          0 <= dist(a, b, 1) < 1 and 0 <= dist(a, b, 2) < 1, f"(moved {dist(a, b, 1):.1f} m, {dist(a, b, 2):.1f} m, {m})")
+    seen = ev("""(format #t "@D ~A ~f~%" (logtest? (-> (coop-player-target 1) draw status) (draw-control-status no-draw))
+      (-> (coop-player-target 1) fact health))""")
+    check("scene: player 2 is visible again, with their health", "@D #f 5.0000" in seen, seen.split("\n")[0])
+
+    go("ctysluma-start")
+    ev('(begin (process-spawn scene-player :init scene-player-init "city-keira-delivery-intro" #t "hiphog-start") 0)')
+    until(20, lambda m: m["scene"] == "play-anim")
+    time.sleep(1)
+    press(pads[1], "triangle")
+    until(8, lambda m: m["scene"] == "#f")
+    s = standing(6, 1, 2)
+    gap = dist({1: s[1]}, {1: s[2]}, 1) if len(s) == 2 else -1
+    check("a scene moves player 1: player 2 is there too", 0 <= gap < 10 and dist(s, {1: [0, [1062, 8, 222]]}, 1) > 100, f"({gap:.1f} m apart)")
+
+    for me in (2, 1):
+        go("ctysluma-start")
+        park("carb")
+        ev(f"(begin (send-event (coop-player-target 0) 'change-mode 'pilot {PARKED} 0 #f) 0)")
+        time.sleep(3)
+        beside_car(2, -3, 0.5, 0)
+        time.sleep(0.5)
+        press(pads[1], "triangle")
+        time.sleep(3)
+        kill(me, "explode")
+        time.sleep(0.8)
+        s, during, other = state(), settings(), 3 - me
+        check(f"player {me} explodes in the car: the world goes on, the partner sits on", s[me][0] == "target-pilot-death" and
+              s[other][0] == "target-pilot-stance" and during[0] == "#t" and during[3] == "0" and
+              (me == 1 or during[2] == "cam-string"), f"({s[1][0]}, {s[2][0]}, {during})")
+        time.sleep(4)
+        s, after = state(), settings()
+        check(f"player {me} is back, nothing reset", len(s) == 2 and "death" not in s[1][0] + s[2][0] and after == NORMAL + ["0"], f"({s[1][0]}, {s[2][0]}, {after})")
+
+
+MANAGER = "(the-as task-manager (-> (the-as connection (-> *task-manager-engine* alive-list next0)) param1))"
+
+
+def test_city_missions(pads):
+    """Player 2 reaches the goals the city's missions measure: two deliveries and a passenger. Player 1 only stands by.
+    Then both race: two deaths start both again, and both are free after a win."""
+    import jak2_missions as missions
+
+    def sub_state():
+        """The running mission's sub-state, -1 when it is over"""
+        m = re.search(r"@N (\d+)", ev(f"""(when (nonzero? (-> *task-manager-engine* length)) (let ((m {MANAGER}))
+          (if (and (-> m next-state) (= (-> m next-state name) 'active)) (format #t "@N ~D~%" (-> m sub-state)))))"""))
+        return int(m[1]) if m else -1
+
+    def reaches(limit, *wanted):
+        end = time.monotonic() + limit
+        while (now := sub_state()) not in wanted and time.monotonic() < end:
+            time.sleep(0.2)
+        return now in wanted, f"(sub-state {now})"
+
+    def move(*places):
+        """[(player, form of a vector, x, y, z in metres from it)], in the same frame; a driver takes the car along"""
+        ev("(begin " + "".join(f"""(let* ((p (coop-player-target {n - 1})) (v (new 'stack-no-clear 'vector))
+          (c (the-as vehicle (if (and (focus-test? p pilot) (nonzero? (-> p pilot))) (handle->process (-> p pilot vehicle)) #f))))
+          (set! (-> v quad) (-> {at} quad)) (+! (-> v x) (meters {x})) (+! (-> v y) (meters {y})) (+! (-> v z) (meters {z}))
+          (when c (set! (-> c rbody state position quad) (-> v quad)) (vector-reset! (-> c rbody state lin-momentum)))
+          (move-to-point! (-> p control) v))""" for n, at, x, y, z in places) + " 0)")
+
+    def drive(car):
+        ev(f"(begin (send-event (coop-player-target 1) 'change-mode 'pilot {car} 0 #f) 0)")
+
+    missions.start("city-krew-delivery")
+    bike = f"(-> (the-as process-drawable (handle->process (-> {MANAGER} slave 0))) root trans)"
+    move((1, bike, 1, 0, 0), (2, bike, 0, 0, 3))
+    drive(f"(handle->process (-> {MANAGER} slave 0))")
+    check("delivery: it is on the way when player 2 drives, player 1 beside it", *reaches(5, 0))
+    ev(f"(begin (set! (-> {MANAGER} end-pos quad) (-> {bike} quad)) 0)")
+    check("delivery: done when player 2 arrives", *reaches(5, -1))
+    missions.start("city-shuttle")
+    park("carb")
+    drive(PARKED)
+    time.sleep(2)
+    rider = f"(-> (the-as process-drawable (handle->process (-> {MANAGER} slave 0))) root trans)"
+    end = time.monotonic() + 8
+    while "@R #t" not in ev(f'(format #t "@R ~A~%" (if (handle->process (-> {MANAGER} slave 0)) #t #f))') and time.monotonic() < end:
+        time.sleep(0.3)
+    move((1, rider, 0, 1, 6), (2, rider, 5, 1.5, 0))
+    check("shuttle: the passenger gets into player 2's car", *reaches(15, 1))
+    move((1, rider, 0.5, 0, 0))
+    time.sleep(1.5)
+    check("shuttle: they stay in it, player 1 beside them", sub_state() == 1, f"(sub-state {sub_state()})")
+    move((1, "(-> *city-shuttle-info* 1 pos)", 0, 1, 6), (2, "(-> *city-shuttle-info* 1 pos)", 2, 1.5, 0))
+    check("shuttle: player 2 brings them to their stop", *reaches(15, 2))
+    missions.start("city-keira-delivery")
+    drive(f"(handle->process (-> {MANAGER} slave 0))")
+    time.sleep(2)
+    check("timed delivery: the clock starts when player 2 drives", "@T #t" in ev(f'(format #t "@T ~A~%" (nonzero? (-> {MANAGER} start-time)))'))
+    # the finish 11 m from player 2, away from player 1: its radius is 12 m
+    ev(f"""(let ((d (new 'stack-no-clear 'vector)) (p (-> (coop-player-target 1) control trans)))
+      (vector-! d p (-> (coop-player-target 0) control trans)) (set! (-> d y) 0.0) (vector-normalize! d (meters 11))
+      (vector+! (-> {MANAGER} end-pos) p d) 0)""")
+    check("timed delivery: done when only player 2 is there", *reaches(5, -1))
+    s = state()
+    check("both are still there", len(s) == 2, f"({s.get(1, ('gone',))[0]}, {s.get(2, ('gone',))[0]})")
+
+    missions.start("stadium-race-class3")
+    race_board(2)
+    r = race_until(20, both_race)
+    check("race: both ride when player 2 gets on", both_race(r), f"({r})")
+    kill(2, "instant-death")
+    kill(1, "instant-death")
+    end = time.monotonic() + 12
+    while missions.status()["message"] != 1 and time.monotonic() < end:
+        time.sleep(0.3)
+    press(pads[0], "cross")
+    time.sleep(2)
+    r = race_until(20, both_race)
+    check("race: both start again after both deaths", both_race(r), f"({r})")
+    race_steer(1)
+    time.sleep(3)  # over the line for the first time, that begins the race of each racer
+    race_last_meters(1)
+    r = race_until(15, lambda r: r["state"] != "active")
+    time.sleep(1.5)
+    press(pads[0], "cross")
+    end = time.monotonic() + 5
+    while not missions.status()["movie"] and time.monotonic() < end:
+        time.sleep(0.2)
+    s, seen = missions.watch(20)
+    check("race: both stand after the scene that follows a win", r["state"] == "win" and seen["settled"] and race_on_foot(s),
+          f"({r['state']}, {missions.describe(s)})")
+
+
+def race():
+    """{state, two (both have a racer), begun, 1 and 2: {riding, dead, lap, first (in the race's order), shown: what their counters show}}"""
+    text = ev("""(when (and *race-manager* (-> *race-manager* 0))
+      (format #t "@R ~A ~A ~A~%" (-> *race-manager* 0 next-state name) (if (coop-race-two?) #t #f)
+        (if (logtest? (-> *race-state* flags) (race-flags begun)) #t #f))
+      (when (coop-race-two?) (dotimes (i 2) (let ((prev (coop-switch-context i)) (r (-> *race-state* racer-array (-> *coop-race* racer i))))
+        (format #t "@~D ~A ~A ~D " (+ i 1) (if (coop-riding? i (coop-race-bike *race-state* i)) #t #f)
+          (if (logtest? (-> r flags) (racer-flags dead)) #t #f) (-> r lap-count))
+        (format #t "~D ~D ~D ~D~%" (-> r rank) (-> *game-info* race-position) (-> *game-info* race-current-lap-count) (-> *game-info* race-timer))
+        (coop-switch-context prev)))))""")
+    head = re.search(r"@R (\S+) (\S+) (\S+)", text)
+    result = {"state": head[1] if head else "", "two": bool(head) and head[2] == "#t", "begun": bool(head) and head[3] == "#t"}
+    for m in re.finditer(r"@(\d) (\S+) (\S+) (\d+) (-?\d+) (-?\d+) (\d+) (\d+)", text):
+        result[int(m[1])] = {"riding": m[2] == "#t", "dead": m[3] == "#t", "lap": int(m[4]), "rank": int(m[5]),
+                             "shown": (int(m[6]), int(m[7])), "timer": int(m[8])}
+    return result
+
+
+def race_until(limit, ok):
+    """The race as soon as ok(race) holds, or after `limit` seconds"""
+    end = time.monotonic() + limit
+    while not ok(r := race()) and time.monotonic() < end:
+        time.sleep(0.2)
+    return r
+
+
+def both_race(r):
+    return r["begun"] and r["two"] and all(r[p]["riding"] and not r[p]["dead"] for p in (1, 2))
+
+
+def race_board(player):
+    """This player gets on their race bike"""
+    ev(f"""(begin (send-event (coop-player-target {player - 1}) 'change-mode 'pilot (coop-race-bike *race-state* {player - 1}) 0 #f) 0)""")
+
+
+def race_steer(*players):
+    """The game drives these players' bikes, as after the finish line"""
+    for p in players:
+        ev(f"""(let ((b (the-as vehicle-racer (coop-race-bike *race-state* {p - 1}))))
+          (select-path-randomly-from-mask b (-> *race-state* info safe-paths))
+          (logior! (-> b flags) (rigid-body-object-flag player-grabbed)) 0)""")
+
+
+def race_on_foot(status):
+    return len(status["players"]) == 2 and not any("pilot" in p["state"] for p in status["players"].values())
+
+
+def race_last_meters(player):
+    """This player is back at the start of a stadium race, in the last lap, and drives over the line"""
+    # root trans too: the bike takes its place from it when its physics go off and on again, far from its driver
+    ev(f"""(let* ((r (-> *race-state* racer-array (-> *coop-race* racer {player - 1}))) (b (coop-race-bike *race-state* {player - 1})))
+      (set! (-> b rbody state position quad) (-> r start-position quad)) (+! (-> b rbody state position y) (meters 1.5))
+      (set! (-> b root trans quad) (-> b rbody state position quad))
+      (forward-up-nopitch->quaternion (-> b rbody state rotation) (-> *race-state* info start-dir) *y-vector*)
+      (vector-reset! (-> b rbody state lin-momentum)) (vector-reset! (-> b rbody state ang-momentum))
+      (set! (-> r lap-count) (-> *race-state* info lap-count)) (+! (-> r lap-count) -1) (set! (-> r lap-quadrant) 3) 0)""")
+    race_steer(player)
+
+
+def race_restart():
+    """The race starts again with co-op running, as after "Try again?"; the first start is before co-op is on"""
+    before = dict(re.findall(r"@I (\d) (\d+)", ev(PIDS)))
+    ev("(begin (send-event (ppointer->process (-> (handle->process (-> *race-state* manager)) parent)) 'retry-immediately) 0)")
+    end = time.monotonic() + 25
+    while time.monotonic() < end:
+        now = dict(re.findall(r"@I (\d) (\d+)", ev(PIDS)))
+        if len(now) == 2 and all(now[k] != before.get(k) for k in now) and race()["two"]:
+            return
+        time.sleep(0.3)
+
+
+PIDS = '(dotimes (i 2) (let ((p (coop-player-target i))) (if p (format #t "@I ~D ~D~%" (+ i 1) (-> p pid)))))'
+
+
+def test_races(pads):
+    """Both players race on their own bikes. Class 3: both get on, more than 150 m apart, player 1 dies, player 2 wins.
+    Class 2 as Daxter: both die, again, an AI racer wins. The city: a missed ring. Co-op stops during a race."""
+    import jak2_missions as missions
+
+    def after(limit=20):
+        """Both stand on foot with their own view, no scene"""
+        s, seen = missions.watch(limit)
+        return seen["settled"] and race_on_foot(s), f"({missions.describe(s)})"
+
+    missions.start("stadium-race-class3")
+    race_board(2)
+    r = race_until(20, both_race)
+    check("class 3: player 2 gets on, player 1 is on their bike too and the race starts", both_race(r), f"({r})")
+    race_steer(2)
+    end = time.monotonic() + 20
+    while (far := dist(state_ := state(), {1: state_.get(2, state_.get(1))}, 1)) < 200 and time.monotonic() < end:
+        time.sleep(0.3)
+    r = race()
+    check("class 3: both race on 200 m apart", far >= 200 and both_race(r), f"({far:.0f} m)")
+    check("class 3: each has their own place and lap", r[1]["shown"][0] == r[1]["rank"] and r[2]["shown"][0] == r[2]["rank"]
+          and r[1]["rank"] != r[2]["rank"], f"({r[1]['shown']} {r[2]['shown']})")
+    race_steer(1)
+    time.sleep(3)
+    kill(1, "instant-death")
+    r = race_until(5, lambda r: r[1]["dead"])
+    end = time.monotonic() + 12
+    while (s := state()).get(1, ("",))[0] != "target-grab" and time.monotonic() < end:
+        time.sleep(0.2)
+    r, near = race(), dist(s, {1: s.get(2, s.get(1))}, 1) if s else 999
+    check("class 3: player 1 is dead, player 2 races on with them at their side",
+          r["state"] == "active" and r[1]["dead"] and r[2]["riding"] and s[1][0] == "target-grab" and near < 8, f"({s}, {near:.0f} m)")
+    race_last_meters(2)
+    r = race_until(15, lambda r: r["state"] != "active")
+    check("class 3: player 2 wins alone", r["state"] == "win", f"({r['state']})")
+    time.sleep(1.2)
+    press(pads[1], "cross")
+    end = time.monotonic() + 8
+    while not missions.status()["movie"] and time.monotonic() < end:
+        time.sleep(0.2)
+    check("class 3: both stand after the scene", *after())
+
+    missions.start("stadium-race-class2")
+    race_restart()
+    r = race_until(20, both_race)
+    check("class 2: both start on their bikes", both_race(r), f"({r})")
+    kill(1, "instant-death")
+    kill(2, "instant-death")
+    end = time.monotonic() + 12
+    while missions.status()["message"] != 1 and time.monotonic() < end:
+        time.sleep(0.3)
+    press(pads[0], "cross")
+    time.sleep(2)
+    r = race_until(20, both_race)
+    check("class 2: both dead, both race again", both_race(r), f"({r})")
+    race_steer(1, 2)
+    time.sleep(3)
+    ev("(begin (set! (-> *race-state* finished-count) 1) 0)")
+    race_last_meters(1)
+    r = race_until(15, lambda r: r["state"] != "active")
+    check("class 2: lost when an AI racer was first", r["state"] == "lose", f"({r['state']})")
+    time.sleep(1.2)
+    press(pads[1], "triangle")
+    check("class 2: both on foot after the answer no", *after(25))
+
+    missions.start("city-errol-challenge")
+    race_board(1)
+    r = race_until(15, both_race)
+    check("city: both race", both_race(r), f"({r})")
+    ev("(begin (set! (-> *coop-race* ring 0) 2) 0)")
+    time.sleep(0.5)
+    count = re.search(r"@C (\S+)", ev("""(let ((tm (the-as task-manager (process-by-name "city-errol-challenge-race" *active-pool*))))
+      (format #t "@C ~D~%" (if tm (-> tm sub-state) -1)))"""))[1]
+    check("city: the mission counts player 1's rings, for when co-op stops", count == "2", f"({count})")
+    ev("(begin (set! (-> *coop-race* ring 1) 1) (coop-ring-pickup 3 (coop-race-bike *race-state* 1)) 0)")
+    r = race_until(5, lambda r: r[2]["dead"])
+    check("city: a missed ring is the end for player 2 only", r[2]["dead"] and not r[1]["dead"] and r["state"] == "active", f"({r})")
+    kill(1, "instant-death")
+    r = race_until(5, lambda r: r["state"] == "fail")
+    check("city: the race fails with the second", r["state"] == "fail", f"({r['state']})")
+
+    missions.start("stadium-race-class3")
+    race_board(1)
+    race_until(20, both_race)
+    ev("(begin (coop-stop) 0)")
+    time.sleep(1)
+    r = race()
+    check("co-op stops: player 1 races on alone", r["state"] == "active" and not r["two"] and state()[1][0].startswith("target-pilot"), f"({r})")
+    missions.start("stadium-race-class3")
+    race_board(1)
+    race_until(20, both_race)
+    race_steer(2)
+    kill(1, "instant-death")
+    end = time.monotonic() + 12
+    while state().get(1, ("",))[0] != "target-grab" and time.monotonic() < end:
+        time.sleep(0.2)
+    ev("(begin (coop-stop) 0)")
+    s = standing(15, 1)
+    check("co-op stops with player 1 out: they are back on foot at the race's start", s[1][0] == "target-stance"
+          and race()["state"] in ("idle", "active") and not race()["begun"], f"({s}, {race()})")
+
+
 def huds():
     """{player: {hud piece: (is it shown, [its first three values])}}"""
     text = ev("""(let ((c (-> *hud-engine* alive-list next0)))
@@ -612,11 +1121,365 @@ def hidden(*players):
     return False
 
 
+def test_level_missions(pads):
+    """Missions outside the city: actors appear, regions count both players, one player drives a mech and the other is held."""
+    import jak2_missions as m
+
+    def actor(name):
+        got = re.search(r"@A " + " ".join([F] * 3), ev(f"""(let ((p (process-by-ename "{name}"))) (if p (format #t "@A ~M ~M ~M~%"
+            (-> (the-as process-drawable p) root trans x) (-> (the-as process-drawable p) root trans y) (-> (the-as process-drawable p) root trans z))))"""))
+        return got and [float(v) for v in got.groups()]
+
+    def put(player, x, y, z):
+        ev(f"""(let ((p (coop-player-target {player - 1}))) (if p (move-to-point! (-> p control)
+            (new 'static 'vector :x (meters {x}) :y (meters {y}) :z (meters {z}) :w 1.0))) 0)""")
+
+    def region(script, which=0):
+        """The middle of the region whose enter script (which=1: the one run inside) contains this, and the script"""
+        text = ev(f"""(dotimes (i (-> *level* length)) (let ((l (-> *level* level i))) (when (= (-> l status) 'active)
+            (let ((tr (-> l bsp region-trees))) (when (nonzero? tr) (dotimes (k (-> tr length)) (when (= (-> tr k name) 'target)
+            (let ((d (the-as drawable-inline-array-region-prim (-> tr k data2 (+ (-> tr k length) -1)))))
+            (dotimes (j (-> d length)) (let* ((q (-> d data j)) (r (-> q region))) (when (and r (-> r {("on-enter", "on-inside")[which]}))
+            (format #t "@R ~M ~M ~M ~A~%" (-> q bsphere x) (-> q bsphere y) (-> q bsphere z) (-> r {("on-enter", "on-inside")[which]})))))))))))))""", 30)
+        return next(([float(v) for v in r[:3]], r[3]) for r in re.findall(r"@R " + " ".join([F] * 3) + r" (.*)", text) if script in r[3])
+
+    def walk(frames, **ways):
+        """p1=(from, to), p2=(from, to): in a straight line, a step per frame, both in the same frame (the leash)"""
+        steps = ""
+        for who, (a, b) in ways.items():
+            axes = " ".join(f"(set! (-> v {n}) (lerp (meters {p}) (meters {q}) f))" for n, p, q in zip("xyz", a, b))
+            steps += (f"(let ((p (coop-player-target {int(who[1]) - 1}))) {axes} (set! (-> v w) 1.0)"
+                      " (if (and p (not (focus-test? p grabbed))) (move-to-point! (-> p control) v)))")
+        ev(f"""(process-spawn-function process (lambda () (dotimes (i {frames})
+            (let ((v (new 'stack-no-clear 'vector)) (f (/ (the float i) {float(frames)}))) {steps}) (suspend))))""")
+
+    goal = "ruins-mech-move-block-1"
+    done = lambda: "@C #t" in ev(f'(format #t "@C ~A~%" (task-node-closed? (game-task-node {goal})))')  # noqa: E731
+    for me in (1, 2):
+        other = 3 - me
+        m.start("ruins-mech")
+        mech, (spot, _) = actor("mech-2"), region(goal)
+        check("a mech is there while co-op runs", mech)
+        if not mech:
+            return
+        put(me, mech[0] + 1.5, mech[1] + 0.5, mech[2])
+        time.sleep(1.5)
+        for _ in range(3):  # a prompt or a landing can swallow the button
+            press(pads[me - 1], "triangle")
+            time.sleep(0.5)
+            if "mech" in state().get(me, ("",))[0]:
+                break
+        time.sleep(3)
+        s = state()
+        check(f"player {me} drives the mech, the other is held beside them", s.get(me, ("",))[0] == "target-mech-stance" and
+              s.get(other, ("",))[0] == "target-grab" and dist({1: s[me]}, {1: s[other]}, 1) < 1, f"({s.get(me)} {s.get(other)})")
+        ev("(begin (task-node-close! (game-task-node ruins-mech-break-wall-1)) 0)")
+        time.sleep(1)
+        before = done()
+        put(me, *spot)
+        time.sleep(1)
+        check(f"player {me} reaches the mission's goal in the mech", done() and not before)
+        kill(me, "generic")
+        time.sleep(3)
+        s = standing(10, 1, 2)
+        time.sleep(1)
+        check(f"player {me} dies in the mech: both start again, a mech is there", all(s.get(p, ("",))[0] == "target-stance"
+              for p in (1, 2)) and actor("mech-2"), f"({s.get(1)} {s.get(2)})")
+    m.start("fortress-dump")
+    spot, script = region('(want-continue "')
+    name = re.search(r'want-continue "([^"]+)', script)[1]
+    where = lambda: re.search(r'@N "?([^"\s]*)', ev('(format #t "@N ~A~%" (-> *game-info* current-continue name))'))[1]  # noqa: E731
+    start = where()
+    put(1, *spot)  # 250 m away: player 2 would be brought back
+    time.sleep(2)
+    ev(f'(begin (set-continue! *game-info* "{start}" #f) 0)')
+    before = where()
+    # through it within one frame: the region is a plane, and they fall
+    ev(f"""(begin (set! (-> *coop-region-pos* x) (meters {spot[0] + 25})) (set! (-> *coop-region-pos* y) (meters {spot[1]}))
+        (set! (-> *coop-region-pos* z) (meters {spot[2]})) (set! (-> *coop-region-pos* w) 1.0)
+        (move-to-point! (-> (coop-player-target 1) control)
+          (new 'static 'vector :x (meters {spot[0] - 2}) :y (meters {spot[1]}) :z (meters {spot[2]}) :w 1.0)) 0)""")
+    time.sleep(0.5)
+    check("player 2 on foot sets the checkpoint of a region", before != name and where() == name, f"({before} -> {where()}, {name})")
+
+    m.start("sewer-enemy")  # a region that turns two blades on at its entry and off at its exit
+    m.protect()
+    on = lambda: "@G 1" in ev("""(let ((p (the-as sew-tri-blade (process-by-ename "sew-tri-blade-20")))) (if p (format #t "@G ~D~%"
+        (-> p switch-state))))""")  # noqa: E731
+    inside, seen = region("sew-tri-blade-20")[0], []
+    outside = [inside[0], inside[1] + 50, inside[2]]
+    for stays, leaves in ((2, 1), (1, 2)):
+        put(1, *inside)
+        put(2, *inside)
+        time.sleep(0.5)
+        both = on()
+        put(leaves, *outside)
+        put(stays, *inside)
+        time.sleep(0.2)
+        one = on()
+        put(stays, *outside)
+        put(leaves, *outside)
+        time.sleep(0.2)
+        seen.append((both, one, on()))
+    check("a region is left when the last of both leaves it", seen == [(True, True, False)] * 2, seen)
+
+    m.start("dig-knock-down")
+    m.protect()
+    fixed = lambda: "@C #f" not in ev('(format #t "@C ~A~%" (-> *setting-control* cam-current entity-name))')  # noqa: E731
+    spot, back, seen = region('"camera-227"', 1)[0], state(), []
+    for me in (2, 1):
+        put(me, *spot)
+        time.sleep(0.4)
+        seen.append(fixed())
+        put(me, *back[me][1][:3])
+        time.sleep(1)
+    check("a region's fixed camera takes player 1's view for player 1 only", seen == [False, True], seen)
+
+    m.start("dig-find-totem")
+    ev("""(begin (start 'play (get-continue-by-name *game-info* "dig3b-back-room")) 0)""")
+    time.sleep(3)
+    standing(30, 1, 2)
+    log = lambda: re.search(r"@L (\d+) (\d+) (\S+)", ev("""(let ((p (the-as dig-log (process-by-ename "dig-log-1")))) (if p
+        (format #t "@L ~D ~D ~A~%" (-> p pressed-count) (-> p total-buttons) (-> p state name))))"""))  # noqa: E731
+    here, there = state()[1][1], actor("dig-log-1")  # the log grabs the nearer player and shows them its own camera
+    gap = dist({1: ("", here)}, {1: ("", there)}, 1)
+    put(2, here[0] + 4 * (there[0] - here[0]) / gap, here[1] + 0.3, here[2] + 4 * (there[2] - here[2]) / gap)
+    time.sleep(1)
+    before, cameras = log(), state()
+    for button in (0, 8):
+        ev(f"""(begin (send-event (process-by-ename "dig-log-1") 'hit {button}) 0)""")
+        time.sleep(1.5)
+    after, shown = log(), state()
+    check("a second button counts while the log still rises", before and after and int(after[1]) - int(before[1]) == 2 and
+          after[3] == "moving", f"({before and before[0]} -> {after and after[0]})")
+    until(10, lambda _: "@C #f" in ev('(format #t "@C ~A~%" (-> *setting-control* cam-current entity-name))'))
+    time.sleep(0.5)
+    end = state()
+    moved = [dist(cameras, s, p, 3, 5) for s, p in ((shown, 2), (shown, 1), (end, 1))]
+    check("the log's camera is for player 2, whom it holds; player 1's view stays, also at its end",
+          moved[0] > 50 and 0 <= moved[1] < 1 and 0 <= moved[2] < 1, "({:.1f} m, {:.1f} m, {:.1f} m)".format(*moved))
+
+    m.start("sewer-escort")
+    m.protect()
+    hal = lambda: "@H #t" in ev("""(let ((p (the-as hal (process-by-ename "hal-sewer-1")))) (if p (format #t "@H ~A~%"
+        (or (coop-mission-failing?) (nonzero? (-> p started-warning-time))))))""")  # noqa: E731
+    seen = []
+    # the companions are 200 m from Hal's own place, waypoint 29 has the course's usual distance check
+    companions = """(dotimes (i 3) (send-event (process-by-ename (cond ((= i 0) "jinx-sewer-1") ((= i 1) "mog-sewer-1") (else "grim-sewer-1")))
+        'move-trans (new 'static 'vector :x (meters 1361.0) :y (meters -88.5) :z (meters 601.0) :w 1.0)))
+        (go-to-waypoint! (the-as hal (process-by-ename "hal-sewer-1")) 29 #f)"""
+    near, far = "1361.0 -88.0 606.0".split(), "1241.3 -88.8 597.0".split()
+    for places in ((near, far), (far, near), (far, far)):
+        ev("(begin " + " ".join(f"""(move-to-point! (-> (coop-player-target {i}) control) (new 'static 'vector :x (meters {x}) :y (meters {y})
+            :z (meters {z}) :w 1.0))""" for i, (x, y, z) in enumerate(places)) + companions + " 0)")
+        time.sleep(0.6)
+        seen.append(hal())
+        companions = ""
+    check("an escort's companions are too far away only when both players are", seen == [False, False, True], seen)
+
+    m.start("mountain-lens")  # a camera region closes the node
+    m.protect()
+    started = lambda: "@C #t" in ev('(format #t "@C ~A~%" (task-node-closed? (game-task-node mountain-lens-started)))')  # noqa: E731
+    before = started()
+    walk(150, p2=((-567.4, 123.8, 209.2), (-646.8, 123.8, 209.2)))
+    until(5, lambda _: started())
+    check("player 2's camera counts for a mission's camera region", started() and not before)
+
+    m.start("palace-cable")  # last: a scene that hangs stays until the game is started again
+    m.protect()
+    walk(40, p1=((210.6, 394, 200), (210.6, 394, 160)), p2=((212, 394, 202), (212, 394, 162)))  # loads the scene's level
+    until(12, lambda _: "@T loaded" in ev("(format #t \"@T ~A~%\" (level-status *level* 'throne))"))
+    # the end; player 1 is 100 m behind, before the place where the level appears
+    walk(120, p1=((210.6, 409, 420), (210.6, 409, 420)), p2=((178.4, 427.2, 513.9), (134.4, 424.2, 513.9)))
+    time.sleep(1.5)
+    free = "@N #f" in ev('(format #t "@N ~A~%" (if *scene-player* #t #f))')
+    check("player 2 is first at a scene whose level is not there: it waits for player 1", free and
+          "grab" not in state().get(1, ("grab",))[0], f"({state()})")
+
+
+def test_bosses(pads):
+    """Boss fights start with both and a boss stays with the player it attacks, also when the partner is nearer. Both die:
+    one restart, with the boss and the floor back. The camera of a minigame is for the player who plays it."""
+    import jak2_missions as m
+    find = lambda kind: f"(search-process-tree *active-pool* (lambda ((p process)) (= (-> p type symbol) '{kind})))"  # noqa: E731
+    cams = """(dotimes (i 2) (let ((c (coop-player-camera i))) (if (and c (-> c slave)) (format #t "@~A " (-> c slave 0 next-state name)))))"""
+
+    def boss(kind):
+        """(pinned player or 0, player its code runs for, position)"""
+        text = ev(f"""(let ((b (the-as process-drawable {find(kind)}))) (if b (format #t "@B ~D ~D ~M ~M ~M~%"
+          (if (= (handle->process (-> *coop-pin* proc)) b) (+ (-> *coop-pin* player) 1) 0) (+ (coop-player-for-process b) 1)
+          (-> b root trans x) (-> b root trans y) (-> b root trans z))) 0)""")
+        g = re.search(r"@B (\d) (\d) " + " ".join([F] * 3), text)
+        return (int(g[1]), int(g[2]), [float(v) for v in g.groups()[2:]]) if g else (0, 0, None)
+
+    for task, kind in (("palace-boss", "squid"), ("castle-boss", "krew-boss")):
+        m.start(task)
+        end = time.monotonic() + 15
+        while not (b := boss(kind))[0] and time.monotonic() < end:
+            if kind == "krew-boss":  # he shoots when his clones are gone
+                ev(f"(let ((b (the-as krew-boss {find(kind)}))) (if b (set! (-> b num-clones-to-spawn) 0)) 0)")
+                m.kill_enemies("krew-boss-clone", 300)
+            time.sleep(0.2)
+        who, s = b[0], state()
+        check(f"{kind}: attacks one of two players", who and len(s) == 2, f"(player {who})")
+        if not who:
+            continue
+        x, y, z = (a + (c - a) * 0.5 for a, c in zip(s[who][1], b[2]))
+        ev(f"""(begin (move-to-point! (-> (coop-player-target {2 - who}) control) (new 'static 'vector
+          :x (meters {x:.2f}) :y (meters {s[who][1][1] + 1:.2f}) :z (meters {z:.2f}) :w 1.0)) 0)""")
+        time.sleep(0.1)
+        s, b = state(), boss(kind)
+        gap = {i: sum((s[i][1][j] - b[2][j]) ** 2 for j in (0, 2)) ** 0.5 for i in s}
+        check(f"{kind}: stays with them, the partner is nearer", b[1] == who and gap[3 - who] < gap[who],
+              f"(player {b[1]}, {gap[who]:.0f} m and {gap[3 - who]:.0f} m away)")
+
+    m.start("tomb-boss")
+    deaths = m.status()["deaths"]
+    kill(1, "generic")
+    kill(2, "generic")
+    time.sleep(6)
+    s = standing(15, 1, 2)
+    time.sleep(3)
+    deaths = m.status()["deaths"] - deaths
+    check("widow: both die, one restart with the boss back", [v[0] for v in s.values()] == ["target-stance"] * 2 and deaths == 1
+          and boss("widow")[2], f"({deaths} deaths, {[v[0] for v in s.values()]})")
+
+    m.start("city-whack")
+    go("hiphog-start")
+    ev("(begin (task-node-close! (game-task-node city-whack-introduction)) (task-node-close! (game-task-node city-whack-wait)) 0)")
+    end = time.monotonic() + 15
+    while not (b := boss("whack-a-metal"))[0] and time.monotonic() < end:
+        time.sleep(0.3)
+    time.sleep(1.5)
+    got = re.findall(r"@(cam-\S+)", ev(f"(begin {cams} 0)"))
+    check("Whack-a-Metal: only the one who plays gets its camera", b[0] and len(got) == 2 and got[b[0] - 1] == "cam-fixed"
+          and got[2 - b[0]] == "cam-string", f"(player {b[0]} plays, {got})")
+    ev(f"(let ((b {find('whack-a-metal')})) (if b (deactivate b)) (send-event (coop-player-target 1) 'end-mode) 0)")
+
+
+def test_holds(pads):
+    """Nobody stays held, locked out or counted twice: both deaths end in one frame, co-op starts while an object
+    holds player 1 and stops during player 2's game or gun course, and the rider of a turret dies."""
+    import jak2_missions as m
+    find = lambda kind: f"(search-process-tree *active-pool* (lambda ((p process)) (= (-> p type symbol) '{kind})))"  # noqa: E731
+    seen = lambda kind: (re.search(r"@K (\S+)", ev(f"""(let ((p {find(kind)})) (format #t "@K ~A~%" (if p (-> p next-state name)
+      'gone)))""")) or ["", "?"])[1]  # noqa: E731
+
+    def wait_for(limit, ok):
+        end = time.monotonic() + limit
+        while not (got := ok()) and time.monotonic() < end:
+            time.sleep(0.15)
+        return got
+
+    def free(player):
+        """In play, visible, solid, with the normal camera and without a minigame's settings, and their pad moves them"""
+        text = ev(f"""(let ((p (coop-player-target {player - 1})) (c (coop-player-camera {player - 1}))) (when (and p c)
+          (format #t "@F ~A ~A ~A" (focus-test? p grabbed dead) (logtest? (-> p draw status) (draw-control-status no-draw))
+            (zero? (-> p control root-prim prim-core collide-as)))
+          (format #t " ~A ~A ~A~%" (-> *setting-control* cam-current entity-name) (-> *setting-control* user-current gun)
+            (if (-> c slave) (-> c slave 0 next-state name) #f))))""")
+        moved, flags = 0, (re.search(r"@F (#.*)", text) or ["", "gone"])[1].strip()
+        for way in (1.0, -1.0):  # a wall may be in one way
+            a = state()
+            pads[player - 1].stick("l", 0.0, way)
+            time.sleep(0.6)
+            pads[player - 1].neutral()
+            moved = max(moved, dist(a, state(), player))
+        return flags == "#f #f #f #f #t cam-string" and moved > 1, f"(player {player}: {flags}, {moved:.1f} m)"
+
+    go("atoll-start")
+    counts = []
+    for _ in range(2):
+        before = int(settings()[5])
+        # deaths of the same length, from the same frame on
+        ev("""(begin (dotimes (i 2) (send-event (coop-player-target i) 'attack-invinc #f (static-attack-info
+          ((id (new-attack-id)) (mode 'endlessfall))))) 0)""")
+        wait_for(8, lambda: int(settings()[5]) > before)
+        standing(10, 1, 2)
+        counts.append(int(settings()[5]) - before)
+    check("both deaths end in the same frame: one restart is counted", counts == [1, 1], counts)
+
+    m.start("dig-find-totem")
+    ev("""(begin (start 'play (get-continue-by-name *game-info* "dig3b-back-room")) 0)""")
+    time.sleep(2)
+    standing(30, 1, 2)
+    ev("(begin (coop-stop) 0)")
+    time.sleep(0.3)
+    ev("""(begin (send-event (process-by-ename "dig-log-1") 'hit 0) 0)""")  # it holds player 1 for some seconds
+    time.sleep(0.3)
+    ev("(begin (coop-start) 0)")
+    end = time.monotonic() + 3
+    while "stance" not in state().get(2, ("",))[0] and time.monotonic() < end:
+        time.sleep(0.05)
+    log = '(the-as process-drawable (process-by-ename "dig-log-1"))'
+    ev(f"(begin (move-to-point! (-> (coop-player-target 1) control) (-> {log} root trans)) 0)")
+    held = mission()["p1"]
+    who = re.search(r"@R (\d) (\S+)", ev(f'(format #t "@R ~D ~A~%" (+ 1 (coop-player-for-process {log})) (-> {log} next-state name))'))
+    wait_for(12, lambda: seen("dig-log") != "moving")
+    time.sleep(1)
+    ok, text = free(1)
+    check("co-op starts while an object holds player 1: it lets go of them, player 2 is nearer", held == "held" and who and
+          who[2] == "moving" and who[1] == "1" and ok, f"{text}, {held}, {who and who[0]}")
+
+    m.start("city-play-onin-game")  # she has a game with player 2
+    for _ in range(5):
+        # player 1 stays where they are: near her nobody has a gun
+        ev(f"""(let ((o (the-as process-drawable {find("onin-npc")})) (v (new 'stack-no-clear 'vector))) (vector-z-quaternion! v (-> o root quat))
+          (vector-float*! v v (meters 3)) (vector+! v v (-> o root trans)) (+! (-> v y) (meters 0.3))
+          (move-to-point! (-> (coop-player-target 1) control) v) 0)""")
+        time.sleep(0.6)
+        press(pads[1], "triangle")
+        if wait_for(1, lambda: seen("onin-game") != "gone"):
+            break
+    runs = wait_for(6, lambda: seen("onin-game") in ("active", "attack"))
+    ev("(begin (coop-stop) 0)")
+    time.sleep(1)
+    ok, text = free(1)
+    check("co-op stops during player 2's game: it is over, player 1 is free", runs and ok and seen("onin-game") == "gone" and
+          seen("onin-npc") != "gone", f"{text}, {seen('onin-game')}")
+
+    m.start("city-yellow-gun-training")
+    ev("""(begin (task-node-close! (game-task-node city-red-gun-training-introduction))
+      (task-node-close! (game-task-node city-yellow-gun-training-introduction)) 0)""")
+    manager = f"(the-as training-manager {find('training-manager')})"
+    wait_for(4, lambda: seen("training-manager") == "yellow-training")
+    ev(f"""(begin (move-to-point! (-> (coop-player-target 1) control) (-> {manager} actor-group 1 data 1 actor extra trans)) 0)""")
+    time.sleep(0.5)
+    ev(f"""(let ((p {manager})) (set! (-> p start-time) (+ (-> p clock frame-counter) 60)) 0)""")  # as the button at the door does
+    runs = wait_for(4, lambda: seen("training-manager") == "course")
+    ev("(begin (coop-stop) 0)")
+    again = wait_for(5, lambda: seen("training-manager") == "yellow-training")
+    ok, text = free(1)
+    check("co-op stops during player 2's gun course: player 1 can start one", runs and again and ok, f"{text}, {seen('training-manager')}")
+
+    m.start("drill-ship")
+    m.protect()
+    turret = '(the-as process-drawable (process-by-ename "turret-14"))'
+    for _ in range(3):
+        # behind it, the partner farther away, both in the same frame
+        ev(f"""(let ((v (new 'stack-no-clear 'vector))) (dotimes (i 2) (let ((p (coop-player-target i))) (when p
+          (vector-z-quaternion! v (-> {turret} root quat)) (vector-float*! v v (meters (if (= i 1) -2.8 -7.0)))
+          (vector+! v v (-> {turret} root trans)) (move-to-point! (-> p control) v)))) 0)""")
+        time.sleep(0.8)
+        press(pads[1], "triangle")
+        if wait_for(2, lambda: state().get(2, ("",))[0] == "target-turret-stance"):
+            break
+    s, before = state(), int(settings()[5])
+    held = mission()["p1"]
+    kill(2, "turret")
+    wait_for(8, lambda: int(settings()[5]) > before)
+    standing(10, 1, 2)
+    (ok1, text1), (ok2, text2) = free(1), free(2)
+    check("the rider of a turret dies: one restart, both are free", s[2][0] == "target-turret-stance" and held == "held" and
+          int(settings()[5]) == before + 1 and ok1 and ok2, f"{text1} {text2}")
+
+
 def test_hud(pads):
     """Player 2's half shows their own health and gun; what is shared is in player 1's half only."""
     own, shared = {"health", "dark-eco-symbol", "gun"}, {"map", "skullgem", "skill"}
     shown = lambda h, p: {k for k, v in h[p].items() if v[0]}  # noqa: E731
     go("atoll-start")
+    ev('(begin (kill-by-name "coop-save-hint" *default-pool*) 0)')  # a message hides player 1's pieces
     ev("(begin (target-timed-invulnerable (seconds 60) (coop-player-target 0) 1) (target-timed-invulnerable (seconds 60) (coop-player-target 1) 1) 0)")
     h = huds()
     check("player 1 has every piece", own | shared <= set(h[1]), sorted(h[1]))
@@ -670,6 +1533,212 @@ def test_hud(pads):
     check("co-op stops: player 2's pieces are gone", not h[2] and own | shared <= set(h[1]), h)
 
 
+def owned():
+    """{player: [yellow, red, blue, dark ammo, dark eco]}, each read in that player's context"""
+    text = ev("""(dotimes (i 2) (let ((prev (coop-switch-context i)) (g *game-info*))
+      (format #t "@A ~D ~f ~f ~f ~f ~f~%" (+ i 1) (-> g gun-ammo 0) (-> g gun-ammo 1) (-> g gun-ammo 2) (-> g gun-ammo 3) (-> g eco-pill-dark))
+      (coop-switch-context prev)))""")
+    return {int(m[1]): [float(v) for v in m.groups()[1:]] for m in re.finditer(r"@A (\d) " + " ".join([F] * 5), text)}
+
+
+def test_ammo(pads):
+    """Each player has their own ammo and dark eco; the save has player 1's, with a player 2 process around it too."""
+    go("atoll-start")
+    ev("""(begin (coop-stop) (logior! (-> *game-info* features) (game-feature gun gun-red gun-yellow gun-blue gun-dark))
+      (dotimes (i 4) (set! (-> *game-info* gun-ammo i) 10.0)) (set! (-> *game-info* gun-ammo 3) 1.0) (set! (-> *game-info* eco-pill-dark) 40.0) (coop-start) 0)""")
+    standing(5, 1, 2)
+    ev("(begin (target-timed-invulnerable (seconds 90) (coop-player-target 0) 1) (target-timed-invulnerable (seconds 90) (coop-player-target 1) 1) 0)")
+    a = owned()
+    check("player 2 starts with player 1's ammo and no dark eco", a == {1: [10.0] * 3 + [1.0, 40.0], 2: [10.0] * 3 + [1.0, 0.0]}, a)
+    for me in (2, 1):
+        a = owned()
+        ev(f"""(let ((p (coop-player-target {me - 1}))) (send-event p 'get-pickup (pickup-type ammo-yellow) {float(4 + me)})
+          (send-event p 'get-pickup (pickup-type ammo-dark) 3.0) (send-event p 'get-pickup (pickup-type eco-pill-dark) {float(5 * me)}) 0)""")
+        b = owned()
+        want = [x + y for x, y in zip(a[me], (4 + me, 0, 0, 3, 5 * me))]
+        check(f"player {me} picks up ammo and dark eco: only they get it", b[me] == want and b[3 - me] == a[3 - me], b)
+    h, b = huds(), owned()
+    for me in (2, 1):
+        a = owned()
+        ev(f"(begin (send-event (coop-player-target {me - 1}) 'change-mode 'gun #f (pickup-type gun-yellow)) 0)")
+        time.sleep(1.5)
+        press(pads[me - 1], "r1")
+        time.sleep(1)
+        b, h = owned(), huds()
+        check(f"player {me} shoots: only their ammo goes", b[me][0] < a[me][0] and b[3 - me] == a[3 - me], f"{a} -> {b}")
+        check(f"player {me}'s hud shows their own", h[me]["gun"][1][1] == int(b[me][0]) and h[me]["dark-eco-symbol"][1][2] == int(b[me][4]), h[me])
+    # the auto-save process is made in the target pool of the caller's context
+    out = ev("""(let ((prev (coop-switch-context 1)) (p (the-as (pointer process) #f))) (set! p (auto-save-command 'error 0 0 *default-pool* #f))
+      (format #t "@O ~D~%" (coop-owner-player (ppointer->process p))) (deactivate (ppointer->process p)) (coop-switch-context prev) 0)""")
+    check("a save made near player 2 is player 1's", "@O 0" in out, out[-200:])
+    # after many deaths the game gives a minimum of ammo with a new life, here a quarter of what a new game has
+    ev("""(begin (define *coop-test-scale* (method-of-type game-info you-suck-scale))
+      (method-set! game-info (method-id-of-type game-info you-suck-scale) (lambda ((this game-info) (arg0 object)) 0.25)) 0)""")
+    m = re.search("@M " + " ".join([F] * 4), ev("""(let ((b *FACT-bank*)) (format #t "@M ~f ~f ~f ~f~%" (-> b ammo-yellow-start)
+      (-> b ammo-red-start) (-> b ammo-blue-start) (-> b ammo-dark-start)))"""))
+    least = [0.25 * float(v) for v in m.groups()] + [0]
+    a = owned()
+    kill(2, "generic")
+    time.sleep(1)
+    standing(10, 1, 2)
+    b = owned()
+    check("player 2 dies: they keep theirs or get the minimum, player 1 none", b == {1: a[1], 2: list(map(max, a[2], least))}, f"{a} -> {b}")
+    kill(1, "generic")
+    time.sleep(1)
+    kill(2, "generic")
+    time.sleep(2)
+    standing(15, 1, 2)
+    b = owned()
+    check("both die: both keep theirs or get the minimum", b == {i: list(map(max, a[i], least)) for i in a}, f"{a} -> {b}")
+    ev("(begin (method-set! game-info (method-id-of-type game-info you-suck-scale) *coop-test-scale*) 0)")
+    a = owned()
+    ev("""(begin (define *coop-test-save* (new 'debug 'game-save #x20000)) (save-game *game-info* *coop-test-save* "test")
+      (initialize! *game-info* 'game *coop-test-save* (the-as string #f)) 0)""")
+    time.sleep(3)
+    standing(40, 1, 2)
+    b = owned()
+    check("a loaded game: player 1's from the save, player 2 a copy without dark eco", b == {1: a[1], 2: a[1][:4] + [0.0]}, f"{a} -> {b}")
+    ev("(begin (coop-stop) 0)")
+    a = {1: b[1]}
+    b = re.search(r"@G " + F + " " + F, ev('(format #t "@G ~f ~f~%" (-> *game-info* gun-ammo 0) (-> *game-info* eco-pill-dark))'))
+    check("co-op stops: player 1 keeps theirs", b and [float(b[1]), float(b[2])] == [a[1][0], a[1][4]], b and b[0])
+
+
+def test_moves(pads):
+    """Guns, Dark Jak and the hoverboard with each pad: they work, and the partner is left alone."""
+    def players():
+        """{player: (state, health, last attack taken, vulnerable, dark, board, rail, gun)}"""
+        text = ev("""(dotimes (i 2) (let ((p (coop-player-target i))) (when p
+          (format #t "@M ~D ~A ~f ~D" (+ i 1) (-> p state name) (-> p fact health) (-> p attack-info-rec id))
+          (format #t " ~D ~D ~D" (if (logtest? (-> p state-flags) (state-flags sf2 tinvul1 tinvul2 sf4)) 0 1) (if (focus-test? p dark) 1 0) (if (focus-test? p board) 1 0))
+          (format #t " ~D ~D~%" (if (focus-test? p rail) 1 0) (-> p gun gun-type)))))""")
+        return {int(m[0]): (m[1], float(m[2]), *map(int, m[3:])) for m in re.findall(r"@M (\d) (\S+) (\S+)" + r" (-?\d+)" * 6, text)}
+
+    def until(what, limit=3.0):
+        """The players as soon as what(players) is true, or after `limit` seconds"""
+        end = time.monotonic() + limit
+        while True:
+            p = players()
+            if (len(p) == 2 and what(p)) or time.monotonic() > end:
+                return p
+
+    def in_front(me, metres):
+        ev(f"""(let ((p (-> (coop-player-target {me - 1}) control)) (v (new 'stack 'vector)))
+          (vector-z-quaternion! v (-> p quat-for-control)) (set! (-> v y) 0.0) (vector-normalize! v (meters {metres})) (vector+! v v (-> p trans))
+          (+! (-> v y) (meters 0.2)) (move-to-point! (-> (coop-player-target {2 - me}) control) v) 0)""")
+        time.sleep(0.2)
+
+    def eco(me, amount):
+        ev(f"(let ((prev (coop-switch-context {me - 1}))) (set! (-> *game-info* eco-pill-dark) {amount}) (coop-switch-context prev) 0)")
+
+    alone = lambda a, b, p: a[p][1:3] == b[p][1:3]  # no damage, no attack taken  # noqa: E731
+    ev("(begin (set! (-> *pc-settings* coop-friendly-fire?) #f) 0)")  # test_friendly_fire has it on
+    go("atoll-start")
+    ev("""(begin (coop-stop) (logior! (-> *game-info* features) (game-feature gun gun-red gun-yellow gun-blue gun-dark darkjak darkjak-bomb0))
+      (dotimes (i 4) (set! (-> *game-info* gun-ammo i) 5.0)) (coop-start) 0)""")
+    until(lambda p: all(v[0].startswith("target-stance") and v[3] for v in p.values()), 12)
+    for me in (1, 2):
+        other, pad = 3 - me, pads[me - 1]
+        for gun, (name, button) in enumerate((("yellow", "down"), ("red", "up"), ("blue", "left"), ("dark", "right"))):
+            press(pad, button)
+            until(lambda p: p[me][7] == gun + 1)
+            in_front(me, 3)
+            a, x = players(), owned()
+            pad.button("r1", True)
+            time.sleep(0.5 if name == "dark" else 0.1)
+            pad.button("r1", False)
+            time.sleep(0.7)
+            b, y = players(), owned()
+            fired = [i for i in range(4) if y[me][i] < x[me][i]]
+            check(f"player {me} fires the {name} gun: its ammo goes, the partner in front is not hit",
+                  fired == [gun] and y[other] == x[other] and a[other][3] and alone(a, b, other), f"{x[me]} -> {y[me]}, {b[other]}")
+        press(pad, "down")
+        until(lambda p: p[me][7] == 1)
+        ev(f"(let ((prev (coop-switch-context {me - 1}))) (set! (-> *game-info* gun-ammo 0) 1.0) (coop-switch-context prev) 0)")
+        press(pad, "r1")
+        time.sleep(0.6)
+        press(pad, "r1")  # the game changes the gun when an empty one is fired
+        p = until(lambda p: p[me][7] != 1)
+        check(f"player {me} fires an empty gun: another one comes", owned()[me][0] == 0 and p[me][7] in (2, 3, 4), p[me])
+
+    skin = lambda: float(re.search(r"@F (\S+)", ev('(format #t "@F ~f~%" (-> *darkjak-texture-anim-array* array-data 0 frame-time))'))[1])  # noqa: E731
+    for me in (1, 2):
+        other, pad = 3 - me, pads[me - 1]
+        eco(me, 100.0)
+        eco(other, 30.0)
+        in_front(me, 3)
+        a, fade = players(), []
+        pad.button("l2", True)
+        end = time.monotonic() + 1.2
+        while time.monotonic() < end:
+            fade.append(re.search(r"@D (\S+) (\S+) (\S+)", ev("""(format #t "@D ~f ~f ~f~%" (-> *setting-control* user-current bg-a)
+              (-> *coop-context-p1* dark-fade) (-> *coop-context-p2* dark-fade))""")).groups())
+        pad.button("l2", False)
+        b, y = until(lambda p: p[me][0].startswith("target-stance")), owned()
+        most = [max(float(f[i]) for f in fade) for i in range(3)]
+        check(f"player {me} turns into Dark Jak, the partner does not", b[me][4] and not b[other][4] and y[me][4] == 0 and y[other][4] == 30, f"{b} {y}")
+        check(f"player {me} turns: only their view darkens", most[0] == 0 and most[me] > 0.2 and most[other] == 0, most)
+        check(f"player {me} is dark: player 1's view draws {'dark' if me == 1 else 'normal'} skin", skin() == (me == 1), skin())
+        in_front(me, 1.5)
+        a = players()
+        press(pad, "square")
+        time.sleep(0.5)
+        for _ in range(3):  # the dive needs square at the right moment of the jump
+            until(lambda p: p[me][0].startswith("target-stance"))
+            in_front(me, 1.5)
+            pad.button("cross", True)
+            time.sleep(0.25)
+            pad.button("cross", False)
+            press(pad, "square")
+            p = until(lambda p: p[me][0] == "target-darkjak-bomb0", 1.5)
+            if p[me][0] == "target-darkjak-bomb0":
+                break
+        check(f"player {me}'s dark bomb goes off", p[me][0] == "target-darkjak-bomb0", p[me])
+        b = until(lambda p: not p[me][4], 8)
+        check(f"player {me}'s dark punch and bomb: the partner is not hit, the bomb ends it", a[other][3] and alone(a, b, other) and not b[me][4], b)
+        until(lambda p: p[me][0].startswith("target-stance"), 5)
+
+    ev("(begin (coop-stop) (dotimes (i 4) (set! (-> *game-info* gun-ammo i) 50.0)) 0)")  # the tests after this one need some
+    go("skatea-start")
+    ev("(begin (logior! (-> *game-info* features) (game-feature board)) 0)")
+    until(lambda p: all(v[0].startswith("target-stance") for v in p.values()), 8)
+    for me in (1, 2):
+        press(pads[me - 1], "r2")
+        p = until(lambda p: p[me][5] and p[me][0] == "target-board-stance")
+        check(f"player {me} gets on the board", p[me][5] and p[3 - me][5] == me - 1, p)
+    a = state()
+    for pad in pads:
+        pad.stick("l", 0.0, 1.0)
+    time.sleep(1)
+    for pad in pads:
+        pad.neutral()
+        pad.button("cross", True)
+    p = until(lambda p: all(v[0] == "target-board-jump" for v in p.values()), 1)
+    for pad in pads:
+        pad.button("cross", False)
+    b = state()
+    check("both ride and jump at once", dist(a, b, 1) > 3 and dist(a, b, 2) > 3 and all(v[0] == "target-board-jump" for v in p.values()), p)
+    # onto a rail, behind each other
+    for me, pad in enumerate(pads, 1):
+        pad.button("square", True)
+        pad.stick("l", 0.0, 1.0)
+    for me, z in ((1, -578), (2, -588)):
+        ev(f"""(let ((c (-> (coop-player-target {me - 1}) control))) (quaternion-identity! (-> c quat-for-control)) (quaternion-identity! (-> c quat))
+          (rot->dir-targ! c) (move-to-point! c (new 'static 'vector :x (meters 54.27) :y (meters -11.8) :z (meters {z}) :w 1.0))
+          (set-vector! (-> c transv) 0.0 0.0 (meters 10) 1.0) 0)""")
+    p = until(lambda p: all(v[6] for v in p.values()), 2)
+    check("both grind the same rail at once", all(v[6] for v in p.values()), p)
+    for pad in pads:
+        pad.neutral()
+    until(lambda p: not any(v[6] for v in p.values()), 5)
+    for me in (1, 2):
+        time.sleep(0.5)
+        press(pads[me - 1], "r2")
+        p = until(lambda p: not p[me][5], 4)
+        check(f"player {me} gets off the board", not p[me][5] and p[3 - me][5] == 2 - me, p)
+    ev("(begin (set! (-> *pc-settings* coop-friendly-fire?) #t) 0)")
+
+
 def test_menu(pads):
     """Options > Game Options > Miscellaneous > Local co-op: the last choice counts, once the menu is closed."""
     def tap(*buttons):
@@ -677,15 +1746,28 @@ def test_menu(pads):
             press(pads[0], b)
             time.sleep(0.4)
 
+    def line(n):
+        """Down to this line: the menu does not always open at the first one"""
+        for _ in range(20):
+            if f"@L {n} " in ev('(format #t "@L ~D ~%" (-> *progress-pc-generic-store* current-menu-hover-index))'):
+                return
+            tap("down")
+
+    def misc(n):
+        """Open Options > Game Options > Miscellaneous at this line"""
+        ev("(begin (activate-progress *dproc* 'game-options) (set-master-mode 'progress) 0)")
+        time.sleep(2.5)
+        line(7)
+        tap("cross")
+        line(n)
+
     def players():
         return re.search(r"@C (\S+ \S+ \S+)", ev("""(format #t "@C ~A ~A ~A~%" (coop-active?) (if (coop-player-target 1) #t #f)
           (if *progress-process* #t #f))"""))[1]
 
     def choose(times):
         """Open the entry, change and confirm it this many times, close the menu; what was true while it was open"""
-        ev("(begin (activate-progress *dproc* 'game-options) (set-master-mode 'progress) 0)")
-        time.sleep(2.5)
-        tap(*["down"] * 7, "cross", *["down"] * 3)
+        misc(3)
         for _ in range(times):
             tap("cross", "right", "cross")
         during = players()
@@ -701,27 +1783,309 @@ def test_menu(pads):
     check("on: co-op runs after the menu", players() == "#t #t #f", players())
     during = choose(2)
     check("off and on again: co-op just goes on", (during, players()) == ("#t #t #t", "#t #t #f"), f"{during} -> {players()}")
+    ev("(begin (set! (-> *pc-settings* coop-friendly-fire?) #t) 0)")
+    misc(5)
+    tap("cross", "right", "cross")
+    off = "@F #f" in ev('(format #t "@F ~A~%" (-> *pc-settings* coop-friendly-fire?))')
+    kept = "(coop-friendly-fire? #f)" in open(f"{RUN}/config/OpenGOAL/jak2/settings/pc-settings.gc").read()
+    tap("cross", "right", "cross", "start")
+    time.sleep(4)
+    on = "@F #t" in ev('(format #t "@F ~A~%" (-> *pc-settings* coop-friendly-fire?))')
+    check("friendly fire: switched off and on, kept in the settings file", off and kept and on, (off, kept, on))
     during = choose(1)
     check("off: co-op ends after the menu", (during, players()) == ("#t #t #t", "#f #f #f"), f"{during} -> {players()}")
+
+
+def test_coop_off(pads):
+    """Co-op on and off again at a mission's start: from then on the mission goes on for one player."""
+    import jak2_missions as m
+    left = """(format #t "@L ~A ~D ~D~%" (if (coop-player-target 1) 'p2 'none) (-> *coop* views)
+      (+ (if (-> *coop-p2-target-pool* child) 1 0) (if (-> *coop-p2-camera-pool* child) 1 0)))"""
+    for task in ("city-krew-delivery", "ruins-mech", "tomb-boss", "city-help-kid", "stadium-race-class2"):
+        mark = m.log_sizes()
+        try:
+            m.PLAYERS = 2
+            before = m.start(task)
+            ev("(begin (coop-stop) 0)")
+            m.PLAYERS = 1
+            after, seen = m.watch(20, 3, pads)
+            check(f"{task}: one player left", "@L none 1 0" in ev(left) and seen["settled"], m.describe(after))
+            broken = m.manager_broken(before, after, task)
+            check(f"{task}: its task manager runs on", not broken, broken or ", ".join(m.running(after, task)))
+            m.protect()
+            if task == "ruins-mech":  # the section itself
+                m.move_to(1, "mech-2")
+                time.sleep(1.5)
+                for _ in range(3):  # a landing can swallow the button
+                    press(pads[0], "triangle")
+                    time.sleep(1)
+                    if "mech" in state().get(1, ("",))[0]:
+                        break
+                time.sleep(2)
+                check(f"{task}: player 1 drives the mech", state().get(1, ("",))[0] == "target-mech-stance", state().get(1))
+            a = state()
+            pads[0].stick("l", 0.0, 1.0)
+            pads[0].button("cross", True)  # the throttle in a race
+            time.sleep(0.8)  # longer runs off a ledge in the tomb
+            pads[0].neutral()
+            time.sleep(1)
+            b = state()
+            check(f"{task}: player 1 moves, the camera with them", dist(a, b, 1) > 1 and dist(a, b, 1, 3, 5) > 0.2,  # the tomb's arena camera barely circles
+                  f"{dist(a, b, 1):.1f} m, camera {dist(a, b, 1, 3, 5):.1f} m, {b.get(1, ('gone',))[0]}")
+            m.watch(20, 1, pads)  # landed
+            check(f"{task}: one death, one restart", *m.both_die(task, pads))
+            check(f"{task}: its end", *m.close(task, pads))
+            flooded = m.flood(mark)
+            check(f"{task}: nothing printed every frame", not flooded, flooded or "")
+        except (m.CouldNotStart, m.Crashed, KeyError) as e:
+            check(f"{task}: runs", False, repr(e)[-300:])
+
+
+def test_swap(pads):
+    """Start > Game Options > Miscellaneous > Swap controllers, and the pads stay swapped through a replug."""
+    def ports(pad):
+        """the players whose pad this is"""
+        pad.button("l3", True)
+        time.sleep(0.3)
+        out = ev("""(format #t "@H ~D ~D~%" (if (cpad-hold? 0 l3) 1 0) (if (cpad-hold? 1 l3) 1 0))""")
+        pad.button("l3", False)
+        time.sleep(0.2)
+        return [i + 1 for i, v in enumerate(re.search(r"@H (\d) (\d)", out).groups()) if v == "1"]
+
+    def owners():
+        return [ports(p) for p in pads]
+
+    def wake(pad):
+        """a new pad's first press is lost, buttons and d-pad alike"""
+        for b in ("l3", "up"):
+            press(pad, b)
+            time.sleep(0.4)
+
+    def replug(i):
+        pads[i].close()
+        time.sleep(1.5)
+        pads[i] = vpad.Pad(f"jak2-{N}-{i + 1}", "jak2")
+        time.sleep(1.5)
+        wake(pads[i])
+
+    def swap(pad):
+        """Choose the entry with `pad`; then close the menu with whichever pad is player 1's. True if that closed it."""
+        def tap(p, *buttons):
+            for b in buttons:
+                press(p, b)
+                time.sleep(0.4)
+
+        def point(index):
+            """down until the cursor is on this row: a d-pad press can get lost"""
+            for _ in range(12):
+                if f"@I {index}\n" in ev('(format #t "@I ~D~%" (-> *progress-pc-generic-store* current-menu-hover-index))') + "\n":
+                    return
+                tap(pad, "down")
+
+        # the menu does not open while a player is still spawning
+        wait("the menu opens", """(format #t "@~A~%" (if *progress-process* 'open
+          (begin (activate-progress *dproc* 'game-options) (set-master-mode 'progress) 'closed)))""", "@open", 20)
+        time.sleep(2.5)
+        point(7)  # Miscellaneous
+        tap(pad, "cross")
+        point(4)  # Swap controllers
+        tap(pad, "cross", "right", "cross")
+        tap(next(p for p in pads if p and 1 in ports(p)), "start")
+        time.sleep(3)
+        closed = "@C #f" in ev('(format #t "@C ~A~%" (if *progress-process* #t #f))')
+        ev("(begin (set-master-mode 'game) 0)")  # one start leaves this debug game paused, with or without a swap
+        time.sleep(1)
+        return closed
+
+    go("atoll-start")
+    for p in pads:
+        wake(p)
+    check("swap: at first pad 1 is player 1's", owners() == [[1], [2]], owners())
+    check("swap: the other pad has the menu afterwards", swap(pads[0]))
+    check("swap: the pads change players", owners() == [[2], [1]], owners())
+    a = state()
+    pads[0].stick("l", 0.0, 1.0)
+    time.sleep(1.2)
+    pads[0].neutral()
+    time.sleep(0.5)
+    b = state()
+    check("swap: pad 1 now walks player 2", dist(a, b, 2) > 1.0 and dist(a, b, 1) < 0.5, (dist(a, b, 1), dist(a, b, 2)))
+    for i in (0, 1):
+        replug(i)
+        check(f"swap: kept after pad {i + 1} is plugged in again", owners() == [[2], [1]], owners())
+    ev("(begin (coop-stop) 0)")
+    time.sleep(1)
+    ev("(begin (coop-start) 0)")
+    time.sleep(2)
+    check("swap: kept after co-op off and on", owners() == [[2], [1]], owners())
+    swap(pads[1])
+    check("swap: again gives them back", owners() == [[1], [2]], owners())
+    pads[1].close()
+    pads[1] = None
+    time.sleep(1.5)
+    swap(pads[0])
+    check("swap: not with a pad missing, player 1 keeps theirs", ports(pads[0]) == [1], ports(pads[0]))
+    pads[1] = vpad.Pad(f"jak2-{N}-2", "jak2")
+    time.sleep(1.5)
+    replug(0)  # as open_pads left them: player 1's pad connected last, so it has port 0 without co-op
+
+
+def test_friendly_fire(pads):
+    """A player's attack or shot costs the other one a normal hit and pushes them away; nothing with the option off."""
+    def setting(on):
+        ev(f"(begin (set! (-> *pc-settings* coop-friendly-fire?) {on}) 0)")
+
+    def attack(me, metres, act, wait=1.0):
+        """Both back at the start, the partner this far in front of the one who acts: (health the partner lost, metres
+        they were moved, health the attacker lost)"""
+        standing(8, 3 - me)
+        ev(f"""(let ((a (-> (coop-player-target {me - 1}) control)) (v (-> (coop-player-target {2 - me}) control)) (d (new 'stack 'vector)))
+          (move-to-point! a *coop-test-pos*) (quaternion-copy! (-> a quat-for-control) *coop-test-quat*) (rot->dir-targ! a)
+          (vector-z-quaternion! d *coop-test-quat*) (vector-xz-normalize! d (meters {metres})) (vector+! d d *coop-test-pos*)
+          (move-to-point! v d) (vector-reset! (-> v transv)) (vector-reset! (-> a transv))
+          (dotimes (i 2) (let ((p (coop-player-target i))) (set! (-> p fact health) 8.0)
+            (logclear! (-> p state-flags) (state-flags tinvul1 tinvul2)))) 0)""")
+        time.sleep(0.4)
+        a = state()
+        act(pads[me - 1])
+        time.sleep(wait)
+        b, h = state(), [float(v) for v in re.findall("@H " + F, ev(
+            '(dotimes (i 2) (format #t "@H ~f~%" (-> (coop-player-target i) fact health)))'))]
+        x, z = (b[3 - me][1][k] - a[3 - me][1][k] for k in (0, 2))
+        return 8.0 - h[2 - me], round((x * x + z * z) ** 0.5, 2), 8.0 - h[me - 1]
+
+    def gun(me, colour):
+        ev(f"(begin (send-event (coop-player-target {me - 1}) 'change-mode 'gun #f (pickup-type gun-{colour})) 0)")
+        time.sleep(1.2)
+
+    def no_gun(me):
+        ev(f"(begin (send-event (coop-player-target {me - 1}) 'end-mode) 0)")
+        time.sleep(0.8)
+
+    punch, spin, fire = (lambda pad, b=b: press(pad, b) for b in ("square", "circle", "r1"))
+    go("atoll-start")
+    ev("""(begin (define *coop-test-pos* (new 'global 'vector)) (define *coop-test-quat* (new 'global 'quaternion))
+      (set! (-> *coop-test-pos* quad) (-> (coop-player-target 0) control trans quad))
+      (quaternion-copy! *coop-test-quat* (-> (coop-player-target 0) control quat-for-control))
+      (logior! (-> *game-info* features) (game-feature gun gun-red gun-yellow gun-blue gun-dark))
+      (dotimes (i 2) (let ((prev (coop-switch-context i))) (dotimes (j 4) (set! (-> *game-info* gun-ammo j) 50.0)) (coop-switch-context prev))) 0)""")
+    kept = "#f" not in ev('(format #t "@F ~A~%" (-> *pc-settings* coop-friendly-fire?))')
+    check("friendly fire: on by default", kept)
+    try:
+        for name, me, metres, act in (("punch", 1, 1.5, punch), ("punch", 2, 1.5, punch), ("spin", 1, 1.5, spin)):
+            lost, pushed, own = attack(me, metres, act)
+            check(f"friendly fire: player {me}'s {name}", (lost, own) == (2, 0) and pushed > 1, (lost, pushed, own))
+        for colour, metres in (("yellow", 6), ("red", 4), ("blue", 6), ("dark", 6)):
+            gun(1, colour)
+            lost, pushed, own = attack(1, metres, fire, 2.5 if colour == "dark" else 1)
+            check(f"friendly fire: the {colour} gun", (lost, own) == (2, 0) and pushed > 1, (lost, pushed, own))
+        setting("#f")
+        time.sleep(0.2)
+        gun(1, "yellow")
+        lost, pushed, own = attack(1, 6, fire)
+        check("friendly fire off: a shot does nothing", lost == 0 and own == 0 and pushed < 0.5, (lost, pushed, own))
+        no_gun(1)
+        lost, pushed, own = attack(1, 1.5, punch)
+        check("friendly fire off: a punch does nothing", lost == 0 and own == 0 and pushed < 0.5, (lost, pushed, own))
+    finally:
+        setting("#t")
+
+
+def test_saves(pads):
+    """Co-op saves go to saves/coop; the normal saves stay as they are, also after co-op stops."""
+    root = f"{RUN}/config/OpenGOAL/jak2/saves"
+
+    def banks():
+        return {os.path.relpath(p, root): (os.stat(p).st_mtime_ns, open(p, "rb").read())
+                for p in glob.glob(f"{root}/**/bank*.bin", recursive=True)}
+
+    def split(files):
+        """(normal saves, co-op saves)"""
+        return [{k: v for k, v in files.items() if k.startswith("coop/") == coop} for coop in (False, True)]
+
+    def save(form="(auto-save-command 'save 0 0 *default-pool* #f)"):
+        """the normal and the co-op saves this changed"""
+        before = banks()
+        ev(f"(begin {form} 0)")
+        time.sleep(4)
+        after = banks()
+        return [sorted(k for k in part if before.get(k) != part[k]) for part in split(after)]
+
+    def auto():
+        return re.search(r"@S (\S+ \S+)", ev("""(format #t "@S ~D ~A~%" (-> *game-info* auto-save-which)
+          (-> *setting-control* user-current auto-save))"""))[1]
+
+    def reminded(limit=0.0):
+        """Does the text "Auto-save is off" still have to be shown, or is it on the screen? Waits until it is gone, at most limit"""
+        end = time.monotonic() + limit
+        while (here := "@R #t" in ev('(format #t "@R ~A~%" (if (process-by-name "coop-save-hint" *default-pool*) #t #f))')) and time.monotonic() < end:
+            time.sleep(0.2)
+        return here
+
+    go("atoll-start")
+    # the first auto-save of a game asks "Continue" and waits
+    ev("(begin (coop-stop) (set! (-> *game-info* auto-save-count) 1) 0)")
+    time.sleep(1)
+    normal, coop = save()
+    check("saves: co-op off, the normal slot", normal and not coop and auto() == "0 #t", (normal, coop, auto()))
+    ev("(begin (coop-start) 0)")
+    time.sleep(2)
+    check("saves: co-op starts with auto-save off", auto() == "-1 #f", auto())
+    check("saves: co-op start, the reminder is there", reminded())
+    normal, coop = save("(auto-save-command 'auto-save 0 0 *default-pool* #f)")
+    check("saves: co-op start, the game's auto-save writes nothing", not normal and not coop, (normal, coop))
+    normal, coop = save()
+    check("saves: with co-op, only saves/coop", coop and not normal, (normal, coop))
+    check("saves: a slot is picked, no reminder any more", not reminded())
+    gems = lambda v="": ev(f'(begin {v} (format #t "@K ~f~%" (-> *game-info* gem)))')  # noqa: E731
+    gems("(set! (-> *game-info* gem) 77.0)")
+    save()
+    gems("(set! (-> *game-info* gem) 5.0)")
+    ev("(begin (auto-save-command 'restore 0 0 *default-pool* #f) 0)")
+    time.sleep(6)
+    back = [standing(20, 1, 2).get(p, ("",))[0] for p in (1, 2)] == ["target-stance"] * 2
+    k = gems()
+    check("saves: a co-op save loads with both players", back and "@K 77" in k and "@A #t" in ev('(format #t "@A ~A~%" (coop-active?))'), (k[:12], state()))
+    ev("(begin (coop-stop) 0)")
+    start = time.monotonic()
+    time.sleep(1)
+    check("saves: co-op stops with auto-save off", auto() == "-1 #f", auto())
+    gone, took = not reminded(12), time.monotonic() - start
+    check("saves: co-op stop, the reminder is there for 6 seconds", gone and 5 < took < 8, took)
+    normal, coop = save()
+    check("saves: after co-op, only the normal slot", normal and not coop, (normal, coop))
+    ev("(begin (coop-start) 0)")
+    time.sleep(2)
+    ev("""(begin (start 'play (get-continue-by-name *game-info* "title-start")) 0)""")  # keep it the last step
+    time.sleep(8)
+    off = ev('(format #t "@A ~A~%" (coop-active?))')
+    check("saves: co-op ends at the title", "@A #f" in off, off)
+    check("saves: no reminder at the title", not reminded())
 
 
 TESTS = {k[5:]: v for k, v in list(globals().items()) if k.startswith("test_")}
 
 
-def run_tests(names):
-    if unknown := set(names) - set(TESTS):
-        sys.exit(f"unknown: {', '.join(unknown)}; there are: {', '.join(TESTS)}")
+def open_pads():
+    """[player 1's pad, player 2's pad]"""
     pads = []
     for p in (2, 1):  # the pad connected last has port 0, and starting co-op leaves that one with player 1
         pads.insert(0, vpad.Pad(f"jak2-{N}-{p}", "jak2"))
         time.sleep(1.5)
+    return pads
+
+
+def run_tests(names):
+    if unknown := set(names) - set(TESTS):
+        sys.exit(f"unknown: {', '.join(unknown)}; there are: {', '.join(TESTS)}")
+    pads = open_pads()
     try:
         for n in names or TESTS:
             print(f"== {n}", flush=True)
             TESTS[n](pads)
     finally:
         ev("(begin (coop-stop) 0)")
-        for p in pads:
+        for p in filter(None, pads):
             p.neutral()
             p.close()
     print(f"RESULT {sum(results)}/{len(results)} checks passed")

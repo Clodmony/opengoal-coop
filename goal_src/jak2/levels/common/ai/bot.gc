@@ -974,7 +974,30 @@
   (none)
   )
 
+;; og:preserve-this coop: this was a part of bot-check-too-far, which runs it for each player
 ;; WARN: Using new Jak 2 rtype-of
+(defun bot-run-too-far-check ((this bot))
+  "0: *target* is near enough, 1: warn them, 2: the mission fails."
+  (let ((result 0)
+        (check-too-far-func (the-as object (-> this waypoint check-too-far)))
+        )
+    (if (not (the-as symbol check-too-far-func))
+        (set! check-too-far-func (-> this course default-check-too-far))
+        )
+    (when (the-as symbol check-too-far-func)
+      (cond
+        ((logtest? (the-as int check-too-far-func) 1)
+         (set! result ((the-as (function bot int) (-> (the-as symbol check-too-far-func) value)) this))
+         )
+        ((= (rtype-of (the-as symbol check-too-far-func)) function)
+         (set! result ((the-as (function bot int) check-too-far-func) this))
+         )
+        )
+      )
+    result
+    )
+  )
+
 (defmethod bot-check-too-far ((this bot))
   "Call the current [[bot-waypoint]]'s `check-too-far` function if available, otherwise use the default `course` one.
    If the player is too far, play a warning speech."
@@ -985,19 +1008,12 @@
          (set! (-> this delay-too-far-check) (+ too-far-check -1))
          )
         ((and (zero? too-far-check) *target* (not (logtest? (-> this focus-status) (focus-status grabbed))))
-         (let ((check-too-far-func (the-as object (-> this waypoint check-too-far))))
-           (if (not (the-as symbol check-too-far-func))
-               (set! check-too-far-func (-> this course default-check-too-far))
-               )
-           (when (the-as symbol check-too-far-func)
-             (cond
-               ((logtest? (the-as int check-too-far-func) 1)
-                (set! result ((the-as (function bot int) (-> (the-as symbol check-too-far-func) value)) this))
-                )
-               ((= (rtype-of (the-as symbol check-too-far-func)) function)
-                (set! result ((the-as (function bot int) check-too-far-func) this))
-                )
-               )
+         (set! result (bot-run-too-far-check this))
+         ;; og:preserve-this coop: one player near enough is enough
+         (when (and (nonzero? result) (coop-active?) (coop-in-play? (- 1 *coop-player*)))
+           (let ((prev (coop-switch-context (- 1 *coop-player*))))
+             (set! result (min result (bot-run-too-far-check this)))
+             (coop-switch-context prev)
              )
            )
          (if (and (= result 1)

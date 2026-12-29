@@ -51,6 +51,10 @@
 ;; WARN: Return type mismatch object vs symbol.
 (defmethod deal-damage! ((this projectile) (arg0 process) (arg1 event-message-block))
   "Constructs an [[attack-info]] according to the projectile's `options`"
+  ;; og:preserve-this coop: friendly fire
+  (if (coop-hits-partner? arg0 this)
+      (return (coop-player-attack arg0 this (the-as touching-shapes-entry arg1)))
+      )
   (let ((v1-1 (new 'stack 'attack-info)))
     (let ((a0-2 v1-1))
       (set! (-> a0-2 mode) (-> this attack-mode))

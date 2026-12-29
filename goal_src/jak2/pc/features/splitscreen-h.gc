@@ -31,6 +31,51 @@
   "The pad of the player whose context the code runs in (pad 0 without co-op)."
   `(-> *cpad-list* cpads (coop-pad)))
 
+;; shortcut: pad 2's button is not cleared after use as pad 0's is, so player 2 may still act on it when they are free
+(defmacro coop-cpad-pressed? (&rest buttons)
+  "Is one of these buttons pressed on pad 0, or with co-op on either pad? For menus and scenes both players see."
+  `(or (cpad-pressed? 0 ,@buttons) (and (coop-active?) (cpad-pressed? 1 ,@buttons))))
+
+(defmacro coop-send-players (&rest args)
+  "send-event to *target*, with co-op to both players."
+  `(dotimes (coop-i (if (coop-active?) 2 1))
+     (send-event (coop-player-target coop-i) ,@args)
+     )
+  )
+
+(defmacro coop-either? (expr)
+  "Does expr, a check about *target* without side effects, hold for a player in play? For a mission that waits until someone
+   has got somewhere: its object runs with the globals of one player only."
+  `(or ,expr
+       (and (coop-active?)
+            (coop-in-play? (- 1 *coop-player*))
+            (let* ((coop-prev (coop-switch-context (- 1 *coop-player*)))
+                   (coop-result ,expr)
+                   )
+              (coop-switch-context coop-prev)
+              coop-result
+              )
+            )
+       )
+  )
+
+;; og:preserve-this coop: process-grab? and process-release? interpret #f as the current target.
+(defmacro coop-for-each-target (tgt &rest body)
+  `(dotimes (coop-i (if (coop-active?) 2 1))
+     (let ((,tgt (coop-player-target coop-i)))
+       (when ,tgt ,@body)
+       )
+     )
+  )
+
+(defmacro coop-attack-partner (mode)
+  "An explosion that kills *target* because time is up kills the partner too, or they would play on without a goal."
+  `(if (coop-active?)
+       (send-event (coop-player-target (- 1 *coop-player*)) 'attack-invinc #f
+                   (static-attack-info ((id (new-attack-id)) (mode ,mode))))
+       )
+  )
+
 (defmacro with-coop-view-camera (&rest body)
   "Camera updates inside body use the aspect ratio of one view (side by side) on split-screen frames,
    and the PC (non-vis) projection, which handles any aspect ratio."
@@ -60,8 +105,32 @@
 (define-extern *coop-continue* continue-point) ;; init-target's mark for a player who comes back beside the other one
 (define-extern coop-dies-alone? (function process symbol object))
 (define-extern coop-respawn (function process none))
+(define-extern coop-mission-failing? (function symbol)) ;; in task-control.gc, which is compiled after splitscreen.gc
 (define-extern coop-start-player2 (function none))
+(declare-type target process-focusable)
+(declare-type camera-master process)
+(define-extern coop-player-target (function int target))
+(define-extern coop-player-camera (function int camera-master))
+(define-extern coop-holds-camera? (function object))
+(define-extern coop-check-camera (function none))
+(define-extern coop-camera-stays? (function symbol))
+(define-extern coop-pin-view (function process none))
+(define-extern coop-in-play? (function int object))
+(define-extern coop-pin (function process none))
+(define-extern coop-pin-to (function process int none))
+(define-extern coop-unpin (function none))
 (define-extern coop-switch-context (function int int))
+(define-extern coop-pos-near (function vector vector))
+(define-extern coop-pos-near-xz (function vector vector))
+(declare-type region structure)
+(define-extern region-tree-execute (function symbol vector vector none))
+(define-extern coop-region-player (function int))
+(define-extern coop-region-script (function pair region pair)) ;; a region's script, or #f if it must not run now
+(define-extern coop-region-partner (function none))
+(define-extern *coop-region-partner?* symbol) ;; the regions' pass for player 2 runs
+(define-extern coop-copy-ammo (function none))
+(define-extern coop-least-ammo (function int none))
+(define-extern coop-darkjak-fade (function process none))
 (define-extern coop-kill-camera-processes (function none))
 (define-extern coop-want-split? (function symbol))
 (define-extern coop-draw-player2-view (function none))
@@ -72,3 +141,8 @@
 (declare-type dma-buffer basic)
 (define-extern coop-draw-hud (function hud none))
 (define-extern coop-add-hud-icon (function process-drawable draw-control float dma-buffer none))
+(declare-type touching-shapes-entry structure)
+(define-extern coop-hits-partner? (function process process object))
+(define-extern coop-shot-spec (function process uint)) ;; a collide-spec, which is defined later
+(define-extern coop-player-attack (function process process touching-shapes-entry symbol))
+(define-extern coop-blast-partner (function process vector none))
