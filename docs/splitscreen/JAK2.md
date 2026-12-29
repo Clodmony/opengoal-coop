@@ -94,6 +94,10 @@ a non-debug build, other hardware, two people.
 - **Cameras of switches and gates** are for the player the object grabbed (`coop-grabbed?`); the partner keeps view and control.
 - **Camera regions** run for player 2's camera too, without the scripts that load. `scene-play` does nothing for player 2
   while the scene's level is not there; player 1 starts it.
+- **Co-op on or off in the middle of something**: an object that holds player 1 stays theirs when co-op starts
+  (`process-grab?` notes every grab, also without co-op). When co-op stops, player 2's minigame or talk ends
+  (`coop-pin-view` marks it) and a gun course goes back to its start (`coop-player-gone`). Two deaths that end in the same
+  frame start one restart. Test: `holds`. Known: a death on the slide of the fortress exit never ends, also without co-op.
 - **Fixed cameras of regions** are for player 1's view only: player 2's pass ignores `setting-pers entity-name`. Exit scripts
   wait for the last player only in regions with an inside (spheres, volumes); a region of planes is left by the first one.
 - **Actors**: with co-op all actors of a level exist; the PC port's list of exceptions needs a player within 60 m. Player 2
