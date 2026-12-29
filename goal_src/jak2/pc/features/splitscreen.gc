@@ -858,6 +858,10 @@
          (if (not solo?)
              (coop-end-carry)
              )
+         ;; e.g. a race's countdown scene held player 2, who drives in it. A scene's own player is not ours to free
+         (if (and (not (-> hold scene?)) (!= (handle->process (-> hold player)) partner))
+             (coop-release-partner hold)
+             )
          (when (and partner (not (focus-test? partner dead)))
            (if (not (focus-test? partner grabbed))
                (send-event partner 'change-mode 'grab #t)

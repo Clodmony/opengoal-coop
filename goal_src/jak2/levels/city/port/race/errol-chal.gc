@@ -1191,7 +1191,7 @@
     ()
     (set-time! (-> self state-time))
     (while (not (logtest? (-> *race-state* flags) (race-flags begun)))
-      (if (< (square (-> self begin-pos w)) (vector-vector-distance-squared (-> self begin-pos) (target-pos 0)))
+      (if (< (square (-> self begin-pos w)) (vector-vector-distance-squared (-> self begin-pos) (coop-pos-near (-> self begin-pos)))) ;; og:preserve-this coop
           (go-virtual fail)
           )
       (suspend)
@@ -1389,7 +1389,7 @@
     ()
     (set-time! (-> self state-time))
     (while (not (logtest? (-> *race-state* flags) (race-flags begun)))
-      (if (< (square (-> self begin-pos w)) (vector-vector-distance-squared (-> self begin-pos) (target-pos 0)))
+      (if (< (square (-> self begin-pos w)) (vector-vector-distance-squared (-> self begin-pos) (coop-pos-near (-> self begin-pos)))) ;; og:preserve-this coop
           (go-virtual fail)
           )
       (suspend)
