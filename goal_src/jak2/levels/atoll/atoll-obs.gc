@@ -1239,7 +1239,8 @@
         (+! (-> self data-int32 0) 1)
         )
       (b!
-        (>= (vector-vector-distance (target-pos 0) (-> self info end-sphere)) (-> self info end-sphere r))
+        ;; og:preserve-this coop
+        (>= (vector-vector-distance (coop-pos-near (-> self info end-sphere)) (-> self info end-sphere)) (-> self info end-sphere r))
         cfg-20
         :delay #f
         )

@@ -21,7 +21,8 @@
       (set! (-> self arrow) (process->handle (task-arrow-spawn gp-0 self)))
       )
     (until #f
-      (when (< (vector-vector-distance (target-pos 0) (-> self info end-sphere)) (-> self info end-sphere r))
+      ;; og:preserve-this coop
+      (when (< (vector-vector-distance (coop-pos-near (-> self info end-sphere)) (-> self info end-sphere)) (-> self info end-sphere r))
         (send-event (handle->process (-> self arrow)) 'leave)
         (suspend-for (seconds 0.007))
         (go-virtual complete)

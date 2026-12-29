@@ -336,7 +336,8 @@ For example for an elevator pre-compute the distance between the first and last 
       (set! (-> self arrow) (process->handle (task-arrow-spawn arrow-params self)))
       )
     (until #f
-      (let ((dist-from-target (vector-vector-distance (target-pos 0) (-> self info end-sphere))))
+      ;; og:preserve-this coop
+      (let ((dist-from-target (vector-vector-distance (coop-pos-near (-> self info end-sphere)) (-> self info end-sphere))))
         (cond
           ((< dist-from-target (-> self info end-sphere r))
            (send-event (handle->process (-> self arrow)) 'leave)
