@@ -1427,6 +1427,7 @@
   (lambda :behavior task-manager
     ()
     (send-event *target* 'attack-invinc #f (static-attack-info ((id (new-attack-id)) (mode 'big-explosion))))
+    (coop-attack-partner 'big-explosion) ;; og:preserve-this coop
     (none)
     )
   )

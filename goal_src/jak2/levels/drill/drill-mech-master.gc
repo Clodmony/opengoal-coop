@@ -244,6 +244,7 @@
                (send-event *target* 'attack-invinc #f (static-attack-info ((id (new-attack-id)) (mode 'big-explosion))))
                )
       (set! (-> self killed-jak?) #t)
+      (coop-attack-partner 'big-explosion) ;; og:preserve-this coop
       (setup
         *screen-filter*
         (new 'static 'vector :x 255.0 :y 255.0 :z 255.0)

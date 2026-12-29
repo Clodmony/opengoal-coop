@@ -729,6 +729,77 @@
   (none)
   )
 
+;; the level's regions run scripts when a player enters, leaves or is inside
+(define *coop-region-partner?* #f) ;; player 2's pass
+(define *coop-region-pos* (new 'global 'vector)) ;; player 2's position in the last frame, w is 0 without one
+
+(defun coop-region-player ()
+  "Whose globals the regions' first pass uses: player 1's, or those of the player in a section for one."
+  (if (coop-active?) (max 0 (-> *coop-hold* solo)) *coop-player*)
+  )
+
+(defun-recursive coop-script-loads? symbol ((script object))
+  "Does a script ask for levels? Level loading follows player 1."
+  (while (pair? script)
+    (let ((head (car script)))
+      (if (or (= head 'want-load) (= head 'want-display) (= head 'want-sound)
+              (and (pair? head) (coop-script-loads? head)))
+          (return #t)
+          )
+      )
+    (set! script (cdr script))
+    )
+  #f
+  )
+
+(defun coop-region-script ((script pair) (exit-region region))
+  "The script a region is to run in this pass, or #f: player 2 loads no levels, and a region is not left while the
+   other player is in it (exit-region, #f for the other scripts)."
+  (let ((other (if (coop-active?) (coop-player-target (- 1 *coop-player*)))))
+    (if (or (and *coop-region-partner?* script (coop-script-loads? script))
+            (and exit-region
+                 script
+                 other
+                 (not (focus-test? other dead teleporting))
+                 (< (-> *coop-hold* solo) 0)
+                 (point-in-region-debug! exit-region (-> other control trans))
+                 )
+            )
+        (the-as pair #f)
+        script
+        )
+    )
+  )
+
+(defun coop-region-partner ()
+  "The regions' second pass, for player 2."
+  (let ((p2 (if (coop-active?) (coop-player-target 1))))
+    (cond
+      ((or (not p2) (focus-test? p2 dead teleporting) (>= (-> *coop-hold* solo) 0) (-> *coop-hold* scene?) *scene-player*)
+       (set! (-> *coop-region-pos* w) 0.0)
+       )
+      ((not (paused?))
+       (let ((prev (coop-switch-context 1))
+             (old (new 'stack-no-clear 'vector))
+             (now (new 'stack-no-clear 'vector))
+             )
+         (set! (-> now quad) (-> p2 control trans quad))
+         (set! (-> now w) 1.0)
+         (set! (-> old quad) (if (= (-> *coop-region-pos* w) 0.0) (-> now quad) (-> *coop-region-pos* quad)))
+         (set! *coop-region-partner?* #t)
+         (if (and *execute-regions* (-> *setting-control* user-current region-mode))
+             (region-tree-execute 'target old now)
+             )
+         (set! *coop-region-partner?* #f)
+         (set! (-> *coop-region-pos* quad) (-> now quad))
+         (coop-switch-context prev)
+         )
+       )
+      )
+    )
+  (none)
+  )
+
 (defun coop-leash-loop ()
   "While co-op runs: player 2 comes back beside player 1 when they are too far apart, when a scene has moved
    player 1, or when they are gone. Not while either is dead, travels or is in a scene, and only once there is

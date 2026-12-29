@@ -43,6 +43,14 @@
      )
   )
 
+(defmacro coop-attack-partner (mode)
+  "An explosion that kills *target* because time is up kills the partner too, or they would play on without a goal."
+  `(if (coop-active?)
+       (send-event (coop-player-target (- 1 *coop-player*)) 'attack-invinc #f
+                   (static-attack-info ((id (new-attack-id)) (mode ,mode))))
+       )
+  )
+
 (defmacro with-coop-view-camera (&rest body)
   "Camera updates inside body use the aspect ratio of one view (side by side) on split-screen frames,
    and the PC (non-vis) projection, which handles any aspect ratio."
@@ -76,6 +84,11 @@
 (define-extern coop-start-player2 (function none))
 (define-extern coop-switch-context (function int int))
 (define-extern coop-pos-near (function vector vector))
+(declare-type region structure)
+(define-extern region-tree-execute (function symbol vector vector none))
+(define-extern coop-region-player (function int))
+(define-extern coop-region-script (function pair region pair)) ;; a region's script, or #f if it must not run now
+(define-extern coop-region-partner (function none))
 (define-extern coop-copy-ammo (function none))
 (define-extern coop-least-ammo (function int none))
 (define-extern coop-darkjak-fade (function process none))
