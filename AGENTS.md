@@ -4,24 +4,27 @@ This checkout is the co-op fork, not upstream open-goal/jak-project. The
 upstream guide below still describes the code base and its commands; the rules
 in this section apply on top of it and win where they differ.
 
-- **Start here:** [HANDOFF.md](HANDOFF.md), the session handoff note (state,
-  open pull requests, the next issue), then the open issues on the fork (the
+- **Start here:** the session handoff note (state, open pull requests, the next
+  issue): [HANDOFF.md](HANDOFF.md) for Jak 1 and what both games share, on
+  `jak1-coop`; `HANDOFF-JAK2.md` for Jak 2, on `jak2-coop`. Then the open issues on the fork (the
   only task list), then [docs/splitscreen/ARCHITECTURE.md](docs/splitscreen/ARCHITECTURE.md)
   and [docs/splitscreen/TESTING.md](docs/splitscreen/TESTING.md).
 - **Branches.** `master` is an exact copy of upstream's `master`: never commit
   to it; upstream updates come in through `scripts/splitscreen/sync_upstream.sh`
   on the co-op branch. The co-op line is `jak1-coop`, the
   default branch: issue branches `coop/<issue>-<topic>` come off it and pull
-  requests go into it, inside the fork, with `Closes #N`. Never open issues or
-  pull requests on upstream.
+  requests go into it, inside the fork, with `Closes #N`. Jak 2 co-op has its
+  own line, `jak2-coop`, which works the same way. Both and `master` are
+  protected: no force push, no deletion. Never open issues or pull requests on
+  upstream.
 - **One issue per session.** Reproduce in the running game with the harness,
   fix, run the verify script in the background and read its summary, update
-  `docs/splitscreen/`, push, open the pull request, rewrite `HANDOFF.md`,
+  `docs/splitscreen/`, push, open the pull request, rewrite the game's handoff,
   stop: the owner starts a fresh session for the next issue.
-- **The handoff lives in the repository.** `HANDOFF.md` is rewritten at the end
+- **The handoff lives in the repository.** The game's note is rewritten at the end
   of every session and committed on the issue branch. When a session ends
   without a pull request, or the note must be visible before a merge, commit
-  it alone (`handoff: <date>`) and push it to `jak1-coop`
+  it alone (`handoff: <date>`) and push it to the game's branch
   directly: it is the one file that may land there without a pull request.
   Per-checkout agent memory is not read from another worktree, so state goes
   into this file, not into memory.
