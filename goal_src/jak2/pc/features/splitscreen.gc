@@ -240,6 +240,26 @@
     )
   )
 
+(defun coop-abandoned? ((veh handle))
+  "Is no player in this vehicle any more, so that its passenger has to get out? Not when it is gone.
+   Without co-op: is the player in none, as the missions with passengers ask."
+  (if (coop-active?)
+      (let ((proc (handle->process veh)))
+        (dotimes (i 2)
+          (let ((tgt (coop-player-target i)))
+            (if (or (not proc)
+                    (and tgt (focus-test? tgt pilot) (nonzero? (-> tgt pilot)) (= proc (handle->process (-> tgt pilot vehicle))))
+                    )
+                (return #f)
+                )
+            )
+          )
+        #t
+        )
+      (not (and *target* (focus-test? *target* pilot)))
+      )
+  )
+
 (defun coop-player-for-process ((proc process))
   "The player whose globals proc runs with: the driver of a vehicle or the rider of a turret, else its
    owner, for a mission coop-mission-player, for a world process with a body the nearest."

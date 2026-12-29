@@ -378,14 +378,14 @@
              )
            (cond
              ;; og:preserve-this coop
-             ((and (< (vector-vector-distance-squared
+             ((and *target*
+                   (< (vector-vector-distance-squared
                         (-> (the-as process-drawable gp-0) root trans)
-                        (coop-pos-near (-> (the-as process-drawable gp-0) root trans))
+                        (-> (coop-target-near (-> (the-as process-drawable gp-0) root trans) #t) control trans)
                         )
                       (square 12288.0)
                       )
-                   *target*
-                   (focus-test? (coop-target-near (-> (the-as process-drawable gp-0) root trans) #f) pilot)
+                   (focus-test? (coop-target-near (-> (the-as process-drawable gp-0) root trans) #t) pilot)
                    )
               (when (nonzero? (-> self sub-state))
                 (send-event (handle->process (-> self arrow)) 'set-position (-> self end-pos))

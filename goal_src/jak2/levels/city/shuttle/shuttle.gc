@@ -357,7 +357,9 @@
       (if a0-1
           (set! (-> self nav-mesh-aid) (the-as actor-id (-> a0-1 entity aid)))
           )
-      (change-to a0-1 self)
+      (if a0-1 ;; og:preserve-this coop: nothing is loaded here if the driver was brought back to the other player
+          (change-to a0-1 self)
+          )
       )
     (when (not (-> self nav))
       (format #t "nav mesh not found~%")
@@ -1300,19 +1302,16 @@
            )
          )
         (else
-          (let* ((s4-3 (handle->process (-> arg0 slave (+ s3-2 -1))))
-                 ;; og:preserve-this coop: who drives them
-                 (driver (if s4-3 (coop-target-near (-> (the-as process-drawable s4-3) root trans) #f) *target*))
-                 )
+          (let ((s4-3 (handle->process (-> arg0 slave (+ s3-2 -1)))))
             (if (not s4-3)
                 (go (method-of-object arg0 fail))
                 )
-            (if (or (not driver) (not (logtest? (focus-status pilot) (-> driver focus-status))))
+            (if (coop-abandoned? (-> (the-as citizen-rebel s4-3) vehicle)) ;; og:preserve-this coop
                 (send-event s4-3 'exit-vehicle (-> (the-as process-drawable s4-3) root trans))
                 )
-            (when (-> driver pilot)
+            (when (or (coop-active?) (-> *target* pilot)) ;; og:preserve-this coop
               (let ((s5-1 (-> arg1 s3-2 pos))
-                    (s2-2 (handle->process (-> driver pilot vehicle)))
+                    (s2-2 (handle->process (if (coop-active?) (-> (the-as citizen-rebel s4-3) vehicle) (-> *target* pilot vehicle))))
                     )
                 (cond
                   ((focus-test? (the-as process-focusable s4-3) pilot)

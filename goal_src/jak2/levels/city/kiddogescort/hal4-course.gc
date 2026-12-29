@@ -149,8 +149,8 @@
   )
 
 ;; og:preserve-this coop
-(defun hal-escort-target ((this hal-escort))
-  "The player who is with the kid: Hal himself, who only talks, stands somewhere else."
+(defun hal-escort-target ((this hal-escort) (pilot? symbol))
+  "The player who is with the kid, pilot? as in coop-target-near: Hal himself, who only talks, stands somewhere else."
   (let* ((kid-actor (-> this actor-group 0 data 1 actor))
          (kid (if kid-actor
                   (the-as process (as-type (-> kid-actor extra process) process-focusable))
@@ -158,14 +158,14 @@
               )
          )
     (if kid
-        (coop-target-near (-> (the-as process-focusable kid) root trans) #f)
+        (coop-target-near (-> (the-as process-focusable kid) root trans) pilot?)
         *target*
         )
     )
   )
 
 (defmethod hal-escort-method-227 ((this hal-escort))
-  (let ((s5-0 (hal-escort-target this))) ;; og:preserve-this coop
+  (let ((s5-0 (hal-escort-target this #t))) ;; og:preserve-this coop
     (when (focus-test? s5-0 pilot-riding pilot)
       (let* ((a0-2 (-> this actor-group 0 data 1 actor))
              (v1-5 (if a0-2
@@ -201,7 +201,7 @@
                    (the-as process (as-type (-> v1-3 extra process) process-focusable))
                    )
                )
-         (s5-1 (hal-escort-target this)) ;; og:preserve-this coop
+         (s5-1 (hal-escort-target this #f)) ;; og:preserve-this coop
          )
     (the-as
       symbol
@@ -307,7 +307,7 @@
   )
 
 (defmethod hal-escort-method-232 ((this hal-escort))
-  (let* ((target (hal-escort-target this)) ;; og:preserve-this coop
+  (let* ((target (hal-escort-target this #t)) ;; og:preserve-this coop
          (v1-3 (-> this actor-group 0 data 1 actor))
          (s5-0 (if v1-3
                    (the-as process (as-type (-> v1-3 extra process) process-focusable))

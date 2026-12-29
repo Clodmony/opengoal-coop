@@ -1133,7 +1133,9 @@
       (if a0-1
           (set! (-> self nav-mesh-aid) (-> a0-1 entity aid))
           )
-      (change-to a0-1 self)
+      (if a0-1 ;; og:preserve-this coop: nothing is loaded here if the driver was brought back to the other player
+          (change-to a0-1 self)
+          )
       )
     (when (not (-> self nav))
       (format #t "nav mesh not found~%")
@@ -2463,11 +2465,11 @@
                )
               ((= (-> self data-int32 s5-2) 1)
                (when (the-as city-lurker s4-2)
-                 (if (or (not *target*) (not (focus-test? (coop-target-near (-> (the-as city-lurker s4-2) root trans) #f) pilot))) ;; og:preserve-this coop
+                 (if (coop-abandoned? (-> (the-as city-lurker s4-2) vehicle)) ;; og:preserve-this coop
                      (send-event (the-as city-lurker s4-2) 'exit-vehicle (-> (the-as city-lurker s4-2) root trans))
                      )
                  (let ((s3-4 (-> self data-vector 3))
-                       (s2-1 (handle->process (-> (coop-target-near (-> (the-as city-lurker s4-2) root trans) #f) pilot vehicle)))
+                       (s2-1 (handle->process (if (coop-active?) (-> (the-as city-lurker s4-2) vehicle) (-> *target* pilot vehicle))))
                        )
                    (cond
                      ((focus-test? (the-as city-lurker s4-2) pilot)
@@ -3020,11 +3022,11 @@
                        )
                      )
                    )
-                 (if (or (not *target*) (not (focus-test? (coop-target-near (-> (the-as city-lurker s4-2) root trans) #f) pilot))) ;; og:preserve-this coop
+                 (if (coop-abandoned? (-> (the-as city-lurker s4-2) vehicle)) ;; og:preserve-this coop
                      (send-event (the-as city-lurker s4-2) 'exit-vehicle (-> (the-as city-lurker s4-2) root trans))
                      )
                  (let ((s3-5 (-> (the-as city-lurker s4-2) end-pos))
-                       (s2-2 (handle->process (-> (coop-target-near (-> (the-as city-lurker s4-2) root trans) #f) pilot vehicle)))
+                       (s2-2 (handle->process (if (coop-active?) (-> (the-as city-lurker s4-2) vehicle) (-> *target* pilot vehicle))))
                        )
                    (cond
                      ((focus-test? (the-as city-lurker s4-2) pilot)
