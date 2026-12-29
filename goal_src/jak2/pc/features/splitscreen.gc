@@ -473,8 +473,8 @@
       )
     (cond
       ((>= owner 0) owner)
-      ;; a scene fills the picture with player 1's view
-      ((type? proc scene-player) 0)
+      ;; a scene or a menu fills the picture with player 1's view
+      ((or (type? proc scene-player) (type? proc progress)) 0)
       ;; fail-mission is defined in task-control.gc
       ((or (type? proc task-manager) (= (-> proc type symbol) 'fail-mission)) (coop-mission-player))
       ((coop-pinned? proc) (-> *coop-pin* player))
