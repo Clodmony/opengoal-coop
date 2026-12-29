@@ -75,6 +75,7 @@
 (define-extern coop-mission-failing? (function symbol)) ;; in task-control.gc, which is compiled after splitscreen.gc
 (define-extern coop-start-player2 (function none))
 (define-extern coop-switch-context (function int int))
+(define-extern coop-pos-near (function vector vector))
 (define-extern coop-copy-ammo (function none))
 (define-extern coop-least-ammo (function int none))
 (define-extern coop-darkjak-fade (function process none))
