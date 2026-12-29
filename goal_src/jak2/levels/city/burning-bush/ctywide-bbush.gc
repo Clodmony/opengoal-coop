@@ -419,13 +419,17 @@
             (set! (-> gp-1 quad) (-> (the-as process-focusable a1-8) root root-prim prim-core world-sphere quad))
             )
           )
-        (when (>= (ray-flat-cyl-intersect
-                    (-> self cyl)
-                    (-> self last-target-pos)
-                    (vector-! (new 'stack-no-clear 'vector) gp-1 (-> self last-target-pos))
-                    )
-                  0.0
-                  )
+        (when (and (or (not (coop-active?)) ;; og:preserve-this coop: not when the other player became the nearest one
+                       (< (vector-vector-distance (-> self last-target-pos) gp-1) (meters 20)) ;; og:preserve-this coop
+                       )
+                   (>= (ray-flat-cyl-intersect
+                         (-> self cyl)
+                         (-> self last-target-pos)
+                         (vector-! (new 'stack-no-clear 'vector) gp-1 (-> self last-target-pos))
+                         )
+                       0.0
+                       )
+                   )
           (+! (-> *game-info* counter) -1.0)
           (sound-play "ring-pickup")
           (go-virtual die)

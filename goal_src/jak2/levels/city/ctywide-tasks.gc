@@ -201,7 +201,7 @@
   TASK_MANAGER_UPDATE_HOOK
   (lambda :behavior task-manager
     ()
-    (when (and (= (-> self sub-state) 1) (not (and *target* (focus-test? *target* pilot))))
+    (when (and (= (-> self sub-state) 1) (not (coop-piloting?))) ;; og:preserve-this coop
       (set! (-> self sound-id 0)
             (talker-spawn-func (-> *talker-speech* 46) *entity-pool* (target-pos 0) (the-as region #f))
             )
@@ -220,9 +220,9 @@
     (local-vars (v1-1 object))
     (until v1-1
       (suspend)
-      (set! v1-1 (and *target* (focus-test? *target* pilot)))
+      (set! v1-1 (coop-piloting?)) ;; og:preserve-this coop
       )
-    (set! (-> self slave 0) (-> *target* pilot vehicle))
+    (set! (-> self slave 0) (-> (coop-target-near (target-pos 0) #t) pilot vehicle)) ;; og:preserve-this coop
     (set! (-> self sub-state) (the-as uint 1))
     (while (or (not *target*) (focus-test? *target* dead teleporting))
       (suspend)
@@ -300,8 +300,8 @@
     (cond
       ((zero? (-> self sub-state))
        (cond
-         ((and *target* (focus-test? *target* pilot))
-          (let ((v1-8 (handle->process (-> *target* pilot vehicle))))
+         ((coop-piloting?) ;; og:preserve-this coop
+          (let ((v1-8 (handle->process (-> (coop-target-near (target-pos 0) #t) pilot vehicle))))
             (if (logtest? (rigid-body-object-flag flight-level-transition) (-> (the-as vehicle v1-8) flags))
                 (go-virtual complete)
                 )
@@ -313,7 +313,7 @@
          )
        )
       ((= (-> self sub-state) 1)
-       (if (not (and *target* (focus-test? *target* pilot)))
+       (if (not (coop-piloting?)) ;; og:preserve-this coop
            (go-virtual fail)
            )
        )
@@ -341,7 +341,7 @@
     (set! (-> self sound-id 0)
           (talker-spawn-func (-> *talker-speech* 36) *entity-pool* (target-pos 0) (the-as region #f))
           )
-    (while (let ((v1-15 (handle->process (-> *target* pilot vehicle))))
+    (while (let ((v1-15 (handle->process (-> (coop-target-near (target-pos 0) #t) pilot vehicle)))) ;; og:preserve-this coop
              (not (logtest? (rigid-body-object-flag flight-level-transition) (-> (the-as vehicle v1-15) flags)))
              )
       (suspend)
@@ -416,7 +416,7 @@
   (lambda :behavior task-manager
     ()
     (check-time self)
-    (let ((f0-0 (vector-vector-distance-squared (target-pos 0) (-> self end-pos))))
+    (let ((f0-0 (vector-vector-distance-squared (coop-pos-near (-> self end-pos)) (-> self end-pos)))) ;; og:preserve-this coop
       (if (>= (square 49152.0) f0-0)
           (go-virtual complete)
           )
@@ -433,7 +433,7 @@
     ()
     (local-vars (v1-7 symbol))
     (send-event *traffic-manager* 'set-target-level 1.0)
-    (until (or v1-7 (and *target* (focus-test? *target* pilot)))
+    (until (or v1-7 (coop-piloting?)) ;; og:preserve-this coop
       (suspend)
       (set! v1-7 (< (square 122880.0) (vector-vector-distance-squared (-> self begin-pos) (target-pos 0))))
       )
@@ -451,7 +451,7 @@
     ()
     (send-event *traffic-manager* 'decrease-alert-level 0)
     (send-event *traffic-manager* 'set-alert-duration (seconds 30))
-    (send-event *target* 'end-mode)
+    (coop-send-players 'end-mode) ;; og:preserve-this coop
     (set-setting! 'pilot #f 0.0 0)
     (set-time! (-> self state-time))
     (while (not (time-elapsed? (-> self state-time) (seconds 2)))
@@ -760,7 +760,7 @@
   (lambda :behavior task-manager
     ()
     (check-time self)
-    (let ((f0-0 (vector-vector-distance-squared (target-pos 0) (-> self end-pos))))
+    (let ((f0-0 (vector-vector-distance-squared (coop-pos-near (-> self end-pos)) (-> self end-pos)))) ;; og:preserve-this coop
       (if (>= (square 49152.0) f0-0)
           (go-virtual complete)
           )
@@ -787,7 +787,7 @@
   TASK_MANAGER_COMPLETE_HOOK
   (lambda :behavior task-manager
     ()
-    (send-event *target* 'end-mode)
+    (coop-send-players 'end-mode) ;; og:preserve-this coop
     (set-setting! 'pilot #f 0.0 0)
     (set-time! (-> self state-time))
     (while (not (time-elapsed? (-> self state-time) (seconds 2)))

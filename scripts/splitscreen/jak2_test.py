@@ -818,6 +818,71 @@ def test_mission_rules(pads):
         check(f"player {me} is back, nothing reset", len(s) == 2 and "death" not in s[1][0] + s[2][0] and after == NORMAL + ["0"], f"({s[1][0]}, {s[2][0]}, {after})")
 
 
+MANAGER = "(the-as task-manager (-> (the-as connection (-> *task-manager-engine* alive-list next0)) param1))"
+
+
+def test_city_missions(_pads):
+    """Player 2 reaches the goals the city's missions measure: two deliveries and a passenger. Player 1 only stands by."""
+    import jak2_missions as missions
+
+    def sub_state():
+        """The running mission's sub-state, -1 when it is over"""
+        m = re.search(r"@N (\d+)", ev(f"""(when (nonzero? (-> *task-manager-engine* length)) (let ((m {MANAGER}))
+          (if (and (-> m next-state) (= (-> m next-state name) 'active)) (format #t "@N ~D~%" (-> m sub-state)))))"""))
+        return int(m[1]) if m else -1
+
+    def reaches(limit, *wanted):
+        end = time.monotonic() + limit
+        while (now := sub_state()) not in wanted and time.monotonic() < end:
+            time.sleep(0.2)
+        return now in wanted, f"(sub-state {now})"
+
+    def move(*places):
+        """[(player, form of a vector, x, y, z in metres from it)], in the same frame; a driver takes the car along"""
+        ev("(begin " + "".join(f"""(let* ((p (coop-player-target {n - 1})) (v (new 'stack-no-clear 'vector))
+          (c (the-as vehicle (if (and (focus-test? p pilot) (nonzero? (-> p pilot))) (handle->process (-> p pilot vehicle)) #f))))
+          (set! (-> v quad) (-> {at} quad)) (+! (-> v x) (meters {x})) (+! (-> v y) (meters {y})) (+! (-> v z) (meters {z}))
+          (when c (set! (-> c rbody state position quad) (-> v quad)) (vector-reset! (-> c rbody state lin-momentum)))
+          (move-to-point! (-> p control) v))""" for n, at, x, y, z in places) + " 0)")
+
+    def drive(car):
+        ev(f"(begin (send-event (coop-player-target 1) 'change-mode 'pilot {car} 0 #f) 0)")
+
+    missions.start("city-krew-delivery")
+    bike = f"(-> (the-as process-drawable (handle->process (-> {MANAGER} slave 0))) root trans)"
+    move((1, bike, 1, 0, 0), (2, bike, 0, 0, 3))
+    drive(f"(handle->process (-> {MANAGER} slave 0))")
+    check("delivery: it is on the way when player 2 drives, player 1 beside it", *reaches(5, 0))
+    ev(f"(begin (set! (-> {MANAGER} end-pos quad) (-> {bike} quad)) 0)")
+    check("delivery: done when player 2 arrives", *reaches(5, -1))
+    missions.start("city-shuttle")
+    park("carb")
+    drive(PARKED)
+    time.sleep(2)
+    rider = f"(-> (the-as process-drawable (handle->process (-> {MANAGER} slave 0))) root trans)"
+    end = time.monotonic() + 8
+    while "@R #t" not in ev(f'(format #t "@R ~A~%" (if (handle->process (-> {MANAGER} slave 0)) #t #f))') and time.monotonic() < end:
+        time.sleep(0.3)
+    move((1, rider, 0, 1, 6), (2, rider, 5, 1.5, 0))
+    check("shuttle: the passenger gets into player 2's car", *reaches(15, 1))
+    move((1, rider, 0.5, 0, 0))
+    time.sleep(1.5)
+    check("shuttle: they stay in it, player 1 beside them", sub_state() == 1, f"(sub-state {sub_state()})")
+    move((1, "(-> *city-shuttle-info* 1 pos)", 0, 1, 6), (2, "(-> *city-shuttle-info* 1 pos)", 2, 1.5, 0))
+    check("shuttle: player 2 brings them to their stop", *reaches(15, 2))
+    missions.start("city-keira-delivery")
+    drive(f"(handle->process (-> {MANAGER} slave 0))")
+    time.sleep(2)
+    check("timed delivery: the clock starts when player 2 drives", "@T #t" in ev(f'(format #t "@T ~A~%" (nonzero? (-> {MANAGER} start-time)))'))
+    # the finish 11 m from player 2, away from player 1: its radius is 12 m
+    ev(f"""(let ((d (new 'stack-no-clear 'vector)) (p (-> (coop-player-target 1) control trans)))
+      (vector-! d p (-> (coop-player-target 0) control trans)) (set! (-> d y) 0.0) (vector-normalize! d (meters 11))
+      (vector+! (-> {MANAGER} end-pos) p d) 0)""")
+    check("timed delivery: done when only player 2 is there", *reaches(5, -1))
+    s = state()
+    check("both are still there", len(s) == 2, f"({s.get(1, ('gone',))[0]}, {s.get(2, ('gone',))[0]})")
+
+
 def huds():
     """{player: {hud piece: (is it shown, [its first three values])}}"""
     text = ev("""(let ((c (-> *hud-engine* alive-list next0)))
