@@ -548,6 +548,36 @@ def test_lift(pads):
         check("both are free", all(v[0] == "target-stance" for v in b.values()), [v[0] for v in b.values()])
 
 
+def test_airlock(pads):
+    """Player 2 leads from the atoll into the city. Both came through the lock before, so its doors are still open."""
+    def walk(player, a, b):
+        for i in range(int(abs(b - a))):
+            z = a + (i + 1) * (1 if b > a else -1)
+            ev(f"""(let* ((c (-> (coop-player-target {player - 1}) control)) (p (new 'stack 'vector))) (set! (-> p quad) (-> c trans quad))
+              (set! (-> p x) (meters 558.2)) (set! (-> p z) (meters {z})) (+! (-> p y) (meters 0.15)) (move-to-point! c p) 0)""")
+            time.sleep(0.08)
+
+    def is_open(door):
+        return "@open" in ev(f"""(let ((d (the-as process-drawable (process-by-ename "com-airlock-{door}")))) (format #t "@~A~%" (if d (-> d state name) #f)))""")
+
+    go("ctysluma-start")
+    go("atoll-airlock")
+    for i in (1, 2):
+        walk(i, -811, -845)
+    z = -845
+    for stop, door in ((-829, "outer-1"), (-825, "inner-18"), (-803, "inner-17")):
+        walk(2, z, stop)
+        z = stop
+        ok = any(is_open(door) or time.sleep(0.5) for _ in range(16))
+        check(f"player 2 leads: {door} opens", ok)
+        if not ok:
+            return
+    walk(2, z, -785)
+    time.sleep(3)
+    s = state()
+    check("the partner is through as well", len(s) == 2 and s[1][1][2] > -823, s)
+
+
 def test_distance(pads):
     """Too far apart: player 2 comes back beside player 1, or into the free seat of the vehicle they drive."""
     far, near = '(-> (get-continue-by-name *game-info* "ctysluma-alley") trans)', "(new 'static 'vector :x (meters 924.7) :y (meters 9) :z (meters 242.6) :w 1.0)"

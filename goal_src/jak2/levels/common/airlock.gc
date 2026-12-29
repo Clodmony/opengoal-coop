@@ -201,6 +201,10 @@
                (dist (check-crossing-distance self pos #f))
                (near (check-crossing-distance self (target-pos 0) #f))
                )
+          ;; both turned around while it was open: they come from the other side now
+          (if (and open? (< (meters 5) (fmin (fabs dist) (fabs near))) (= (< dist 0.0) (< near 0.0)))
+              (set! (-> self coop-from-back?) (< near 0.0))
+              )
           (when (or (not *target*) (focus-test? *target* dead inactive disable teleporting grabbed pilot)
                     (not (airlock-in-range? self (target-pos 0)))
                     (and open? (if (-> self coop-from-back?)
@@ -733,7 +737,7 @@
           (set! close? (or hidden? (= loaded 'unknown)))
           )
         )
-      (when (and close? (coop-airlock? self) (not (coop-airlock-together? #t)))
+      (when (and close? (coop-airlock? self) (not (coop-airlock-together? #t))) ;; og:preserve-this coop
         (set! close? #f)
         )
       (coop-switch-context prev)
