@@ -823,8 +823,9 @@ def test_mission_rules(pads):
 MANAGER = "(the-as task-manager (-> (the-as connection (-> *task-manager-engine* alive-list next0)) param1))"
 
 
-def test_city_missions(_pads):
-    """Player 2 reaches the goals the city's missions measure: two deliveries and a passenger. Player 1 only stands by."""
+def test_city_missions(pads):
+    """Player 2 reaches the goals the city's missions measure: two deliveries and a passenger. Player 1 only stands by.
+    Then player 2 races, with player 1 held at their side: a death and the end of the race free both."""
     import jak2_missions as missions
 
     def sub_state():
@@ -883,6 +884,47 @@ def test_city_missions(_pads):
     check("timed delivery: done when only player 2 is there", *reaches(5, -1))
     s = state()
     check("both are still there", len(s) == 2, f"({s.get(1, ('gone',))[0]}, {s.get(2, ('gone',))[0]})")
+
+    def racing(rider, limit=12):
+        """The race runs, this player rides and the other one is held at their side"""
+        end = time.monotonic() + limit
+        while time.monotonic() < end:
+            s = missions.status()
+            begun = "@R #t" in ev("(format #t \"@R ~A~%\" (if (logtest? (-> *race-state* flags) (race-flags begun)) #t #f))")
+            p = s["players"]
+            if (begun and not s["fail"] and len(p) == 2 and p[rider]["state"] == "target-pilot-stance"
+                    and p[3 - rider]["state"] == "target-grab" and max(abs(a - b) for a, b in zip(p[1]["pos"], p[2]["pos"])) < 5):
+                return True, ""
+            time.sleep(0.3)
+        return False, f"({missions.describe(s)})"
+
+    missions.start("stadium-race-class3")
+    bike = "(handle->process (-> *race-state* racer-array (-> *race-state* i-player) racer))"
+    end = time.monotonic() + 8
+    while "@B #t" not in ev(f'(format #t "@B ~A~%" (if {bike} #t #f))') and time.monotonic() < end:
+        time.sleep(0.3)
+    drive(bike)
+    check("race: player 2 rides, player 1 is held at their side", *racing(2))
+    kill(2, "instant-death")
+    end = time.monotonic() + 12
+    while missions.status()["message"] != 1 and time.monotonic() < end:
+        time.sleep(0.3)
+    press(pads[0], "cross")
+    check("race: it starts again after the racer's death", *racing(1))
+    missions.start("stadium-race-class3")
+    time.sleep(1)
+    drive(bike)
+    racing(2)
+    # the finish line, in first place
+    ev("""(let ((r (-> *race-state* racer-array (-> *race-state* i-player)))) (set! (-> r finish-count) 0)
+      (set! (-> r finish-time) (-> *race-state* current-time)) (logior! (-> r flags) (racer-flags finished)) 0)""")
+    time.sleep(1.5)
+    press(pads[0], "cross")
+    end = time.monotonic() + 5
+    while not missions.status()["movie"] and time.monotonic() < end:
+        time.sleep(0.2)
+    s, seen = missions.watch(20)
+    check("race: both stand after the scene that follows a win", seen["settled"] and not seen["died"], f"({missions.describe(s)})")
 
 
 def huds():
