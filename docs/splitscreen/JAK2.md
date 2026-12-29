@@ -78,6 +78,13 @@ a non-debug build, other hardware, two people.
   level-changing ride a free partner on the same landing comes aboard at departure. A world object that grabs a player
   runs with their globals until it lets go (`coop-note-grab`). Paired air locks, tubes, solo mech and Daxter sections
   and the flooded lock in the underport still need tests.
+- **Sections for one player**: while one player is in a mech, turret, tube or plays Daxter, the other is held, hidden and
+  carried along (`coop-hold-update`), and is beside them at the end. World objects, missions and regions run with that
+  player. Dying in such a section starts both again.
+- **Regions** run for both players (`coop-region-partner`). Player 2's pass skips scripts that load levels; an exit script
+  waits while the other player is inside.
+- **Actors**: with co-op all actors of a level exist; the PC port's list of exceptions needs a player within 60 m. Player 2
+  has their own 16k pool too (Daxter and the mech).
 - **City traffic** updates once per frame. A cell stays active near either player or in either camera's normal range;
   new traffic appears outside both views only. More than 40 m apart, each street leaves part of each type to the
   other. Guards share the alarm and remember each player's last sighting (`traffic-guard-status`).
@@ -87,7 +94,6 @@ a non-debug build, other hardware, two people.
 
 ## Known gaps
 
-- Deaths in the mech, the tube and as Daxter alone reset both players.
 - A goal a mission measures itself (`target-pos` in update hooks, such as Keira's delivery point) counts only player 1's
   position. Other grabs than scenes (doors, lifts, talks) hold only the player they grab.
 - No on-screen text for the passenger seat; the passenger sits like a driver.
