@@ -18,7 +18,7 @@ Last updated 2026-12-29 (missions, races and friendly fire merged; next: the own
   its finish, friendly fire during missions, Windows.
 - Two crashes of test games on 2026-12-29 (09:51, 09:56) are unexplained; none in the full test after them.
 - The package in the tools checkout, `builds/jak2-coop.tar.gz`, is from `cc63f2e2b`: without races for both, friendly
-  fire and the save reminder. `builds/jak2-city-save/` is a save in the city, to skip the prologue.
+  fire and the shared save folder. `builds/jak2-city-save/` is a save in the city, to skip the prologue.
 
 ## Owner decisions
 
@@ -31,9 +31,8 @@ Last updated 2026-12-29 (missions, races and friendly fire merged; next: the own
 
 ## Next
 
-1. One shared save folder: remove `coop-set-save-folder` and the save reminder, on its own branch.
-2. A new package, then the owner plays it. Fix what that finds.
-3. Later, small: the partner's Dark Jak skin colour (C++), a hint of who is player 1 and 2.
+1. A new package, then the owner plays it. Fix what that finds.
+2. Later, small: the partner's Dark Jak skin colour (C++), a hint of who is player 1 and 2.
 
 ## Working on it
 
