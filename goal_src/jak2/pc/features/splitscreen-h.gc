@@ -47,6 +47,10 @@
      )
   )
 
+;; Farther apart than this, player 2 is brought back. Measured in the city: ahead of player 1's camera, cars and
+;; citizens thin out from here on (no cars from 200 m, nobody from 275 m).
+(defconstant COOP_MAX_DISTANCE (meters 150))
+
 (declare-type continue-point basic)
 (define-extern *coop-continue* continue-point) ;; init-target's mark for a player who comes back beside the other one
 (define-extern coop-dies-alone? (function process symbol object))

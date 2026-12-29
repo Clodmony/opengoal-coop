@@ -452,7 +452,7 @@ def test_passenger(pads):
 
 
 def test_ridedeath(pads):
-    """A death while both ride one car: the passenger comes back once the driver stands, a dead driver beside the passenger."""
+    """A death while both ride one car: the passenger comes back into their seat, a dead driver beside the passenger."""
     for dead in (2, 1):
         go("ctysluma-start")
         park("carb")
@@ -468,8 +468,8 @@ def test_ridedeath(pads):
         kill(dead, "generic")
         time.sleep(5)
         if dead == 2:
-            s = state().get(1, ("gone",))[0]
-            check("the passenger dies: the driver stays in the car", s == "target-pilot-stance", s)
+            s = [state().get(i, ("gone",))[0] for i in (1, 2)]
+            check("the passenger dies: the driver stays in the car, they come back into it", s == ["target-pilot-stance"] * 2, s)
             press(pads[0], "triangle")
         s = standing(12, 1, 2)
         gap = dist({1: s[1]}, {1: s[2]}, 1) if len(s) == 2 else -1
@@ -479,6 +479,99 @@ def test_ridedeath(pads):
               f"({gap:.1f} m apart, {[v[0] for v in s.values()]})")
         after = settings()
         check(f"the {who} dies: nothing reset, settings back", after == NORMAL + [deaths], f"({deaths}: {after})")
+
+
+def test_distance(pads):
+    """Too far apart: player 2 comes back beside player 1, or into the free seat of the vehicle they drive."""
+    far, near = '(-> (get-continue-by-name *game-info* "ctysluma-alley") trans)', "(new 'static 'vector :x (meters 924.7) :y (meters 9) :z (meters 242.6) :w 1.0)"
+    move = lambda player, to: ev(f"(begin (move-to-point! (-> (coop-player-target {player - 1}) control) {to}) 0)")  # noqa: E731
+    name = lambda s, i: s.get(i, ("gone",))[0]  # noqa: E731
+
+    def back(what, a, want="target-stance", most=3.0, limit=4):
+        """Player 2 comes back to player 1, who stays; in time, a fall and a death would take longer on foot"""
+        end = time.monotonic() + limit
+        while True:
+            s = state()
+            gap = dist({1: s[1]}, {1: s[2]}, 1) if len(s) == 2 else -1
+            ok = name(s, 2) == want and 0 <= gap < most
+            if ok or time.monotonic() > end:
+                break
+            time.sleep(0.2)
+        check(what, ok and 0 <= dist(a, s, 1) < 1, f"({gap:.1f} m apart, {name(s, 2)}, player 1 moved {dist(a, s, 1):.1f} m)")
+
+    def stays(what, wait_for=2.0):
+        time.sleep(wait_for)
+        s = state()
+        gap = dist({1: s[1]}, {1: s[2]}, 1) if len(s) == 2 else -1
+        check(what, gap > 130, f"({gap:.1f} m apart, {name(s, 2)})")
+
+    go("ctysluma-start")
+    a = state()
+    move(2, near)
+    stays("138 m apart: player 2 stays where they are")
+    ev("(begin (set-master-mode 'pause) 0)")
+    move(2, far)
+    stays("paused: nobody is moved", 1.0)
+    move(2, near)
+    ev("(begin (set-master-mode 'game) 0)")
+    time.sleep(0.3)
+    ev("(begin (send-event (coop-player-target 0) 'change-mode 'grab #t) 0)")
+    time.sleep(0.3)
+    move(2, far)
+    stays("player 1 in a scene: nobody is moved", 1.5)
+    ev("(begin (send-event (coop-player-target 0) 'end-mode) 0)")
+    back("220 m apart: player 2 is brought back", a)
+    ev("(begin (deactivate (coop-player-target 1)) 0)")
+    back("player 2 is gone: comes back", a)
+    ev(f"""(let ((c (-> (coop-player-target 0) control)) (up (new 'stack 'vector))) (set! (-> up quad) (-> c trans quad))
+      (+! (-> up y) (meters 14)) (move-to-point! c up) (move-to-point! (-> (coop-player-target 1) control) {far}) 0)""")
+    back("player 1 falls from 14 m: player 2 is brought back to the ground", a)
+
+    ev("(begin (send-event (coop-player-target 1) 'change-mode 'pilot #f (vehicle-type bikea)) 0)")
+    time.sleep(3)
+    check("player 2 drives", name(state(), 2) == "target-pilot-stance", name(state(), 2))
+    move(1, far)
+    time.sleep(0.3)
+    back("player 2 drives, player 1 on foot: brought back on foot", state())
+
+    go("ctysluma-start")
+    park("carb")
+    ev("(begin (send-event (coop-player-target 0) 'change-mode 'pilot *coop-parked-car* 0 #f) 0)")
+    time.sleep(3)
+    a = state()
+    move(2, far)
+    back("player 1 drives: player 2 comes into the free seat", a, "target-pilot-stance")
+    pads[0].button("cross", True)
+    time.sleep(1.5)
+    pads[0].button("cross", False)
+    b = state()
+    check("pad 1 drives both", dist(a, b, 1) > 5 and dist(a, b, 2) > 5, f"({dist(a, b, 1):.1f} m, {dist(a, b, 2):.1f} m)")
+    time.sleep(2)
+    press(pads[1], "triangle")
+    time.sleep(3)
+    check("player 2 gets out", "pilot" not in name(state(), 2) and name(state(), 1) == "target-pilot-stance", (name(state(), 1), name(state(), 2)))
+
+    go("ctysluma-start")
+    move(2, near)
+    time.sleep(0.5)
+    for i in (0, 1):
+        ev(f"(begin (send-event (coop-player-target {i}) 'change-mode 'pilot #f (vehicle-type bikea)) 0)")
+    time.sleep(3)
+    a = state()
+    check("both drive a bike", [name(a, i) for i in (1, 2)] == ["target-pilot-stance"] * 2, [name(a, i) for i in (1, 2)])
+    ev("""(let ((v (the-as vehicle (handle->process (-> (coop-player-target 1) pilot vehicle))))) (define *coop-bike* v)
+      (+! (-> v rbody state position x) (meters -30)) 0)""")
+    back("both drive, no free seat: player 2 is on foot below player 1", a, most=8)
+    bike = lambda: [float(v) for v in re.search(rf"@V {F} {F}", ev("""(format #t "@V ~M ~M~%"
+      (-> *coop-bike* root trans x) (-> *coop-bike* root trans z))""")).groups()]
+    c = bike()
+    pads[0].button("cross", True)
+    time.sleep(1.5)
+    pads[0].button("cross", False)
+    d, b = bike(), state()
+    moved = sum((x - y) ** 2 for x, y in zip(c, d)) ** 0.5
+    check("pad 1 drives player 1's bike, the one left behind stands", dist(a, b, 1) > 5 and moved < 3,
+          f"({dist(a, b, 1):.1f} m, left bike {moved:.1f} m)")
 
 
 TESTS = {k[5:]: v for k, v in list(globals().items()) if k.startswith("test_")}
