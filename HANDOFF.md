@@ -42,6 +42,9 @@ Owner decisions:
   after the owner's playtest. Label the Windows build untested (no tester). No macOS version for now (#196).
 - Music, hints and checkpoints keep following player 1.
 - #178: fix all three checks in one small PR.
+- Saves, both games (2026-12-29): one save list for playing alone and together, no `saves/coop`; co-op starts
+  from the main menu; either player drops in and out and the game goes on in the same slot; a save that was played
+  together shows a small co-op mark, which blocks nothing. The co-op saves already made are copied over, never lost.
 - Players extracting their level data again and shipping the ffmpeg libraries are fine (#184).
 - #8: one controller worked as far as the owner remembers; the second controller is still open.
 - The playtest and with it v0.2.0 are postponed, no date. Jak 2 is worked on before the release, on
