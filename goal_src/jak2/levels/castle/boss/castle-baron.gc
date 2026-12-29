@@ -2732,6 +2732,7 @@
     (logclear! (-> self nav flags) (nav-control-flag update-heading-from-facing))
     )
   :exit (behavior ()
+    (coop-unpin) ;; og:preserve-this coop
     (if (logtest? (enemy-flag enemy-flag43) (-> self enemy-flags))
         (logior! (-> self nav flags) (nav-control-flag update-heading-from-facing))
         (logclear! (-> self nav flags) (nav-control-flag update-heading-from-facing))
