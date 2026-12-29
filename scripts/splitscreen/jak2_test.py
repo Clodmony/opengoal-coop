@@ -1470,6 +1470,7 @@ def test_moves(pads):
         ev(f"(let ((prev (coop-switch-context {me - 1}))) (set! (-> *game-info* eco-pill-dark) {amount}) (coop-switch-context prev) 0)")
 
     alone = lambda a, b, p: a[p][1:3] == b[p][1:3]  # no damage, no attack taken  # noqa: E731
+    ev("(begin (set! (-> *pc-settings* coop-friendly-fire?) #f) 0)")  # test_friendly_fire has it on
     go("atoll-start")
     ev("""(begin (coop-stop) (logior! (-> *game-info* features) (game-feature gun gun-red gun-yellow gun-blue gun-dark darkjak darkjak-bomb0))
       (dotimes (i 4) (set! (-> *game-info* gun-ammo i) 5.0)) (coop-start) 0)""")
@@ -1573,6 +1574,7 @@ def test_moves(pads):
         press(pads[me - 1], "r2")
         p = until(lambda p: not p[me][5], 4)
         check(f"player {me} gets off the board", not p[me][5] and p[3 - me][5] == 2 - me, p)
+    ev("(begin (set! (-> *pc-settings* coop-friendly-fire?) #t) 0)")
 
 
 def test_menu(pads):
@@ -1606,6 +1608,15 @@ def test_menu(pads):
     check("on: co-op runs after the menu", players() == "#t #t #f", players())
     during = choose(2)
     check("off and on again: co-op just goes on", (during, players()) == ("#t #t #t", "#t #t #f"), f"{during} -> {players()}")
+    ev("(begin (activate-progress *dproc* 'game-options) (set-master-mode 'progress) 0)")
+    time.sleep(2.5)
+    tap(*["down"] * 7, "cross", *["down"] * 5, "cross", "right", "cross")
+    off = "@F #f" in ev('(format #t "@F ~A~%" (-> *pc-settings* coop-friendly-fire?))')
+    kept = "(coop-friendly-fire? #f)" in open(f"{RUN}/config/OpenGOAL/jak2/settings/pc-settings.gc").read()
+    tap("cross", "right", "cross", "start")
+    time.sleep(4)
+    on = "@F #t" in ev('(format #t "@F ~A~%" (-> *pc-settings* coop-friendly-fire?))')
+    check("friendly fire: switched off and on, kept in the settings file", off and kept and on, (off, kept, on))
     during = choose(1)
     check("off: co-op ends after the menu", (during, players()) == ("#t #t #t", "#f #f #f"), f"{during} -> {players()}")
 
@@ -1744,6 +1755,67 @@ def test_swap(pads):
     replug(0)  # as open_pads left them: player 1's pad connected last, so it has port 0 without co-op
 
 
+def test_friendly_fire(pads):
+    """A player's attack or shot costs the other one a normal hit and pushes them away; nothing with the option off."""
+    def setting(on):
+        ev(f"(begin (set! (-> *pc-settings* coop-friendly-fire?) {on}) 0)")
+
+    def attack(me, metres, act, wait=1.0):
+        """Both back at the start, the partner this far in front of the one who acts: (health the partner lost, metres
+        they were moved, health the attacker lost)"""
+        standing(8, 3 - me)
+        ev(f"""(let ((a (-> (coop-player-target {me - 1}) control)) (v (-> (coop-player-target {2 - me}) control)) (d (new 'stack 'vector)))
+          (move-to-point! a *coop-test-pos*) (quaternion-copy! (-> a quat-for-control) *coop-test-quat*) (rot->dir-targ! a)
+          (vector-z-quaternion! d *coop-test-quat*) (vector-xz-normalize! d (meters {metres})) (vector+! d d *coop-test-pos*)
+          (move-to-point! v d) (vector-reset! (-> v transv)) (vector-reset! (-> a transv))
+          (dotimes (i 2) (let ((p (coop-player-target i))) (set! (-> p fact health) 8.0)
+            (logclear! (-> p state-flags) (state-flags tinvul1 tinvul2)))) 0)""")
+        time.sleep(0.4)
+        a = state()
+        act(pads[me - 1])
+        time.sleep(wait)
+        b, h = state(), [float(v) for v in re.findall("@H " + F, ev(
+            '(dotimes (i 2) (format #t "@H ~f~%" (-> (coop-player-target i) fact health)))'))]
+        x, z = (b[3 - me][1][k] - a[3 - me][1][k] for k in (0, 2))
+        return 8.0 - h[2 - me], round((x * x + z * z) ** 0.5, 2), 8.0 - h[me - 1]
+
+    def gun(me, colour):
+        ev(f"(begin (send-event (coop-player-target {me - 1}) 'change-mode 'gun #f (pickup-type gun-{colour})) 0)")
+        time.sleep(1.2)
+
+    def no_gun(me):
+        ev(f"(begin (send-event (coop-player-target {me - 1}) 'end-mode) 0)")
+        time.sleep(0.8)
+
+    punch, spin, fire = (lambda pad, b=b: press(pad, b) for b in ("square", "circle", "r1"))
+    go("atoll-start")
+    ev("""(begin (define *coop-test-pos* (new 'global 'vector)) (define *coop-test-quat* (new 'global 'quaternion))
+      (set! (-> *coop-test-pos* quad) (-> (coop-player-target 0) control trans quad))
+      (quaternion-copy! *coop-test-quat* (-> (coop-player-target 0) control quat-for-control))
+      (logior! (-> *game-info* features) (game-feature gun gun-red gun-yellow gun-blue gun-dark))
+      (dotimes (i 2) (let ((prev (coop-switch-context i))) (dotimes (j 4) (set! (-> *game-info* gun-ammo j) 50.0)) (coop-switch-context prev))) 0)""")
+    kept = "#f" not in ev('(format #t "@F ~A~%" (-> *pc-settings* coop-friendly-fire?))')
+    check("friendly fire: on by default", kept)
+    try:
+        for name, me, metres, act in (("punch", 1, 1.5, punch), ("punch", 2, 1.5, punch), ("spin", 1, 1.5, spin)):
+            lost, pushed, own = attack(me, metres, act)
+            check(f"friendly fire: player {me}'s {name}", (lost, own) == (2, 0) and pushed > 1, (lost, pushed, own))
+        for colour, metres in (("yellow", 6), ("red", 4), ("blue", 6), ("dark", 6)):
+            gun(1, colour)
+            lost, pushed, own = attack(1, metres, fire, 2.5 if colour == "dark" else 1)
+            check(f"friendly fire: the {colour} gun", (lost, own) == (2, 0) and pushed > 1, (lost, pushed, own))
+        setting("#f")
+        time.sleep(0.2)
+        gun(1, "yellow")
+        lost, pushed, own = attack(1, 6, fire)
+        check("friendly fire off: a shot does nothing", lost == 0 and own == 0 and pushed < 0.5, (lost, pushed, own))
+        no_gun(1)
+        lost, pushed, own = attack(1, 1.5, punch)
+        check("friendly fire off: a punch does nothing", lost == 0 and own == 0 and pushed < 0.5, (lost, pushed, own))
+    finally:
+        setting("#t")
+
+
 def test_saves(pads):
     """Co-op saves go to saves/coop; the normal saves stay as they are, also after co-op stops."""
     root = f"{RUN}/config/OpenGOAL/jak2/saves"
@@ -1768,6 +1840,13 @@ def test_saves(pads):
         return re.search(r"@S (\S+ \S+)", ev("""(format #t "@S ~D ~A~%" (-> *game-info* auto-save-which)
           (-> *setting-control* user-current auto-save))"""))[1]
 
+    def reminded(limit=0.0):
+        """Does the text "Auto-save is off" still have to be shown, or is it on the screen? Waits until it is gone, at most limit"""
+        end = time.monotonic() + limit
+        while (here := "@R #t" in ev('(format #t "@R ~A~%" (if (process-by-name "coop-save-hint" *default-pool*) #t #f))')) and time.monotonic() < end:
+            time.sleep(0.2)
+        return here
+
     go("atoll-start")
     # the first auto-save of a game asks "Continue" and waits
     ev("(begin (coop-stop) (set! (-> *game-info* auto-save-count) 1) 0)")
@@ -1777,10 +1856,12 @@ def test_saves(pads):
     ev("(begin (coop-start) 0)")
     time.sleep(2)
     check("saves: co-op starts with auto-save off", auto() == "-1 #f", auto())
+    check("saves: co-op start, the reminder is there", reminded())
     normal, coop = save("(auto-save-command 'auto-save 0 0 *default-pool* #f)")
     check("saves: co-op start, the game's auto-save writes nothing", not normal and not coop, (normal, coop))
     normal, coop = save()
     check("saves: with co-op, only saves/coop", coop and not normal, (normal, coop))
+    check("saves: a slot is picked, no reminder any more", not reminded())
     gems = lambda v="": ev(f'(begin {v} (format #t "@K ~f~%" (-> *game-info* gem)))')  # noqa: E731
     gems("(set! (-> *game-info* gem) 77.0)")
     save()
@@ -1791,8 +1872,11 @@ def test_saves(pads):
     k = gems()
     check("saves: a co-op save loads with both players", back and "@K 77" in k and "@A #t" in ev('(format #t "@A ~A~%" (coop-active?))'), (k[:12], state()))
     ev("(begin (coop-stop) 0)")
+    start = time.monotonic()
     time.sleep(1)
     check("saves: co-op stops with auto-save off", auto() == "-1 #f", auto())
+    gone, took = not reminded(12), time.monotonic() - start
+    check("saves: co-op stop, the reminder is there for 6 seconds", gone and 5 < took < 8, took)
     normal, coop = save()
     check("saves: after co-op, only the normal slot", normal and not coop, (normal, coop))
     ev("(begin (coop-start) 0)")
@@ -1801,6 +1885,7 @@ def test_saves(pads):
     time.sleep(8)
     off = ev('(format #t "@A ~A~%" (coop-active?))')
     check("saves: co-op ends at the title", "@A #f" in off, off)
+    check("saves: no reminder at the title", not reminded())
 
 
 TESTS = {k[5:]: v for k, v in list(globals().items()) if k.startswith("test_")}

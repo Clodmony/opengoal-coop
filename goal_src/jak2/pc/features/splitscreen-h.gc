@@ -141,3 +141,8 @@
 (declare-type dma-buffer basic)
 (define-extern coop-draw-hud (function hud none))
 (define-extern coop-add-hud-icon (function process-drawable draw-control float dma-buffer none))
+(declare-type touching-shapes-entry structure)
+(define-extern coop-hits-partner? (function process process object))
+(define-extern coop-shot-spec (function process uint)) ;; a collide-spec, which is defined later
+(define-extern coop-player-attack (function process process touching-shapes-entry symbol))
+(define-extern coop-blast-partner (function process vector none))

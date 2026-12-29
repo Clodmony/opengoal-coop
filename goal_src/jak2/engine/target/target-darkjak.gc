@@ -1127,6 +1127,7 @@
       (activate! *camera-smush-control* 819.2 15 75 1.0 0.9 (-> *display* camera-clock))
       (target-start-attack)
       (target-danger-set! 'bomb #f)
+      (coop-blast-partner self (-> self control trans)) ;; og:preserve-this coop
       (let ((sv-80 (vector<-cspace! (new 'stack-no-clear 'vector) (joint-node jakb-lod0-jg sk_lhand))))
         (let ((sv-84 (lambda :behavior target
                        ()
@@ -1628,6 +1629,7 @@
                   327680.0
                   )
               )
+        (coop-blast-partner self (-> self control trans)) ;; og:preserve-this coop
         (set! sv-40 (fill-actor-list-for-sphere *actor-hash* sv-56 (-> sv-32 data) (-> sv-32 allocated-length)))
         (set! (-> sv-32 length) sv-40)
         (countdown (s5-0 sv-40)

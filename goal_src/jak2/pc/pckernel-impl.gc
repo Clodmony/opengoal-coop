@@ -93,6 +93,7 @@
    (fast-elevator? symbol)
    (fast-progress? symbol)
    (minimap-force-north   symbol)
+   (coop-friendly-fire?   symbol) ;; og:preserve-this coop
 
    (stats   statistics)
 
@@ -151,6 +152,7 @@
   (false! (-> obj fast-progress?))
   (true! (-> obj smooth-minimap?))
   (false! (-> obj minimap-force-north))
+  (true! (-> obj coop-friendly-fire?)) ;; og:preserve-this coop
   (false! (-> obj hires-clouds?))
   (set! (-> obj speedrunner-mode-custom-bind) 0)
 
