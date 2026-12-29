@@ -549,6 +549,17 @@ This gives us more freedom to write code how we want.
           (if val (pc-coop-swap-players!))
           (none))))
 
+(defmacro misc-options-pc-coop-friendly-fire ()
+  `(new 'static 'menu-generic-boolean-option
+        :name (text-id progress-coop-friendly-fire)
+        :truthy-text (text-id progress-on)
+        :falsey-text (text-id progress-off)
+        :should-disable? (lambda () (not (coop-active?)))
+        :get-value-fn (lambda () (-> *pc-settings* coop-friendly-fire?))
+        :on-confirm (lambda ((val symbol))
+          (set! (-> *pc-settings* coop-friendly-fire?) val)
+          (pc-settings-save))))
+
 (define *game-options-pc*
   (progress-new-generic-scrolling-page (text-id progress-root-game-options)
     (game-options-pc-input-options)
@@ -563,7 +574,8 @@ This gives us more freedom to write code how we want.
       (misc-options-pc-speedrunner-mode)
       (misc-options-pc-fast-progress)
       (misc-options-pc-local-coop) ;; og:preserve-this coop
-      (misc-options-pc-swap-pads)))) ;; og:preserve-this coop
+      (misc-options-pc-swap-pads) ;; og:preserve-this coop
+      (misc-options-pc-coop-friendly-fire)))) ;; og:preserve-this coop
 
 (define *game-options-title-pc*
   (progress-new-generic-scrolling-page (text-id progress-root-game-options)

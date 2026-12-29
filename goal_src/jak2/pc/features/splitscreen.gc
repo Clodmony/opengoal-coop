@@ -981,6 +981,139 @@
   (none)
   )
 
+;;;;;;;;;;;;;;;;;;;;;;;;
+;; friendly fire
+;;;;;;;;;;;;;;;;;;;;;;;;
+
+;; The players walk through each other. Only attacks and shots look for the partner's body: each player's has a
+;; collide-spec of its own, so that nobody is hit by their own shot.
+
+;; the dark gun's blast radius. Dark Jak's bomb reaches enemies 80 m away: the partner would never escape it
+(defconstant COOP_BLAST_RADIUS (meters 10))
+
+(define *coop-contact?* #f) ;; can the players hit each other now?
+
+(defmacro coop-player-spec (idx)
+  `(if (zero? ,idx) (collide-spec unknown-27) (collide-spec unknown-28)))
+
+(defun coop-can-be-hit? ((tgt target))
+  "Not while held, dying, spawning or riding, or while the game has switched tgt's collision off."
+  (and tgt
+       (-> tgt state)
+       (not (focus-test? tgt dead teleporting grabbed pilot pilot-riding mech indax tube))
+       (!= (-> tgt state name) 'target-turret-get-on)
+       (!= (-> tgt state name) 'target-turret-stance)
+       (logtest? (-> tgt control root-prim prim-core collide-with) (collide-spec backgnd))
+       )
+  )
+
+(defun coop-contact-update ()
+  "Once per frame: let the players' attacks and shots find the other one, or not."
+  (set! *coop-contact?* (the-as symbol (and (-> *pc-settings* coop-friendly-fire?)
+                                            (not *scene-player*)
+                                            (not (movie?))
+                                            (< (-> *coop-hold* solo) 0)
+                                            (not (coop-mission-failing?))
+                                            (coop-can-be-hit? (coop-player-target 0))
+                                            (coop-can-be-hit? (coop-player-target 1))
+                                            )
+                                )
+        )
+  (dotimes (i 2)
+    (let ((tgt (coop-player-target i))
+          (partner (coop-player-spec (- 1 i)))
+          )
+      (when tgt
+        (let ((root (-> tgt control root-prim prim-core)))
+          (logclear! (-> root collide-as) (coop-player-spec i))
+          (logclear! (-> root collide-with) partner)
+          (if *coop-contact?*
+              (logior! (-> root collide-as) (coop-player-spec i))
+              )
+          ;; not without an attack: other checks use the root's too, e.g. for the room above the hoverboard
+          (if (and *coop-contact?* (focus-test? tgt dangerous))
+              (logior! (-> root collide-with) partner)
+              )
+          )
+        (dotimes (j 3)
+          (let ((body (-> tgt control collision-spheres j prim-core)))
+            (logclear! (-> body collide-as) (coop-player-spec i))
+            (if *coop-contact?*
+                (logior! (-> body collide-as) (coop-player-spec i))
+                )
+            )
+          )
+        ;; the spheres of an attack, which are in use when they collide with anything
+        (dotimes (j 4)
+          (let ((danger (-> tgt control collision-spheres (+ j 6) prim-core)))
+            (logclear! (-> danger collide-with) partner)
+            (if (and *coop-contact?* (nonzero? (-> danger collide-with)))
+                (logior! (-> danger collide-with) partner)
+                )
+            )
+          )
+        )
+      )
+    )
+  (none)
+  )
+
+(defun coop-shot-spec ((shot process))
+  "What a gun's shot collides with besides the usual: the partner of the player who fires it."
+  (let ((owner (if (coop-active?) (coop-owner-player shot) -1)))
+    (the-as uint (if (< owner 0) (collide-spec) (coop-player-spec (- 1 owner))))
+    )
+  )
+
+(defun coop-hits-partner? ((victim process) (attacker process))
+  "Is this an attack or a shot of one player on the other?"
+  (and (coop-active?) victim (= (-> victim type) target) (>= (coop-owner-player attacker) 0))
+  )
+
+(defun coop-player-attack ((victim process) (attacker process) (touch touching-shapes-entry))
+  "A player's attack or shot reaches the other one, who is hit like by an enemy: the usual damage, knocked away from
+   the attacker, then safe for the usual time. #t if it counts."
+  (let ((v (the-as target victim))
+        (a (coop-player-target (coop-owner-player attacker)))
+        )
+    (when (and *coop-contact?* a (!= a v) (coop-can-be-hit? v))
+      (let ((dir (vector-! (new 'stack-no-clear 'vector) (-> v control trans) (-> a control trans))))
+        (if (< (vector-xz-length dir) (meters 0.1))
+            (vector-z-quaternion! dir (-> a control quat-for-control))
+            )
+        (vector-xz-normalize! dir (meters 2))
+        (set! (-> dir y) (meters 1.5))
+        (if (send-event v 'attack touch (static-attack-info ((id (new-attack-id))
+                                                             (mode 'generic)
+                                                             (vector dir)
+                                                             (shove-back (meters 2))
+                                                             (shove-up (meters 1.5))
+                                                             (attacker (process->handle a))
+                                                             )
+                                                            )
+                        )
+            (begin
+              (format 0 "[coop] player ~D hits player ~D~%" (+ 1 (coop-owner-player a)) (+ 1 (coop-owner-player v)))
+              #t
+              )
+            )
+        )
+      )
+    )
+  )
+
+(defun coop-blast-partner ((attacker process) (pos vector))
+  "The blasts that look for enemies in reach, the dark gun's and Dark Jak's bomb, hit the partner too."
+  (let* ((owner (if *coop-contact?* (coop-owner-player attacker) -1))
+         (partner (if (>= owner 0) (coop-player-target (- 1 owner))))
+         )
+    (if (and partner (< (vector-vector-distance pos (-> partner control trans)) COOP_BLAST_RADIUS))
+        (coop-player-attack partner attacker (the-as touching-shapes-entry #f))
+        )
+    )
+  (none)
+  )
+
 (defun coop-leash-loop ()
   "While co-op runs: player 2 comes back beside player 1 when they are too far apart, when a scene has moved
    player 1, or when they are gone. Not while either is dead, travels or is in a scene, and only once there is
@@ -988,6 +1121,7 @@
   (let ((pos (new 'stack-no-clear 'vector)))
     (while (coop-active?)
       (coop-hold-update)
+      (coop-contact-update)
       (let ((p1 (coop-player-target 0))
             (p2 (coop-player-target 1))
             )
@@ -1314,6 +1448,43 @@
   (coop-stop)
   )
 
+(defun coop-draw-save-hint ()
+  (let ((font (new 'stack 'font-context *font-default-matrix* 46 290 0.0 (font-color default) (font-flags shadow kerning))))
+    (set-width! font 420)
+    (set-height! font 110)
+    (set-scale! font (if (= (-> *coop* views) 2) 0.6 0.8))
+    (set! (-> font flags) (font-flags shadow kerning middle large))
+    (print-game-text (lookup-text! *common-text* (text-id coop-auto-save-off) #f) font #f 44 (bucket-id progress))
+    )
+  (none)
+  )
+
+(defbehavior coop-save-hint process ()
+  "Once per switch of co-op, for 6 seconds of play: auto-save is off. Ends when a slot is picked, or at the title."
+  (let ((id (add-process *gui-control* self (gui-channel message) (gui-action play) "coop-save-hint" 81920.0 0))
+        (shown 0.0)
+        )
+    (while (and (< shown 6.0)
+                (= (-> *game-info* auto-save-which) -1)
+                (not (logtest? (-> *game-info* current-continue flags) (continue-flags title)))
+                )
+      (when (and (= *master-mode* 'game)
+                 (not *progress-process*)
+                 (not *scene-player*)
+                 (not (movie?))
+                 *target*
+                 (not (focus-test? *target* dead teleporting grabbed))
+                 (= (get-status *gui-control* id) (gui-status active))
+                 )
+        (coop-draw-save-hint)
+        (+! shown (seconds-per-frame))
+        )
+      (suspend)
+      )
+    )
+  (none)
+  )
+
 (defun coop-set-save-folder ((name string))
   "Co-op saves go to their own folder (saves/coop), so the normal saves are never overwritten. A running auto-save
    is stopped first, and auto-save stays off until a slot is picked again: the remembered slot is the other folder's."
@@ -1324,6 +1495,8 @@
     (pc-set-memcard-namespace! name)
     (set! (-> *game-info* auto-save-which) -1)
     (set! (-> *setting-control* user-default auto-save) #f)
+    (kill-by-name "coop-save-hint" *default-pool*)
+    (process-spawn-function process coop-save-hint :name "coop-save-hint")
     )
   (none)
   )
@@ -1388,6 +1561,7 @@
     (when (and *target* (= *target* (handle->process (-> *coop-hold* player))))
       (coop-release-partner *coop-hold*)
       )
+    (set! *coop-contact?* #f)
     (coop-unpin) ;; og:preserve-this coop: a still-live boss or host cannot keep the departing player's pin
     (set! (-> *coop-hold* solo) -1)
     (set! *player-context-for-process* (the-as (function process int) #f))
