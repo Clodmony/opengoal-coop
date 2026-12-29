@@ -1117,6 +1117,11 @@
       (('can-close-door?)
        #t
        )
+      ;; og:preserve-this coop: co-op was stopped during player 2's course
+      (('coop-player-gone)
+       ((-> (method-of-type training-manager end-course) exit))
+       (training-manager-method-28 self)
+       )
       )
     )
   :enter (behavior ()

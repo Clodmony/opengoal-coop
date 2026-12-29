@@ -1546,8 +1546,9 @@
          (mode (cond ((= arg1 #t) #f) ((= arg1 'dead) 'dead) (else #t)))
          (result (the-as symbol (if proc (send-event proc 'change-mode 'grab mode))))
          )
-    ;; og:preserve-this coop: a #t argument only asks whether a grab would work.
-    (when (and (coop-active?) mode result (= proc *target*))
+    ;; og:preserve-this coop: a #t argument only asks whether a grab would work. Noted without co-op too: it may start
+    ;; during the grab, and then the object must not go over to player 2 and leave player 1 grabbed.
+    (when (and mode result (= proc *target*))
       (coop-note-grab self)
       )
     result
