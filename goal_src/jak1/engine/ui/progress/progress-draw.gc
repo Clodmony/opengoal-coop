@@ -404,6 +404,16 @@
                                 s4-1
                                 22)
                (print-game-text "OLD SAVE GAME" arg0 #f s4-1 22))
+             ;; og:preserve-this coop: a save that was played in co-op says so
+             (when (nonzero? (-> s3-3 file s1-0 blind-data-int8 60))
+               (let ((name-x (-> arg0 origin x))
+                     (name-flags (-> arg0 flags)))
+                 (set-scale! arg0 0.4)
+                 (set! (-> arg0 flags) (font-flags shadow kerning right middle-vert large))
+                 (set! (-> arg0 origin x) (the float (- 352 (-> this left-x-offset))))
+                 (print-game-text (lookup-text! *common-text* (text-id local-coop-mark) #f) arg0 #f s4-1 22)
+                 (set! (-> arg0 origin x) name-x)
+                 (set! (-> arg0 flags) name-flags)))
              (let ((a0-28 arg0)) (set! (-> a0-28 color) (font-color progress-memcard)))
              (cond
                ((or (>= (seconds 2) (- (-> *display* real-frame-counter) (-> this last-option-index-change)))

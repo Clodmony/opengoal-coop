@@ -16,12 +16,12 @@ This is an unofficial fork of [OpenGOAL](https://github.com/open-goal/jak-projec
 
 ## Playing together
 
-- **Title screen > Local co-op > New co-op game** (or *Load co-op game*). On the join screen, player 2 presses any button on their controller.
+- **Title screen > Local co-op > New game** (or *Load game*). On the join screen, player 2 presses any button on their controller.
 - Or join during a game: Options > Game Options > Misc Options > Local co-op.
 - Each half of the screen is marked **P1** (blue) or **P2** (orange). The split can be side by side or top/bottom.
 - A player who falls comes back next to the other one; only when both are down does the game go back to the checkpoint.
 - Every part of the game is adapted for two players and tested with scripted play, including the zoomer and flut flut sections, the minigames and the bosses. No area has been played start to end in co-op yet, so expect rough edges. Options: friendly fire (on by default), "every ring for both" in Precursor Basin, tougher bosses.
-- Co-op saves are kept apart from single-player saves.
+- One save list for playing alone and together. Player 2 can join or leave at any time; a save that was played together shows a small "Co-op".
 
 Not tested yet: full playthroughs of each area in co-op, two people with real controllers, Windows, macOS, and installing through the launcher's own UI. Known limitations are listed in [COMPATIBILITY.md](docs/splitscreen/COMPATIBILITY.md).
 

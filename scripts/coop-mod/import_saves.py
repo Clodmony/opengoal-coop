@@ -10,10 +10,9 @@ saves of the Jak 1 you played before. This script copies them over:
     to    <launcher install>/features/jak1/mods/<source>/_settings/<mod>/OpenGOAL/jak1/saves/<save folder>/
           (the install folder comes from the launcher's settings.json)
 
-In the mod, load the save from the normal "Load game" menu, then turn co-op on (Options > Game
-Options > Misc Options > Local co-op). Co-op saves stay in their own folder (saves/coop/) and are
-never touched by this script. Existing saves in the mod are only replaced with --force (the old file
-is kept as <name>.bak, then .bak2, .bak3, ...).
+In the mod, load the save from "Load game", or from "Local co-op" > "Load game" to go on with it
+together. The co-op saves of older versions of the mod (saves/coop/) are never touched by this script.
+Existing saves in the mod are only replaced with --force (the old file is kept as <name>.bak, then .bak2, .bak3, ...).
 
 Python 3.9+ and the standard library only. Examples (from the repository root):
 

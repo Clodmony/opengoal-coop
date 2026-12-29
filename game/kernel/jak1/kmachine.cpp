@@ -29,6 +29,7 @@
 #include "game/kernel/common/klink.h"
 #include "game/kernel/common/kmachine.h"
 #include "game/kernel/common/kmalloc.h"
+#include "game/kernel/common/kmemcard.h"
 #include "game/kernel/common/kprint.h"
 #include "game/kernel/common/kscheme.h"
 #include "game/kernel/common/ksocket.h"
@@ -355,6 +356,7 @@ int InitMachine() {
   InitSound();  // do nothing!
   lg::info("InitRPC");
   InitRPC();       // connect to IOP
+  mc_copy_coop_saves(GameVersion::Jak1);
   reset_output();  // reset output buffers
   clear_print();
 

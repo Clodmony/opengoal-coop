@@ -1765,8 +1765,6 @@
   (local-coop-every-ring #x1703)
   (local-coop-friendly-fire #x1704)
   (local-coop-tougher-bosses #x1705)
-  (local-coop-new-game #x1706)
-  (local-coop-load-game #x1707)
   (local-coop-player-1 #x1708)
   (local-coop-player-2 #x1709)
   (local-coop-press-to-join #x1710)
@@ -1780,6 +1778,7 @@
   (local-coop-press-start #x1718)
   (local-coop-camera-speed #x1719)
   (local-coop-record-route #x1720)
+  (local-coop-mark #x1721)
 ;; GAME-TEXT-ID ENUM ENDS
   )
 

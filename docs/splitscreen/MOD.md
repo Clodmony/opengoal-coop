@@ -48,7 +48,7 @@ without them. The build copies them next to `gk`; `package_mod.py` and the relea
 put them into the archive, with their licence text (LGPL 2.1).
 
 The launcher passes no custom arguments to a mod, so co-op is switched on in game: on the title
-screen "Local co-op" > "New co-op game" / "Load co-op game", or during play Options > Game Options >
+screen "Local co-op" > "New game" / "Load game", or during play Options > Game Options >
 Misc Options > "Local co-op" (works without `-debug`).
 
 ## Build a portable (static) build
@@ -190,7 +190,7 @@ What it checks (each problem stops the run before anything is written, unless th
    (`<name>` = file name without `.zip`/`.tar.gz`), then runs the mod's extractor to decompile
    and compile. This takes about as long as a fresh Jak 1 install.
 4. Open the mod in the Mods list and press **Play**. On the title screen: "Local co-op" > "New
-   co-op game" or "Load co-op game".
+   game" or "Load game".
 
 If something fails, look at the launcher's log folder: `extractor-jak1.log` (decompile and
 compile) and `game-jak1-<name>.log` (the running game). The launcher ignores errors while
@@ -205,17 +205,19 @@ so the mod has its own settings and saves, separate from vanilla OpenGOAL:
 
 - settings: `<install>/features/jak1/mods/<source>/_settings/<name>/OpenGOAL/jak1/settings/`
 - saves: `.../_settings/<name>/OpenGOAL/jak1/saves/`
-- co-op saves: `.../_settings/<name>/OpenGOAL/jak1/saves/coop/`
+
+**Co-op saves of older versions** (up to v0.1.1) are in `saves/coop/` there. The first start copies them
+into empty slots of the normal save list; the originals stay. If there is no empty slot, the game log
+says so and nothing is overwritten: free a slot (move a `bankN.bin` pair away) and start again.
 
 **Your single-player saves in the mod.** Because of that separate folder, the mod doesn't see the
 saves of the Jak 1 you played before. `scripts/coop-mod/import_saves.py` copies them over: from
 OpenGOAL's own save folder (`~/.config/OpenGOAL/jak1/saves` on Linux, `%APPDATA%\OpenGOAL\jak1\saves`
 on Windows, `~/Library/Application Support/OpenGOAL/jak1/saves` on macOS) to the mod's, which it finds
-through the launcher's `settings.json` (`installationDir`). It copies only single-player save files,
-never touches `saves/coop/`, and skips saves the mod already has unless `--force` (then the old file is
-kept as `.bak`, then `.bak2`, `.bak3`, ...). `--dry-run` shows what it would do. In the mod, load the save from "Load game", then
-turn co-op on in Misc Options: co-op goes on from that progress, and saving then offers the co-op
-slots.
+through the launcher's `settings.json` (`installationDir`). It never touches
+`saves/coop/`, and skips saves the mod already has unless `--force` (then the old file is
+kept as `.bak`, then `.bak2`, `.bak3`, ...). `--dry-run` shows what it would do. In the mod, load the save from "Load game", or
+from "Local co-op" > "Load game" on the title screen to go on with it together.
 
 `<source>` is `_local` for "Add from File", or the `sourceName` of a mod source. The `_settings`
 folder is outside the mod folder: uninstalling or re-adding the mod keeps it. A different archive
@@ -324,7 +326,7 @@ before cutting the real release (`gh run download <run id> -n release-dry-run`, 
   "mods": {
     "jak1-coop": {
       "displayName": "Jak 1 local co-op (split screen)",
-      "description": "Split-screen local co-op for two players. Start it on the title screen: Local co-op > New co-op game.",
+      "description": "Split-screen local co-op for two players. Start it on the title screen: Local co-op > New game.",
       "authors": ["Clodmony"],
       "tags": ["co-op"],
       "supportedGames": ["jak1"],
