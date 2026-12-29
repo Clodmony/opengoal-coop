@@ -100,6 +100,7 @@
 (define-extern coop-region-player (function int))
 (define-extern coop-region-script (function pair region pair)) ;; a region's script, or #f if it must not run now
 (define-extern coop-region-partner (function none))
+(define-extern *coop-region-partner?* symbol) ;; the regions' pass for player 2 runs
 (define-extern coop-copy-ammo (function none))
 (define-extern coop-least-ammo (function int none))
 (define-extern coop-darkjak-fade (function process none))

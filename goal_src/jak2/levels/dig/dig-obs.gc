@@ -539,6 +539,7 @@
 
 (defstate moving (dig-log)
   :virtual #t
+  :event dig-log-event-handler ;; og:preserve-this coop: the partner may press the next button while the log rises
   :enter (behavior ()
     (set-setting! 'ignore-target #t 0.0 0)
     )
