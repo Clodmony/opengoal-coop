@@ -415,6 +415,8 @@
                                :from *target-dead-pool* :to *target-pool* :stack *kernel-dram-stack*)))
       (set! *target* (if proc (the-as target (-> proc 0 self)) (the-as target #f)))
       )
+    ;; init-target makes player 1's
+    (if (and *target* (= idx 1)) (activate-hud *target*))
     (format 0 "[coop] player ~D spawned: ~A~%" (+ idx 1) *target*)
     (coop-switch-context prev)
     )
@@ -592,6 +594,35 @@
     )
   (none)
   )
+
+(defun coop-draw-hud ((this hud))
+  "Draw a hud piece into its player's view. Player 2 has none on a frame with one view."
+  (cond
+    ((zero? *coop-player*)
+     (draw this)
+     )
+    ((= (-> *coop* views) 2)
+     (let ((frame (-> *display* frames (-> *display* on-screen))))
+       (with-coop-player2-group frame (draw this))
+       )
+     )
+    )
+  (none)
+  )
+
+(defun coop-add-hud-icon ((proc process-drawable) (dc draw-control) (z float) (dma-buf dma-buffer))
+  "Draw the model of a hud piece (a dma-add-func) in its owner's view only."
+  (if (= *coop-player* (max 0 (coop-owner-player proc)))
+      (dma-add-process-drawable-hud proc dc z dma-buf)
+      )
+  (none)
+  )
+
+;; Player 2's health (92), dark eco symbol (93) and gun (94): they wait for movies and blackouts only,
+;; the messages that hide player 1's are drawn in player 1's view.
+(set! (-> *gui-control* cmd 92) '((64 . wait) (65 . wait) (92 . wait)))
+(set! (-> *gui-control* cmd 93) '((64 . wait) (65 . wait) (93 . wait)))
+(set! (-> *gui-control* cmd 94) '((64 . wait) (65 . wait) (94 . wait)))
 
 (defun coop-start ()
   "Start local co-op: install the kernel hooks and spawn player 2 beside player 1."

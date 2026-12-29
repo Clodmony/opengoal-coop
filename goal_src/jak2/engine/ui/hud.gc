@@ -672,14 +672,14 @@
                (or s5-0
                    (cond
                      (*debug-segment*
-                       (let ((a0-32 (-> *cpad-list* cpads 0)))
+                       (let ((a0-32 (coop-player-cpad))) ;; og:preserve-this coop
                          (logtest? (logclear (pad-buttons l3) (-> a0-32 button0-abs 0))
                                    (logior (-> a0-32 button0-abs 2) (-> a0-32 button0-abs 1))
                                    )
                          )
                        )
                      (else
-                       (cpad-hold? 0 l3)
+                       (cpad-hold? (coop-pad) l3) ;; og:preserve-this coop
                        )
                      )
                    (logtest? (-> this flags) (hud-flags show))
@@ -735,7 +735,7 @@
       (pointer manipy)
       (when s4-0
         (set! (-> (the-as process-drawable (-> s4-0 0)) draw dma-add-func)
-              (the-as (function process-drawable draw-control symbol object none) dma-add-process-drawable-hud)
+              (the-as (function process-drawable draw-control symbol object none) coop-add-hud-icon) ;; og:preserve-this coop
               )
         (logior! (-> s4-0 0 mask) (process-mask freeze pause))
         (logclear! (-> s4-0 0 mask) (process-mask menu progress))
@@ -947,7 +947,7 @@
                   (not (-> *screen-shot-work* hud-enable))
                   )
              )
-        (draw self)
+        (coop-draw-hud self) ;; og:preserve-this coop
         )
     )
   )

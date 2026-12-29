@@ -51,6 +51,11 @@
 ;; citizens thin out from here on (no cars from 200 m, nobody from 275 m).
 (defconstant COOP_MAX_DISTANCE (meters 150))
 
+(defmacro coop-hud-channel (channel p2-channel)
+  "The gui channel of a hud piece each player has: only one piece per channel is shown at a time.
+   Player 2's are the free numbers 92 to 94, see splitscreen.gc."
+  `(if (zero? *coop-player*) ,channel (the-as gui-channel ,p2-channel)))
+
 (declare-type continue-point basic)
 (define-extern *coop-continue* continue-point) ;; init-target's mark for a player who comes back beside the other one
 (define-extern coop-dies-alone? (function process symbol object))
@@ -61,3 +66,9 @@
 (define-extern coop-want-split? (function symbol))
 (define-extern coop-draw-player2-view (function none))
 (define-extern coop-finish-player2-view (function none))
+(declare-type hud process)
+(declare-type process-drawable process)
+(declare-type draw-control basic)
+(declare-type dma-buffer basic)
+(define-extern coop-draw-hud (function hud none))
+(define-extern coop-add-hud-icon (function process-drawable draw-control float dma-buffer none))
