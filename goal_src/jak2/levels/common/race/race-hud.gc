@@ -46,7 +46,7 @@
 (defmethod init-callback ((this hud-race-timer))
   (set! (-> this level) (level-get *level* 'ctywide))
   (set! (-> this gui-id)
-        (add-process *gui-control* this (gui-channel hud-upper-left) (gui-action hidden) (-> this name) 81920.0 0)
+        (add-process *gui-control* this (coop-hud-channel (gui-channel hud-upper-left) 72) (gui-action hidden) (-> this name) 81920.0 0) ;; og:preserve-this coop
         )
   (logior! (-> this flags) (hud-flags show))
   (set! (-> this sprites 0 tex) (get-texture stadiumb-hud-time-01 ctywide-minimap))
@@ -91,7 +91,7 @@
 (defmethod init-callback ((this hud-race-lap-counter))
   (set! (-> this level) (level-get *level* 'ctywide))
   (set! (-> this gui-id)
-        (add-process *gui-control* this (gui-channel hud-upper-right) (gui-action hidden) (-> this name) 81920.0 0)
+        (add-process *gui-control* this (coop-hud-channel (gui-channel hud-upper-right) 73) (gui-action hidden) (-> this name) 81920.0 0) ;; og:preserve-this coop
         )
   (logior! (-> this flags) (hud-flags show))
   (set! (-> this sprites 0 tex) (get-texture stadiumb-hud-lap-03 ctywide-minimap))
@@ -151,7 +151,7 @@
 (defmethod init-callback ((this hud-race-turbo-counter))
   (set! (-> this level) (level-get *level* 'stadium))
   (set! (-> this gui-id)
-        (add-process *gui-control* this (gui-channel hud-upper-center) (gui-action hidden) (-> this name) 81920.0 0)
+        (add-process *gui-control* this (coop-hud-channel (gui-channel hud-upper-center) 74) (gui-action hidden) (-> this name) 81920.0 0) ;; og:preserve-this coop
         )
   (logior! (-> this flags) (hud-flags show))
   (set! (-> this sprites 0 tex) (get-texture stadiumb-hud-booster-off-01 stadium-minimap))
@@ -205,9 +205,20 @@
         (set! s5-0 (min 11 (+ v1-2 8)))
         )
       )
+    ;; og:preserve-this coop: there is no picture of a 9 for the ninth racer, it is the 6 upside down
+    (set! (-> this sprites 5 angle) 0.0)
+    (when (= v1-2 8)
+      (set! v1-2 5)
+      (set! (-> this sprites 5 angle) 32768.0)
+      (set-as-offset-from! (-> this sprites 5) (-> this sprites 0 pos) 52 54) ;; it turns around its corner
+      (set! (-> this sprites 5 scale-x) 0.8)
+      (set! (-> this sprites 5 scale-y) 0.8)
+      (set! (-> this sprites 8 scale-x) 0.0)
+      (set! (-> this sprites 8 scale-y) 0.0)
+      )
     (set-as-offset-from!
       (-> this sprites s5-0)
-      (-> this sprites v1-2 pos)
+      (-> this sprites 0 pos) ;; og:preserve-this coop: all numbers are here, but the 9
       (if (zero? v1-2)
           28
           52
@@ -233,7 +244,7 @@
 (defmethod init-callback ((this hud-race-position))
   (set! (-> this level) (level-get *level* 'ctywide))
   (set! (-> this gui-id)
-        (add-process *gui-control* this (gui-channel hud-lower-left) (gui-action hidden) (-> this name) 81920.0 0)
+        (add-process *gui-control* this (coop-hud-channel (gui-channel hud-lower-left) 75) (gui-action hidden) (-> this name) 81920.0 0) ;; og:preserve-this coop
         )
   (logior! (-> this flags) (hud-flags show))
   (set! (-> this sprites 0 tex) (get-texture stadiumb-hud-nmbr-01 ctywide-minimap))
@@ -271,7 +282,11 @@
 (defmethod draw ((this hud-race-final-stats))
   (local-vars (s0-0 int))
   (let* ((v1-0 *race-state*)
-         (s5-0 (-> v1-0 racer-array (-> v1-0 i-player)))
+         (s5-0 (coop-own-racer v1-0)) ;; og:preserve-this coop
+         ;; the first of the two across the line ends the race for both
+         (won? (or (zero? (-> s5-0 finish-count))
+                   (and (coop-race-two?) (zero? (-> v1-0 racer-array (-> *coop-race* racer (- 1 *coop-player*)) finish-count)))
+                   ))
          )
     30
     (let ((s2-0 (- (-> s5-0 finish-time) (-> v1-0 race-start-time))))
@@ -299,7 +314,7 @@
             )
           (set-scale! s1-0 1.0)
           (cond
-            ((zero? (-> s5-0 finish-count))
+            (won? ;; og:preserve-this coop
              (set! s0-0 80)
              (set-scale! s1-0 1.6)
              ;; og:preserve-this text-language patch
@@ -322,7 +337,7 @@
         (set! (-> this strings 1 scale) 0.5)
         (set-hud-piece-position!
           (the-as hud-sprite (-> this strings 1 pos))
-          128
+          (if (= (-> *coop* views) 2) 30 128) ;; og:preserve-this coop: a view is half as wide, the text is not
           (the int (+ (- 188.0 (the float s0-0)) (* -100.0 (-> this offset))))
           )
         (let* ((s1-1 format)
@@ -336,12 +351,16 @@
           )
         (set-hud-piece-position!
           (the-as hud-sprite (-> this strings 2 pos))
-          384
+          (if (= (-> *coop* views) 2) 480 384) ;; og:preserve-this coop
           (the int (+ (- 188.0 (the float s0-0)) (* -100.0 (-> this offset))))
           )
         (set! (-> this strings 2 scale) 0.5)
         (set! (-> this strings 2 flags) (font-flags kerning right large))
-        (print-time (clear (-> this strings 2 text)) (the-as time-frame s2-0))
+        ;; og:preserve-this coop: the partner may still have been on the track
+        (if (logtest? (-> s5-0 flags) (racer-flags finished))
+            (print-time (clear (-> this strings 2 text)) (the-as time-frame s2-0))
+            (format (clear (-> this strings 2 text)) "-")
+            )
         (while (and (< 1 (-> s5-0 lap-count)) (< s3-0 (+ (* (-> s5-0 lap-count) 2) 2)))
           (let ((s2-1 (-> s5-0 lap-time-array (+ (- -1 s4-0) (-> s5-0 lap-count)))))
             (set! (-> this strings s3-0 scale) 0.5)
@@ -393,7 +412,7 @@
 (defmethod init-callback ((this hud-race-final-stats))
   (set! (-> this level) (level-get *level* 'stadium))
   (set! (-> this gui-id)
-        (add-process *gui-control* this (gui-channel hud-middle-right) (gui-action hidden) (-> this name) 81920.0 0)
+        (add-process *gui-control* this (coop-hud-channel (gui-channel hud-middle-right) 76) (gui-action hidden) (-> this name) 81920.0 0) ;; og:preserve-this coop
         )
   (logior! (-> this flags) (hud-flags show))
   (dotimes (s5-0 14)

@@ -826,7 +826,7 @@ MANAGER = "(the-as task-manager (-> (the-as connection (-> *task-manager-engine*
 
 def test_city_missions(pads):
     """Player 2 reaches the goals the city's missions measure: two deliveries and a passenger. Player 1 only stands by.
-    Then player 2 races, with player 1 held at their side: a death and the end of the race free both."""
+    Then both race: two deaths start both again, and both are free after a win."""
     import jak2_missions as missions
 
     def sub_state():
@@ -886,46 +886,207 @@ def test_city_missions(pads):
     s = state()
     check("both are still there", len(s) == 2, f"({s.get(1, ('gone',))[0]}, {s.get(2, ('gone',))[0]})")
 
-    def racing(rider, limit=12):
-        """The race runs, this player rides and the other one is held at their side"""
-        end = time.monotonic() + limit
-        while time.monotonic() < end:
-            s = missions.status()
-            begun = "@R #t" in ev("(format #t \"@R ~A~%\" (if (logtest? (-> *race-state* flags) (race-flags begun)) #t #f))")
-            p = s["players"]
-            if (begun and not s["fail"] and len(p) == 2 and p[rider]["state"] == "target-pilot-stance"
-                    and p[3 - rider]["state"] == "target-grab" and max(abs(a - b) for a, b in zip(p[1]["pos"], p[2]["pos"])) < 5):
-                return True, ""
-            time.sleep(0.3)
-        return False, f"({missions.describe(s)})"
-
     missions.start("stadium-race-class3")
-    bike = "(handle->process (-> *race-state* racer-array (-> *race-state* i-player) racer))"
-    end = time.monotonic() + 8
-    while "@B #t" not in ev(f'(format #t "@B ~A~%" (if {bike} #t #f))') and time.monotonic() < end:
-        time.sleep(0.3)
-    drive(bike)
-    check("race: player 2 rides, player 1 is held at their side", *racing(2))
+    race_board(2)
+    r = race_until(20, both_race)
+    check("race: both ride when player 2 gets on", both_race(r), f"({r})")
     kill(2, "instant-death")
+    kill(1, "instant-death")
     end = time.monotonic() + 12
     while missions.status()["message"] != 1 and time.monotonic() < end:
         time.sleep(0.3)
     press(pads[0], "cross")
-    check("race: it starts again after the racer's death", *racing(1))
-    missions.start("stadium-race-class3")
-    time.sleep(1)
-    drive(bike)
-    racing(2)
-    # the finish line, in first place
-    ev("""(let ((r (-> *race-state* racer-array (-> *race-state* i-player)))) (set! (-> r finish-count) 0)
-      (set! (-> r finish-time) (-> *race-state* current-time)) (logior! (-> r flags) (racer-flags finished)) 0)""")
+    time.sleep(2)
+    r = race_until(20, both_race)
+    check("race: both start again after both deaths", both_race(r), f"({r})")
+    race_steer(1)
+    time.sleep(3)  # over the line for the first time, that begins the race of each racer
+    race_last_meters(1)
+    r = race_until(15, lambda r: r["state"] != "active")
     time.sleep(1.5)
     press(pads[0], "cross")
     end = time.monotonic() + 5
     while not missions.status()["movie"] and time.monotonic() < end:
         time.sleep(0.2)
     s, seen = missions.watch(20)
-    check("race: both stand after the scene that follows a win", seen["settled"] and not seen["died"], f"({missions.describe(s)})")
+    check("race: both stand after the scene that follows a win", r["state"] == "win" and seen["settled"] and race_on_foot(s),
+          f"({r['state']}, {missions.describe(s)})")
+
+
+def race():
+    """{state, two (both have a racer), begun, 1 and 2: {riding, dead, lap, first (in the race's order), shown: what their counters show}}"""
+    text = ev("""(when (and *race-manager* (-> *race-manager* 0))
+      (format #t "@R ~A ~A ~A~%" (-> *race-manager* 0 next-state name) (if (coop-race-two?) #t #f)
+        (if (logtest? (-> *race-state* flags) (race-flags begun)) #t #f))
+      (when (coop-race-two?) (dotimes (i 2) (let ((prev (coop-switch-context i)) (r (-> *race-state* racer-array (-> *coop-race* racer i))))
+        (format #t "@~D ~A ~A ~D " (+ i 1) (if (coop-riding? i (coop-race-bike *race-state* i)) #t #f)
+          (if (logtest? (-> r flags) (racer-flags dead)) #t #f) (-> r lap-count))
+        (format #t "~D ~D ~D ~D~%" (-> r rank) (-> *game-info* race-position) (-> *game-info* race-current-lap-count) (-> *game-info* race-timer))
+        (coop-switch-context prev)))))""")
+    head = re.search(r"@R (\S+) (\S+) (\S+)", text)
+    result = {"state": head[1] if head else "", "two": bool(head) and head[2] == "#t", "begun": bool(head) and head[3] == "#t"}
+    for m in re.finditer(r"@(\d) (\S+) (\S+) (\d+) (-?\d+) (-?\d+) (\d+) (\d+)", text):
+        result[int(m[1])] = {"riding": m[2] == "#t", "dead": m[3] == "#t", "lap": int(m[4]), "rank": int(m[5]),
+                             "shown": (int(m[6]), int(m[7])), "timer": int(m[8])}
+    return result
+
+
+def race_until(limit, ok):
+    """The race as soon as ok(race) holds, or after `limit` seconds"""
+    end = time.monotonic() + limit
+    while not ok(r := race()) and time.monotonic() < end:
+        time.sleep(0.2)
+    return r
+
+
+def both_race(r):
+    return r["begun"] and r["two"] and all(r[p]["riding"] and not r[p]["dead"] for p in (1, 2))
+
+
+def race_board(player):
+    """This player gets on their race bike"""
+    ev(f"""(begin (send-event (coop-player-target {player - 1}) 'change-mode 'pilot (coop-race-bike *race-state* {player - 1}) 0 #f) 0)""")
+
+
+def race_steer(*players):
+    """The game drives these players' bikes, as after the finish line"""
+    for p in players:
+        ev(f"""(let ((b (the-as vehicle-racer (coop-race-bike *race-state* {p - 1}))))
+          (select-path-randomly-from-mask b (-> *race-state* info safe-paths))
+          (logior! (-> b flags) (rigid-body-object-flag player-grabbed)) 0)""")
+
+
+def race_on_foot(status):
+    return len(status["players"]) == 2 and not any("pilot" in p["state"] for p in status["players"].values())
+
+
+def race_last_meters(player):
+    """This player is back at the start of a stadium race, in the last lap, and drives over the line"""
+    # root trans too: the bike takes its place from it when its physics go off and on again, far from its driver
+    ev(f"""(let* ((r (-> *race-state* racer-array (-> *coop-race* racer {player - 1}))) (b (coop-race-bike *race-state* {player - 1})))
+      (set! (-> b rbody state position quad) (-> r start-position quad)) (+! (-> b rbody state position y) (meters 1.5))
+      (set! (-> b root trans quad) (-> b rbody state position quad))
+      (forward-up-nopitch->quaternion (-> b rbody state rotation) (-> *race-state* info start-dir) *y-vector*)
+      (vector-reset! (-> b rbody state lin-momentum)) (vector-reset! (-> b rbody state ang-momentum))
+      (set! (-> r lap-count) (-> *race-state* info lap-count)) (+! (-> r lap-count) -1) (set! (-> r lap-quadrant) 3) 0)""")
+    race_steer(player)
+
+
+def race_restart():
+    """The race starts again with co-op running, as after "Try again?"; the first start is before co-op is on"""
+    before = dict(re.findall(r"@I (\d) (\d+)", ev(PIDS)))
+    ev("(begin (send-event (ppointer->process (-> (handle->process (-> *race-state* manager)) parent)) 'retry-immediately) 0)")
+    end = time.monotonic() + 25
+    while time.monotonic() < end:
+        now = dict(re.findall(r"@I (\d) (\d+)", ev(PIDS)))
+        if len(now) == 2 and all(now[k] != before.get(k) for k in now) and race()["two"]:
+            return
+        time.sleep(0.3)
+
+
+PIDS = '(dotimes (i 2) (let ((p (coop-player-target i))) (if p (format #t "@I ~D ~D~%" (+ i 1) (-> p pid)))))'
+
+
+def test_races(pads):
+    """Both players race on their own bikes. Class 3: both get on, more than 150 m apart, player 1 dies, player 2 wins.
+    Class 2 as Daxter: both die, again, an AI racer wins. The city: a missed ring. Co-op stops during a race."""
+    import jak2_missions as missions
+
+    def after(limit=20):
+        """Both stand on foot with their own view, no scene"""
+        s, seen = missions.watch(limit)
+        return seen["settled"] and race_on_foot(s), f"({missions.describe(s)})"
+
+    missions.start("stadium-race-class3")
+    race_board(2)
+    r = race_until(20, both_race)
+    check("class 3: player 2 gets on, player 1 is on their bike too and the race starts", both_race(r), f"({r})")
+    race_steer(2)
+    end = time.monotonic() + 20
+    while (far := dist(state_ := state(), {1: state_.get(2, state_.get(1))}, 1)) < 200 and time.monotonic() < end:
+        time.sleep(0.3)
+    r = race()
+    check("class 3: both race on 200 m apart", far >= 200 and both_race(r), f"({far:.0f} m)")
+    check("class 3: each has their own place and lap", r[1]["shown"][0] == r[1]["rank"] and r[2]["shown"][0] == r[2]["rank"]
+          and r[1]["rank"] != r[2]["rank"], f"({r[1]['shown']} {r[2]['shown']})")
+    race_steer(1)
+    time.sleep(3)
+    kill(1, "instant-death")
+    r = race_until(5, lambda r: r[1]["dead"])
+    end = time.monotonic() + 12
+    while (s := state()).get(1, ("",))[0] != "target-grab" and time.monotonic() < end:
+        time.sleep(0.2)
+    r, near = race(), dist(s, {1: s.get(2, s.get(1))}, 1) if s else 999
+    check("class 3: player 1 is dead, player 2 races on with them at their side",
+          r["state"] == "active" and r[1]["dead"] and r[2]["riding"] and s[1][0] == "target-grab" and near < 8, f"({s}, {near:.0f} m)")
+    race_last_meters(2)
+    r = race_until(15, lambda r: r["state"] != "active")
+    check("class 3: player 2 wins alone", r["state"] == "win", f"({r['state']})")
+    time.sleep(1.2)
+    press(pads[1], "cross")
+    end = time.monotonic() + 8
+    while not missions.status()["movie"] and time.monotonic() < end:
+        time.sleep(0.2)
+    check("class 3: both stand after the scene", *after())
+
+    missions.start("stadium-race-class2")
+    race_restart()
+    r = race_until(20, both_race)
+    check("class 2: both start on their bikes", both_race(r), f"({r})")
+    kill(1, "instant-death")
+    kill(2, "instant-death")
+    end = time.monotonic() + 12
+    while missions.status()["message"] != 1 and time.monotonic() < end:
+        time.sleep(0.3)
+    press(pads[0], "cross")
+    time.sleep(2)
+    r = race_until(20, both_race)
+    check("class 2: both dead, both race again", both_race(r), f"({r})")
+    race_steer(1, 2)
+    time.sleep(3)
+    ev("(begin (set! (-> *race-state* finished-count) 1) 0)")
+    race_last_meters(1)
+    r = race_until(15, lambda r: r["state"] != "active")
+    check("class 2: lost when an AI racer was first", r["state"] == "lose", f"({r['state']})")
+    time.sleep(1.2)
+    press(pads[1], "triangle")
+    check("class 2: both on foot after the answer no", *after(25))
+
+    missions.start("city-errol-challenge")
+    race_board(1)
+    r = race_until(15, both_race)
+    check("city: both race", both_race(r), f"({r})")
+    ev("(begin (set! (-> *coop-race* ring 0) 2) 0)")
+    time.sleep(0.5)
+    count = re.search(r"@C (\S+)", ev("""(let ((tm (the-as task-manager (process-by-name "city-errol-challenge-race" *active-pool*))))
+      (format #t "@C ~D~%" (if tm (-> tm sub-state) -1)))"""))[1]
+    check("city: the mission counts player 1's rings, for when co-op stops", count == "2", f"({count})")
+    ev("(begin (set! (-> *coop-race* ring 1) 1) (coop-ring-pickup 3 (coop-race-bike *race-state* 1)) 0)")
+    r = race_until(5, lambda r: r[2]["dead"])
+    check("city: a missed ring is the end for player 2 only", r[2]["dead"] and not r[1]["dead"] and r["state"] == "active", f"({r})")
+    kill(1, "instant-death")
+    r = race_until(5, lambda r: r["state"] == "fail")
+    check("city: the race fails with the second", r["state"] == "fail", f"({r['state']})")
+
+    missions.start("stadium-race-class3")
+    race_board(1)
+    race_until(20, both_race)
+    ev("(begin (coop-stop) 0)")
+    time.sleep(1)
+    r = race()
+    check("co-op stops: player 1 races on alone", r["state"] == "active" and not r["two"] and state()[1][0].startswith("target-pilot"), f"({r})")
+    missions.start("stadium-race-class3")
+    race_board(1)
+    race_until(20, both_race)
+    race_steer(2)
+    kill(1, "instant-death")
+    end = time.monotonic() + 12
+    while state().get(1, ("",))[0] != "target-grab" and time.monotonic() < end:
+        time.sleep(0.2)
+    ev("(begin (coop-stop) 0)")
+    s = standing(15, 1)
+    check("co-op stops with player 1 out: they are back on foot at the race's start", s[1][0] == "target-stance"
+          and race()["state"] in ("idle", "active") and not race()["begun"], f"({s}, {race()})")
 
 
 def huds():

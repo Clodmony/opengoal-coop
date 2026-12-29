@@ -26,6 +26,10 @@
    ;; the player's own part of *game-info*, everything else in there is shared
    (gun-ammo                float 4)
    (eco-pill-dark           float)
+   (race-position           int32)
+   (race-lap                int32)
+   (race-timer              uint64)
+   (race-turbos             int32)
    (dark-fade               float) ;; not swapped: how dark the player's view is
    (cam-holds               object) ;; not swapped: the coop-holds-camera? its camera was last set for
    (cam-entity              string) ;; not swapped: and the settings' camera then
@@ -116,6 +120,10 @@
     (set! (-> ctx gun-ammo i) (-> *game-info* gun-ammo i))
     )
   (set! (-> ctx eco-pill-dark) (-> *game-info* eco-pill-dark))
+  (set! (-> ctx race-position) (-> *game-info* race-position))
+  (set! (-> ctx race-lap) (-> *game-info* race-current-lap-count))
+  (set! (-> ctx race-timer) (-> *game-info* race-timer))
+  (set! (-> ctx race-turbos) (-> *game-info* race-number-turbos))
   (none)
   )
 
@@ -142,6 +150,10 @@
     (set! (-> *game-info* gun-ammo i) (-> ctx gun-ammo i))
     )
   (set! (-> *game-info* eco-pill-dark) (-> ctx eco-pill-dark))
+  (set! (-> *game-info* race-position) (-> ctx race-position))
+  (set! (-> *game-info* race-current-lap-count) (-> ctx race-lap))
+  (set! (-> *game-info* race-timer) (-> ctx race-timer))
+  (set! (-> *game-info* race-number-turbos) (-> ctx race-turbos))
   (none)
   )
 
@@ -277,17 +289,31 @@
 
 (define *coop-hold* (new 'static 'coop-hold-info :scene? #f :moved? #f :solo -1))
 
-(defun coop-racing? ((tgt target))
-  "Is this the driver of a race's one bike for a player? Its race manager has made it."
-  (let ((bike (if (and (focus-test? tgt pilot) (nonzero? (-> tgt pilot))) (handle->process (-> tgt pilot vehicle)))))
+(defun coop-race-bike-state ((tgt target))
+  "The state of the race's bike this player rides, #f without one. Its race manager has made it."
+  (let ((bike (if (and (focus-test? tgt pilot) (nonzero? (-> tgt pilot)) (not (-> tgt pilot passenger?)))
+                  (handle->process (-> tgt pilot vehicle)))))
     ;; race-manager is defined in a level
-    (and bike (-> bike parent) (= (-> (ppointer->process (-> bike parent)) type symbol) 'race-manager))
+    (if (and bike
+             (-> bike parent)
+             (= (-> (ppointer->process (-> bike parent)) type symbol) 'race-manager)
+             (-> bike next-state)
+             )
+        (-> bike next-state name)
+        )
+    )
+  )
+
+(defun coop-racing? ((tgt target))
+  "Does this player race? Before the start they don't yet: the partner is free to get on their own bike."
+  (let ((bike (coop-race-bike-state tgt)))
+    (and bike (!= bike 'waiting-race) (!= bike 'waiting-for-start))
     )
   )
 
 (defun coop-solo-player ()
-  "The player in a mech, a turret, a tube, a race or alone as Daxter: these sections are for one player. -1 without one,
-   or when both are in one."
+  "The player in a mech, a turret, a tube or alone as Daxter: these sections are for one player. Also the one who still
+   races when the partner is out of the race. -1 without one, or when both are in one."
   (let ((result -1))
     (dotimes (i 2)
       (let ((tgt (coop-player-target i)))
@@ -594,7 +620,7 @@
                                  (handle->process (-> other pilot vehicle))
                                  )
                      )))
-    (if (and veh (-> *setting-control* user-current pilot) (coop-free-seat? other veh))
+    (if (and veh (-> *setting-control* user-current pilot) (not (coop-racing? other)) (coop-free-seat? other veh))
         veh
         (the-as vehicle #f)
         )
@@ -876,7 +902,8 @@
                (coop-release-partner hold)
                )
            )
-         (when (and partner (not (focus-test? partner dead)))
+         ;; one who travels to a scene's place must get there
+         (when (and partner (not (focus-test? partner dead teleporting)))
            (if (not (focus-test? partner grabbed))
                (send-event partner 'change-mode 'grab #t)
                )
@@ -1001,7 +1028,10 @@
                    (or (not p2)
                        (and (not (focus-test? p2 dead teleporting grabbed))
                             (or (-> *coop-hold* moved?)
-                                (< COOP_MAX_DISTANCE (vector-vector-distance (-> p1 control trans) (-> p2 control trans)))
+                                (and (< COOP_MAX_DISTANCE (vector-vector-distance (-> p1 control trans) (-> p2 control trans)))
+                                     ;; both race
+                                     (not (and (coop-racing? p1) (coop-racing? p2)))
+                                     )
                                 )
                             )
                        )
@@ -1185,6 +1215,10 @@
           )
      (coop-grabbed? *coop-player*)
      )
+    ;; the camera of a race's start reaches player 1's by itself
+    ((and (= *coop-player* 1) *target* (= (coop-race-bike-state *target*) 'waiting-for-start))
+     #t
+     )
     (else 'both)
     )
   )
@@ -1203,11 +1237,13 @@
          (cam (-> *setting-control* cam-current))
          (holds (coop-holds-camera?))
          (switch? (!= holds (-> ctx cam-holds)))
+         ;; it took a mode of a moment, such as the fixed camera of a bike that starts: it also needs the change back
+         (took? (and (nonzero? (-> ctx cam-mode)) (!= (-> ctx cam-mode) cam-string)))
          (changed? (or (!= (-> cam real-entity-name) (-> ctx cam-entity)) (!= (-> cam cam-mode) (-> ctx cam-mode))))
          )
     ;; the settings of a minigame end a moment after its pin
-    (when (and *camera* (if (= holds 'both) (and switch? changed?) (or switch? changed?)))
-      (if (and (or switch? holds) (not (coop-camera-stays?)))
+    (when (and *camera* (if (= holds 'both) (and (or switch? took?) changed?) (or switch? changed?)))
+      (if (and (or switch? holds) (or took? (not (coop-camera-stays?))))
           (cam-master-activate-slave #t)
           )
       (set! (-> ctx cam-holds) holds)
@@ -1265,6 +1301,12 @@
 (set! (-> *gui-control* cmd 92) '((64 . wait) (65 . wait) (92 . wait)))
 (set! (-> *gui-control* cmd 93) '((64 . wait) (65 . wait) (93 . wait)))
 (set! (-> *gui-control* cmd 94) '((64 . wait) (65 . wait) (94 . wait)))
+
+;; Player 2's race: time, laps, turbos and position, hidden like player 1's while the end's message shows, and the final stats.
+(dotimes (i 4)
+  (set! (-> *gui-control* cmd (+ i 72)) '((64 . wait) (65 . wait) (70 . wait)))
+  )
+(set! (-> *gui-control* cmd 76) '((64 . wait) (65 . wait)))
 
 ;; og:preserve-this coop: the city runs once, with both players' positions and last drawn cameras.
 (defun coop-street-target ((idx int))

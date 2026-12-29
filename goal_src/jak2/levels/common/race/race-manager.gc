@@ -354,6 +354,181 @@
   (none)
   )
 
+;; og:preserve-this coop: both players race, player 2 on an added bike behind the others.
+(defun coop-race-bike ((state race-state) (player int))
+  "The bike of this player's racer, or #f."
+  (the-as vehicle (handle->process (-> state racer-array (-> *coop-race* racer player) racer)))
+  )
+
+(defun coop-riding? ((player int) (bike vehicle))
+  (let ((tgt (coop-player-target player)))
+    (and tgt bike (focus-test? tgt pilot) (nonzero? (-> tgt pilot)) (= bike (handle->process (-> tgt pilot vehicle))))
+    )
+  )
+
+(defun coop-race-out ((state race-state) (player int))
+  "This player is out of the race. Their bike must not stay in the others' way."
+  (let ((racer (-> state racer-array (-> *coop-race* racer player)))
+        (bike (coop-race-bike state player))
+        )
+    (logior! (-> racer flags) (racer-flags dead))
+    ;; one that explodes goes by itself
+    (if (and bike (not (focus-test? bike dead inactive)) (not (coop-riding? player bike)))
+        (deactivate bike)
+        )
+    )
+  (none)
+  )
+
+(defun coop-race-kill ((player int))
+  "A racer broke a rule that fails the race of one player: they are out, and the race fails when both are."
+  (send-event
+    (coop-player-target player)
+    'attack-invinc
+    #f
+    (static-attack-info ((id (new-attack-id)) (mode 'instant-death)))
+    )
+  (none)
+  )
+
+(defun coop-race-board ((state race-state))
+  "Before the start: when one player is on a bike the other is put on theirs, so that the race does not wait for ever.
+   They may have taken each other's. Who can't be put on within 10 seconds is out of the race."
+  (when (coop-race-two?)
+    (let ((race *coop-race*))
+      (when (or (coop-riding? 0 (coop-race-bike state 1)) (coop-riding? 1 (coop-race-bike state 0)))
+        (let ((idx (-> race racer 0)))
+          (set! (-> race racer 0) (-> race racer 1))
+          (set! (-> race racer 1) idx)
+          )
+        )
+      (dotimes (i 2)
+        (let ((bike (coop-race-bike state i))
+              (tgt (coop-player-target i))
+              )
+          ;; on it is not enough, the bike has to know its rider or it is never ready
+          (when (and (not (and (coop-riding? i bike) (logtest? (-> bike flags) (rigid-body-object-flag riding))))
+                     (coop-riding? (- 1 i) (coop-race-bike state (- 1 i)))
+                     (not (logtest? (-> state racer-array (-> race racer i) flags) (racer-flags dead)))
+                     )
+            (if (zero? (-> race aboard-time))
+                (set! (-> race aboard-time) (current-time))
+                )
+            (cond
+              ((time-elapsed? (-> race aboard-time) (seconds 10))
+               (coop-race-out state i)
+               (if bike (deactivate bike))
+               )
+              ((or (not tgt) (not bike) (focus-test? tgt dead teleporting grabbed))
+               )
+              ((focus-test? tgt pilot pilot-riding)
+               (if (not (coop-riding? i bike)) (send-event tgt 'end-mode))
+               )
+              (else
+                (send-event tgt 'change-mode (if (= (-> state racer-array (-> race racer i) rider) 1) 'pilot-daxter 'pilot) bike 0 #t)
+                )
+              )
+            )
+          )
+        )
+      )
+    )
+  (none)
+  )
+
+(defun coop-race-intro ((state race-state) (t float))
+  "Player 2's bike on its way to the grid, 0 to 1, like player 1's. Less than 0 makes the curve."
+  (when (and (coop-race-two?) (not (logtest? (-> state racer-array (-> *coop-race* racer 1) flags) (racer-flags dead))))
+    ;; the physics are on for a player who was put on, and would hold the bike back; the start of the race turns them on
+    (dotimes (i 2)
+      (let ((bike (coop-race-bike state i)))
+        (if bike
+            (rigid-body-object-method-39 bike)
+            )
+        )
+      )
+    (let ((bike (coop-race-bike state (if (= (-> *coop-race* racer 0) (-> state i-player)) 1 0)))
+          (curve (-> *coop-race* intro-curve))
+          )
+      (cond
+        ((not bike)
+         )
+        ((< t 0.0)
+         (cubic-curve-method-9
+           curve
+           (-> bike root trans)
+           *zero-vector*
+           (-> state racer-array (+ (-> state racer-count) -1) start-position)
+           *zero-vector*
+           )
+         )
+        (else
+          (cubic-curve-method-10 curve (-> bike root trans) t)
+          (if (< t 1.0)
+              (cubic-curve-method-11 curve (-> bike root transv) t)
+              (vector-reset! (-> bike root transv))
+              )
+          )
+        )
+      )
+    )
+  (none)
+  )
+
+(defun coop-race-scene ((state race-state) (message symbol))
+  "A scene before the start hides player 2's bike when it hides player 1's."
+  (if (and (coop-race-two?) (logtest? (-> state info racer-array (-> state i-player) flags) (racer-info-flags hide-in-scene)))
+      (send-event (handle->process (-> state racer-array (+ (-> state racer-count) -1) racer)) message)
+      )
+  (none)
+  )
+
+(defmacro coop-race-hud (player piece type)
+  `(let ((coop-prev (coop-switch-context ,player)))
+     (if *target*
+         (set! (-> *coop-race* hud (+ (* 5 ,player) ,piece))
+               (ppointer->handle (process-spawn ,type :init hud-init-by-other :to *target*))
+               )
+         )
+     (coop-switch-context coop-prev)
+     )
+  )
+
+(defun coop-race-begin ((state race-state))
+  "The race begins: each player's own counters."
+  (dotimes (i (if (coop-race-two?) 2 0))
+    (set! (-> *coop-race* track-time i) (current-time))
+    (coop-race-hud i 0 hud-race-timer)
+    (coop-race-hud i 1 hud-race-position)
+    (if (< 1 (-> state info lap-count))
+        (coop-race-hud i 2 hud-race-lap-counter)
+        )
+    (if (logtest? (-> state info flags) (race-info-flags borrow))
+        (coop-race-hud i 3 hud-race-turbo-counter)
+        )
+    )
+  (none)
+  )
+
+(defun coop-race-huds ((message symbol))
+  "'force-hide the counters, or 'deactivate them and the final stats."
+  (dotimes (i 10)
+    (let ((proc (handle->process (-> *coop-race* hud i))))
+      (cond
+        ((not proc)
+         )
+        ((= message 'deactivate)
+         (deactivate proc)
+         )
+        ((!= (mod i 5) 4)
+         (send-event proc message)
+         )
+        )
+      )
+    )
+  (none)
+  )
+
 (defmethod begin-race ((this race-state))
   (format #t "begin-race~%")
   (when (not (logtest? (-> this flags) (race-flags begun)))
@@ -363,7 +538,9 @@
     (set-setting! 'sound-mode #f 0.0 0)
     (remove-setting! 'allow-progress)
     (set! (-> this race-start-time) (-> this current-time))
-    (let ((s5-0 (handle->process (-> this manager))))
+    (coop-race-begin this) ;; og:preserve-this coop
+    (let ((s5-0 (if (coop-race-two?) (the-as process #f) (handle->process (-> this manager))))) ;; og:preserve-this coop
+      (when s5-0
       (set! (-> this hud-timer) (ppointer->handle (process-spawn hud-race-timer :init hud-init-by-other :to s5-0)))
       (set! (-> this hud-position)
             (ppointer->handle (process-spawn hud-race-position :init hud-init-by-other :to s5-0))
@@ -377,6 +554,9 @@
         (set! (-> this hud-turbo-counter)
               (ppointer->handle (process-spawn hud-race-turbo-counter :init hud-init-by-other :to s5-0))
               )
+        )
+        ) ;; og:preserve-this coop
+      (when (logtest? (-> this info flags) (race-info-flags borrow)) ;; og:preserve-this coop
         (set-setting! 'race-minimap #f 0.0 (-> this info map-index))
         )
       )
@@ -540,6 +720,7 @@
       (-> v1-27 trans)
       )
     )
+  (coop-race-intro this -1.0) ;; og:preserve-this coop
   (let ((a0-25 (-> this info hatch-actor-name)))
     (when a0-25
       (let ((a0-26 (process-by-name a0-25 *active-pool*)))
@@ -556,11 +737,14 @@
   (set! (-> this current-time) (the-as uint (current-time)))
   (case (-> this state)
     (((race-state-enum idle))
+     (coop-race-board this) ;; og:preserve-this coop
      (let ((v1-3 (the-as object #t)))
        (when (not (logtest? (-> this flags) (race-flags ready)))
          (dotimes (s5-0 (-> this racer-count))
            (let ((a0-7 (-> this racer-array s5-0)))
-             (set! v1-3 (and v1-3 (send-event (handle->process (-> a0-7 racer)) 'test-ready)))
+             ;; og:preserve-this coop: a player who did not come is out
+             (set! v1-3 (and v1-3 (or (logtest? (-> a0-7 flags) (racer-flags dead))
+                                      (send-event (handle->process (-> a0-7 racer)) 'test-ready))))
              )
            )
          )
@@ -585,6 +769,7 @@
              (the-as process (as-type (handle->process (-> this racer-array (-> this i-player) racer)) process-focusable))
              )
            )
+       (coop-race-intro this (fmin f30-0 1.0)) ;; og:preserve-this coop
        (cond
          ((< f30-0 1.0)
           (when s5-1
@@ -616,6 +801,7 @@
          (vector-reset! (-> (the-as process-focusable s5-3) root transv))
          )
        )
+     (coop-race-intro this 1.0) ;; og:preserve-this coop
      (let ((a0-48 (-> this info hatch-actor-name)))
        (when a0-48
          (let ((a0-49 (process-by-name a0-48 *active-pool*)))
@@ -649,6 +835,7 @@
                   )
               )
             )
+          (coop-race-scene this 'hide) ;; og:preserve-this coop
           )
         )
        (else
@@ -660,6 +847,7 @@
                    )
                )
              )
+           (coop-race-scene this 'unhide) ;; og:preserve-this coop
            )
          (set! (-> this state) (race-state-enum countdown-start))
          )
@@ -810,7 +998,7 @@
       (set! (-> v1-3 mat quad 0) (-> arg1 start-sphere quad))
       (set! (-> v1-3 mat vector 1 quad) (-> arg1 start-dir quad))
       (set-vector! (-> v1-3 mat vector 2) (-> v1-3 mat vector 1 z) 0.0 (- (-> v1-3 mat vector 1 x)) 1.0)
-      (dotimes (a0-15 (-> arg1 racer-count))
+      (dotimes (a0-15 (+ (-> arg1 racer-count) 1)) ;; og:preserve-this coop: and player 2's place, unused without co-op
         (let ((a1-8 (/ a0-15 (-> v1-3 word))))
           (let ((a2-4 (- a0-15 (* a1-8 (-> v1-3 word)))))
             (set! (-> v1-3 vec0 x) (+ (-> v1-3 vec0 z) (* (-> v1-3 vec1 x) (the float a2-4))))
@@ -928,6 +1116,15 @@
   (let ((s5-0 (-> this race-state info)))
     (initialize-mesh s5-0)
     (initialize (-> this race-state) this s5-0)
+    ;; og:preserve-this coop
+    (dotimes (i 2)
+      (set! (-> *coop-race* racer i) -1)
+      (set! (-> *coop-race* ring i) 0)
+      )
+    (dotimes (i 10)
+      (set! (-> *coop-race* hud i) (the-as handle #f))
+      )
+    (set! (-> *coop-race* aboard-time) 0)
     )
   (let ((v1-5 *game-info*))
     (set! (-> v1-5 race-position) 0)
@@ -939,6 +1136,184 @@
   0
   0
   (none)
+  )
+
+;; og:preserve-this coop
+(defmacro coop-both-views (form)
+  `(begin
+     ,form
+     (when (= (-> *coop* views) 2)
+       (let ((frame (-> *display* frames (-> *display* on-screen))))
+         (with-coop-player2-group frame ,form)
+         )
+       )
+     )
+  )
+
+(defun coop-race-add ((this race-manager))
+  "Before the start: player 2's bike, the same as player 1's, beside it if they walk to it, else on the grid. It is an
+   added racer that race-info does not have."
+  (let* ((state (-> this race-state))
+         (info (-> state info))
+         (idx (-> info racer-count))
+         (racer (-> state racer-array idx))
+         (own (-> state racer-array (-> state i-player)))
+         (params (new 'stack-no-clear 'traffic-object-spawn-params))
+         )
+    (when (and (coop-active?)
+               (= (-> *coop-race* racer 1) -1)
+               (= (-> state state) (race-state-enum idle))
+               (handle->process (-> own racer))
+               )
+      (set! (-> params object-type) (traffic-type tt17))
+      (set! (-> params behavior) (the-as uint 10))
+      (set! (-> params id) (the-as uint idx))
+      (set! (-> params nav-mesh) #f)
+      (set! (-> params nav-branch) #f)
+      (set! (-> params proc) #f)
+      (set! (-> params handle) (the-as handle #f))
+      (set! (-> params user-data) (-> own rider))
+      (set! (-> params flags) (traffic-spawn-flags))
+      (set! (-> params guard-type) (the-as uint 7))
+      (vector-reset! (-> params velocity))
+      (forward-up-nopitch->quaternion (-> params rotation) (-> info start-dir) *y-vector*)
+      (set! (-> params position quad) (-> racer start-position quad))
+      (when (not (or (logtest? (-> state flags) (race-flags pidax)) (logtest? (-> info flags) (race-info-flags city-race))))
+        (set! (-> params position quad) (-> info player-intro-pos quad))
+        (+! (-> params position x) (* (meters 4) (-> info start-dir z)))
+        (+! (-> params position y) 12288.0)
+        (+! (-> params position z) (* (meters -4) (-> info start-dir x)))
+        )
+      (let ((bike (vehicle-spawn this (type-from-race-vehicle-type (-> info racer-array (-> state i-player) vehicle)) params)))
+        (cond
+          (bike
+            (add-icon! *minimap* bike (the-as uint 37) (the-as int #f) (the-as vector #t) 0)
+            (init-racer! racer bike)
+            (set! (-> racer rider) (-> own rider))
+            (set! (-> state racer-count) (+ idx 1))
+            (set! (-> *coop-race* racer 1) idx)
+            )
+          (else
+            (format 0 "failed to spawn player 2's racebike~%")
+            (set! (-> *coop-race* racer 1) -2) ;; they are held while player 1 races
+            )
+          )
+        )
+      )
+    )
+  (none)
+  )
+
+(defbehavior coop-race-update race-manager ((this race-manager))
+  "The race of two players, once per frame: their values, who is out, and the end. The first of them across the line ends
+   it: won in first place, else lost, as an AI racer was faster than both. It fails when both are out."
+  (let* ((state (-> this race-state))
+         (racing 0)
+         (finisher -1)
+         )
+    (set! (-> state target-pos) 0.0)
+    (dotimes (i 2)
+      (let ((prev (coop-switch-context i))
+            (racer (-> state racer-array (-> *coop-race* racer i)))
+            (bike (coop-race-bike state i))
+            )
+        (when (and (logtest? (-> racer flags) (racer-flags in-race)) (not (logtest? (-> racer flags) (racer-flags finished dead))))
+          (if (or (logtest? (-> racer flags) (racer-flags on-track))
+                  (not bike)
+                  (not (logtest? (-> bike flags) (rigid-body-object-flag on-ground)))
+                  )
+              (if (logtest? (-> racer flags) (racer-flags on-track)) (set! (-> *coop-race* track-time i) (current-time)))
+              (if (time-elapsed? (-> *coop-race* track-time i) (seconds 1))
+                  (coop-race-kill i)
+                  )
+              )
+          )
+        ;; before the start a player comes back beside the other
+        (if (and (logtest? (-> state flags) (race-flags begun))
+                 (or (not *target*) (focus-test? *target* dead) (logtest? (-> racer flags) (racer-flags dead)))
+                 )
+            (coop-race-out state i)
+            )
+        (when (not (or (not *target*) (focus-test? *target* dead) (logtest? (-> racer flags) (racer-flags dead))))
+          (+! racing 1)
+          (set! (-> state target-pos) (fmax (-> state target-pos) (-> racer pos)))
+          (if (and (logtest? (-> racer flags) (racer-flags finished))
+                   (or (< finisher 0)
+                       (< (-> racer finish-count) (-> state racer-array (-> *coop-race* racer finisher) finish-count))
+                       )
+                   )
+              (set! finisher i)
+              )
+          )
+        ;; what this player's counters show
+        (let ((shown (coop-own-racer state)))
+          (set! (-> *game-info* race-position) (-> shown rank))
+          (set! (-> *game-info* race-current-lap-count) (min (+ (-> shown lap-count) 1) (-> state info lap-count)))
+          (set! (-> *game-info* race-total-lap-count) (-> state info lap-count))
+          (set! (-> *game-info* race-timer)
+                (cond
+                  ((not (logtest? (-> state flags) (race-flags begun))) (the-as uint 0))
+                  ((logtest? (-> shown flags) (racer-flags finished)) (- (-> shown finish-time) (-> state race-start-time)))
+                  (else (- (-> state current-time) (-> state race-start-time)))
+                  )
+                )
+          )
+        (coop-switch-context prev)
+        )
+      )
+    (cond
+      ((>= finisher 0)
+       (let ((racer (-> state racer-array (-> *coop-race* racer finisher)))
+             (prev (coop-switch-context finisher))
+             )
+         (logior! (-> racer flags) (racer-flags saved-score))
+         (save-score this (* 0.0033333334 (the float (- (-> racer finish-time) (-> state race-start-time)))))
+         (coop-switch-context prev)
+         ;; the partner's bike drives on by itself too
+         (when (not (logtest? (-> state racer-array (-> *coop-race* racer (- 1 finisher)) flags) (racer-flags finished dead)))
+           (send-event (coop-race-bike state (- 1 finisher)) 'race-finished (-> state info safe-paths))
+           )
+         (send-event (ppointer->process (-> this parent)) 'allow-fail #f)
+         (if (not (logtest? (-> state info flags) (race-info-flags borrow)))
+             (set-setting! 'sound-mode #f 0.0 2)
+             )
+         (set! (-> this message-id)
+               (add-process *gui-control* this (gui-channel supertitle) (gui-action play) "fail" 81920.0 0)
+               )
+         (if (zero? (-> racer finish-count))
+             (go (method-of-object this win))
+             (go (method-of-object this lose))
+             )
+         )
+       )
+      ((zero? racing)
+       (go (method-of-object this fail))
+       )
+      )
+    )
+  (none)
+  )
+
+(defun coop-race-stopped ((this race-manager))
+  "Co-op was turned off during the race: player 2's racer goes. Player 1 may have been out already, the mission fails then."
+  (when (and (>= (-> *coop-race* racer 1) 0) (not (coop-active?)))
+    (coop-race-out (-> this race-state) 1)
+    (set! (-> *coop-race* racer 1) -1)
+    (if (logtest? (-> this race-state racer-array (-> *coop-race* racer 0) flags) (racer-flags dead))
+        (send-event (ppointer->process (-> this parent)) 'fail-immediately)
+        )
+    )
+  (none)
+  )
+
+(defun coop-race-stats ((this race-manager))
+  "Each player's own final stats, #f without two racers."
+  (when (coop-race-two?)
+    (dotimes (i 2)
+      (coop-race-hud i 4 hud-race-final-stats)
+      )
+    #t
+    )
   )
 
 ;; ERROR: Unsupported inline assembly instruction kind - [mfc0 v1, Count]
@@ -1087,6 +1462,7 @@
         )
       )
     )
+  (set! (-> *coop-race* racer 0) (-> this race-state i-player)) ;; og:preserve-this coop
   0
   0
   (none)
@@ -1192,7 +1568,7 @@
             )
           )
       (set-scale! gp-1 0.7)
-      (set-width! gp-1 225)
+      (set-width! gp-1 (if (= (-> *coop* views) 2) 450 225)) ;; og:preserve-this coop
       (set-height! gp-1 70)
       (set! (-> gp-1 origin x) (the float (- 256 (the int (/ (-> gp-1 width) 2)))))
       (set! (-> gp-1 origin y) 320.0)
@@ -1214,7 +1590,7 @@
             )
           )
       (set-scale! gp-1 0.7)
-      (set-width! gp-1 240)
+      (set-width! gp-1 (if (= (-> *coop* views) 2) 480 240)) ;; og:preserve-this coop: two views are narrow
       (set-height! gp-1 35)
       (set! (-> gp-1 origin x) (the float (- 256 (the int (/ (-> gp-1 width) 2)))))
       (set! (-> gp-1 origin y) 320.0)
@@ -1322,9 +1698,14 @@
   :code sleep-code
   :post (behavior ()
     (update self)
-    (let ((gp-0 (-> self race-state racer-array (-> self race-state i-player)))
+    ;; og:preserve-this coop
+    (coop-race-add self)
+    (coop-race-stopped self)
+    (if (coop-race-two?) (coop-race-update self)) ;; og:preserve-this coop: does not return when the race is over
+    (let ((gp-0 (-> self race-state racer-array (-> *coop-race* racer 0))) ;; og:preserve-this coop: i-player's
           (s5-0 (-> self race-state))
           )
+      (when (not (coop-race-two?)) ;; og:preserve-this coop
       (set! (-> s5-0 target-pos) (-> gp-0 pos))
       (let ((v1-5 *game-info*))
         (set! (-> v1-5 race-position) (-> gp-0 rank))
@@ -1386,6 +1767,7 @@
               )
           )
         )
+      ) ;; og:preserve-this coop
       )
     )
   )
@@ -1400,10 +1782,17 @@
               )
         )
     (send-event (ppointer->process (-> self parent)) 'race-win)
+    (coop-race-huds 'force-hide) ;; og:preserve-this coop
     (send-event (handle->process (-> self race-state hud-timer)) 'force-hide)
     (send-event (handle->process (-> self race-state hud-lap-counter)) 'force-hide)
     (send-event (handle->process (-> self race-state hud-turbo-counter)) 'force-hide)
-    (process-spawn hud-race-final-stats :init hud-init-by-other :to self)
+    (if (not (coop-race-stats self)) ;; og:preserve-this coop
+        (process-spawn hud-race-final-stats :init hud-init-by-other :to self)
+        )
+    ;; og:preserve-this coop: the map would cover the answers in a half view
+    (if (= (-> *coop* views) 2)
+        (set-setting! 'minimap 'clear 0.0 (minimap-flag minimap))
+        )
     (set-time! (-> self state-time))
     (when (logtest? (-> self race-state info flags) (race-info-flags complete-immediately))
       (send-event (ppointer->process (-> self parent)) 'complete)
@@ -1415,7 +1804,7 @@
     (until #f
       (cond
         ((logtest? (-> self race-state info flags) (race-info-flags retryable))
-         (draw-message-retry self)
+         (coop-both-views (draw-message-retry self)) ;; og:preserve-this coop
          (when (time-elapsed? (-> self state-time) (seconds 0.5))
            (cond
              ((coop-cpad-pressed? confirm) ;; og:preserve-this coop
@@ -1432,7 +1821,7 @@
            )
          )
         (else
-          (draw-message-continue self)
+          (coop-both-views (draw-message-continue self)) ;; og:preserve-this coop
           (when (time-elapsed? (-> self state-time) (seconds 0.5))
             (when (coop-cpad-pressed? confirm) ;; og:preserve-this coop
               (stop-speech self)
@@ -1461,13 +1850,20 @@
               )
         )
     (send-event (ppointer->process (-> self parent)) 'race-lose)
+    (coop-race-huds 'force-hide) ;; og:preserve-this coop
     (send-event (handle->process (-> self race-state hud-timer)) 'force-hide)
     (send-event (handle->process (-> self race-state hud-lap-counter)) 'force-hide)
     (send-event (handle->process (-> self race-state hud-turbo-counter)) 'force-hide)
-    (process-spawn hud-race-final-stats :init hud-init-by-other :to self)
+    (if (not (coop-race-stats self)) ;; og:preserve-this coop
+        (process-spawn hud-race-final-stats :init hud-init-by-other :to self)
+        )
+    ;; og:preserve-this coop: the map would cover the answers in a half view
+    (if (= (-> *coop* views) 2)
+        (set-setting! 'minimap 'clear 0.0 (minimap-flag minimap))
+        )
     (set-time! (-> self state-time))
     (until #f
-      (draw-message-retry self)
+      (coop-both-views (draw-message-retry self)) ;; og:preserve-this coop
       (-> self race-state info)
       (when (time-elapsed? (-> self state-time) (seconds 0.5))
         (cond
@@ -1496,6 +1892,7 @@
   :virtual #t
   :event race-manager-event-handler
   :code (behavior ()
+    (coop-race-huds 'force-hide) ;; og:preserve-this coop
     (send-event (handle->process (-> self race-state hud-timer)) 'force-hide)
     (send-event (handle->process (-> self race-state hud-lap-counter)) 'force-hide)
     (send-event (handle->process (-> self race-state hud-turbo-counter)) 'force-hide)
@@ -1518,6 +1915,7 @@
 
 (defmethod deactivate ((this race-manager))
   "Make a process dead, clean it up, remove it from the active pool, and return to dead pool."
+  (coop-race-huds 'deactivate) ;; og:preserve-this coop: they belong to the players
   (persist-with-delay *setting-control* 'music-volume (seconds 3) 'music-volume 'abs 0.0 0)
   (send-event *traffic-manager* 'restore-default-settings)
   (call-parent-method this)
