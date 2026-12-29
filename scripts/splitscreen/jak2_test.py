@@ -783,7 +783,7 @@ def test_moves(pads):
             pad.button("r1", True)
             time.sleep(0.5 if name == "dark" else 0.1)
             pad.button("r1", False)
-            time.sleep(1)
+            time.sleep(0.7)
             b, y = players(), owned()
             fired = [i for i in range(4) if y[me][i] < x[me][i]]
             check(f"player {me} fires the {name} gun: its ammo goes, the partner in front is not hit",
@@ -792,8 +792,10 @@ def test_moves(pads):
         until(lambda p: p[me][7] == 1)
         ev(f"(let ((prev (coop-switch-context {me - 1}))) (set! (-> *game-info* gun-ammo 0) 1.0) (coop-switch-context prev) 0)")
         press(pad, "r1")
+        time.sleep(0.6)
+        press(pad, "r1")  # the game changes the gun when an empty one is fired
         p = until(lambda p: p[me][7] != 1)
-        check(f"player {me}'s gun is empty: another one comes", owned()[me][0] == 0 and p[me][7] in (2, 3, 4), p[me])
+        check(f"player {me} fires an empty gun: another one comes", owned()[me][0] == 0 and p[me][7] in (2, 3, 4), p[me])
 
     skin = lambda: float(re.search(r"@F (\S+)", ev('(format #t "@F ~f~%" (-> *darkjak-texture-anim-array* array-data 0 frame-time))'))[1])  # noqa: E731
     for me in (1, 2):
@@ -803,7 +805,7 @@ def test_moves(pads):
         in_front(me, 3)
         a, fade = players(), []
         pad.button("l2", True)
-        end = time.monotonic() + 1.5
+        end = time.monotonic() + 1.2
         while time.monotonic() < end:
             fade.append(re.search(r"@D (\S+) (\S+) (\S+)", ev("""(format #t "@D ~f ~f ~f~%" (-> *setting-control* user-current bg-a)
               (-> *coop-context-p1* dark-fade) (-> *coop-context-p2* dark-fade))""")).groups())
@@ -816,18 +818,23 @@ def test_moves(pads):
         in_front(me, 1.5)
         a = players()
         press(pad, "square")
-        time.sleep(1)
-        in_front(me, 1.5)
-        pad.button("cross", True)
-        time.sleep(0.25)
-        pad.button("cross", False)
-        press(pad, "square")
-        p = until(lambda p: p[me][0] == "target-darkjak-bomb0")
+        time.sleep(0.5)
+        for _ in range(3):  # the dive needs square at the right moment of the jump
+            until(lambda p: p[me][0].startswith("target-stance"))
+            in_front(me, 1.5)
+            pad.button("cross", True)
+            time.sleep(0.25)
+            pad.button("cross", False)
+            press(pad, "square")
+            p = until(lambda p: p[me][0] == "target-darkjak-bomb0", 1.5)
+            if p[me][0] == "target-darkjak-bomb0":
+                break
         check(f"player {me}'s dark bomb goes off", p[me][0] == "target-darkjak-bomb0", p[me])
         b = until(lambda p: not p[me][4], 8)
         check(f"player {me}'s dark punch and bomb: the partner is not hit, the bomb ends it", a[other][3] and alone(a, b, other) and not b[me][4], b)
         until(lambda p: p[me][0].startswith("target-stance"), 5)
 
+    ev("(begin (coop-stop) (dotimes (i 4) (set! (-> *game-info* gun-ammo i) 50.0)) 0)")  # the tests after this one need some
     go("skatea-start")
     ev("(begin (logior! (-> *game-info* features) (game-feature board)) 0)")
     until(lambda p: all(v[0].startswith("target-stance") for v in p.values()), 8)
