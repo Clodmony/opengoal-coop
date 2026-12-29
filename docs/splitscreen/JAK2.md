@@ -63,16 +63,38 @@ checks (its docstring says how).
 Not tried: cutscenes, missions, fights, the gun, dark Jak, the hoverboard, drowning, lava,
 a non-debug build, other hardware, two people.
 
+## Night run, 2026-12-29
+
+- **Gun and hoverboard**: player 2 has their own pool for the two processes, the game's has only two slots.
+- **Ammo and dark eco** are each player's own: `gun-ammo` and `eco-pill-dark` of `*game-info*` are swapped with the
+  player context, the rest is shared. Player 2 starts with a copy of player 1's ammo and no dark eco, also after
+  loading. The save file has player 1's; `auto-save-command` always runs in player 1's context.
+- **Missions**: a mission's processes run with player 1's globals, or player 2's while player 1 is dead alone
+  (`coop-mission-player`). One dead: the mission goes on, its counters and timers move to the new target. Both dead, or
+  a failure for another reason: it fails once and starts again with both. A scene always runs with player 1's globals.
+  `coop-hold-update` holds the partner during a scene or a failure and gives them back; if the scene moved player 1,
+  player 2 follows. Either pad skips a scene and answers "Try again?".
+- **Lifts and grabs**: an elevator checks the player who stands on it (`coop-elevator-committed?`). On a gated or
+  level-changing ride a free partner on the same landing comes aboard at departure. A world object that grabs a player
+  runs with their globals until it lets go (`coop-note-grab`). Paired air locks, tubes, solo mech and Daxter sections
+  and the flooded lock in the underport still need tests.
+- **City traffic** updates once per frame. A cell stays active near either player or in either camera's normal range;
+  new traffic appears outside both views only. More than 40 m apart, each street leaves part of each type to the
+  other. Guards share the alarm and remember each player's last sighting (`traffic-guard-status`).
+- **Dark Jak**: each view is drawn with its own player's skin value (`coop-finish-player2-view`), and
+  `coop-darkjak-fade` darkens only the player's own view.
+- Tried with both pads: four guns, Dark Jak (punch, dive bomb), hoverboard (ride, jump, grind); the partner is not hit.
+
 ## Known gaps
 
-- An exploding vehicle still freezes the world and sets player 1's camera for about 2 seconds
-  (`target-pilot-death`). Deaths in the mech, the tube and as Daxter alone reset both players.
-- A mission that fails for another reason while player 1 is dying alone may miss its reset (found by reading).
+- Deaths in the mech, the tube and as Daxter alone reset both players.
+- A goal a mission measures itself (`target-pos` in update hooks, such as Keira's delivery point) counts only player 1's
+  position. Other grabs than scenes (doors, lifts, talks) hold only the player they grab.
 - No on-screen text for the passenger seat; the passenger sits like a driver.
-- Ammo and dark eco are one shared value, both huds show it.
+- Both players share the Dark Jak skin textures: a view shows both with its own player's skin. The dive bomb's slow
+  motion also slows the partner; camera settings of the hoverboard and giant Dark Jak apply to both cameras.
+- The players can't hurt each other (Jak 1 has an option). Dark eco pills fly only to the nearest player.
 - Player 2 comes back with full health at the distance limit, and on foot if they drove.
-- Citizens and vehicles are only made in player 1's camera view or close to it (`traffic-engine.gc`,
-  `per-frame-cell-update`): behind player 1 half of the streets are empty at 75 to 100 m, so player 2 can still
-  stand in an empty street. Level loading follows player 1 too.
+- Level loading follows player 1. Loading around player 2 too would take about 200 to 350 lines and is risky: the
+  six `load-state` entries share a few heaps, and the traffic engine has room for two city grids.
 - Precomputed visibility is off with co-op, everything loaded is drawn twice.
-- Missions, minigames and scenes still read only pad 1 (about 110 lines).

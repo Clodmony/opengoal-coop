@@ -22,6 +22,13 @@
    (dead-pool-8k            dead-pool) ;; the gun and the hoverboard
    (run-attack-mods         surface)
    (target-shadow-control   shadow-control)
+   ;; the player's own part of *game-info*, everything else in there is shared
+   (gun-ammo                float 4)
+   (eco-pill-dark           float)
+   (dark-fade               float) ;; not swapped: how dark the player's view is
+   ;; og:preserve-this coop: identify both ends of an object's grab across suspends and respawns.
+   (grabber-pid             int32)
+   (grabbed-pid             int32)
    )
   )
 
@@ -34,6 +41,15 @@
 ;; player 2's processes live in their own nodes, linked into *active-pool* right after player 1's.
 (define *coop-p2-target-pool* (new 'global 'process-tree "coop-p2-target-pool"))
 (define *coop-p2-camera-pool* (new 'global 'process-tree "coop-p2-camera-pool"))
+
+(defun coop-copy-ammo ()
+  "Player 2 begins with a copy of player 1's ammo and no dark eco. Runs with player 1's globals."
+  (dotimes (i 4)
+    (set! (-> *coop-context-p2* gun-ammo i) (-> *game-info* gun-ammo i))
+    )
+  (set! (-> *coop-context-p2* eco-pill-dark) 0.0)
+  (none)
+  )
 
 (defun coop-init-p2-context ()
   "Player 2's copies of the player globals: allocated by the first call, reset by every call."
@@ -62,6 +78,7 @@
     (set-zero! (-> ctx smush))
     (matrix-identity! (-> ctx save-camera-inv-rot))
     )
+  (coop-copy-ammo)
   (none)
   )
 
@@ -83,6 +100,10 @@
   (set! (-> ctx dead-pool-8k) *8k-dead-pool*)
   (set! (-> ctx run-attack-mods) *run-attack-mods*)
   (set! (-> ctx target-shadow-control) *target-shadow-control*)
+  (dotimes (i 4)
+    (set! (-> ctx gun-ammo i) (-> *game-info* gun-ammo i))
+    )
+  (set! (-> ctx eco-pill-dark) (-> *game-info* eco-pill-dark))
   (none)
   )
 
@@ -104,6 +125,10 @@
   (set! *8k-dead-pool* (-> ctx dead-pool-8k))
   (set! *run-attack-mods* (-> ctx run-attack-mods))
   (set! *target-shadow-control* (-> ctx target-shadow-control))
+  (dotimes (i 4)
+    (set! (-> *game-info* gun-ammo i) (-> ctx gun-ammo i))
+    )
+  (set! (-> *game-info* eco-pill-dark) (-> ctx eco-pill-dark))
   (none)
   )
 
@@ -117,6 +142,21 @@
       )
     prev
     )
+  )
+
+(defun coop-least-ammo ((idx int))
+  "The ammo initialize! leaves a player after a death, for player idx."
+  (let ((prev (coop-switch-context idx))
+        (scale (you-suck-scale *game-info* #f))
+        (ammo (-> *game-info* gun-ammo))
+        )
+    (set! (-> ammo 0) (fmax (-> ammo 0) (* scale (-> *FACT-bank* ammo-yellow-start))))
+    (set! (-> ammo 1) (fmax (-> ammo 1) (* scale (-> *FACT-bank* ammo-red-start))))
+    (set! (-> ammo 2) (fmax (-> ammo 2) (* scale (-> *FACT-bank* ammo-blue-start))))
+    (set! (-> ammo 3) (fmax (-> ammo 3) (* scale (-> *FACT-bank* ammo-dark-start))))
+    (coop-switch-context prev)
+    )
+  (none)
   )
 
 (defun coop-player-target ((idx int))
@@ -144,15 +184,49 @@
   -1
   )
 
+;; og:preserve-this coop
+(defun coop-note-grab ((proc process))
+  "A world object keeps the player it grabbed until they are released, even if the partner comes closer."
+  (let ((ctx (coop-context *coop-player*)))
+    (set! (-> ctx grabbed-pid) (-> *target* pid))
+    (set! (-> ctx grabber-pid) (if (and (type? proc process-drawable) (not (type? proc scene-player)))
+                                   (-> proc pid)
+                                   0
+                                   ))
+    )
+  (none)
+  )
+
+(defun coop-mission-player ()
+  "The player a mission counts on: player 1, or player 2 while player 1 is dead alone or gone. A mission that
+   fails kills its player ('bot) and stays with them."
+  (let ((p1 (coop-player-target 0))
+        (p2 (coop-player-target 1))
+        )
+    (if (and (or (not p1) (and (focus-test? p1 dead) (!= (-> p1 attack-info mode) 'bot)))
+             p2
+             (not (focus-test? p2 dead))
+             )
+        1
+        0
+        )
+    )
+  )
+
 (defun coop-player-for-process ((proc process))
-  "The player whose globals proc runs with: the driver of a vehicle or the rider of a turret, else its
-   owner, for a world process with a body the nearest."
+  "The player whose globals proc runs with: a grabbed player, the driver of a vehicle or the rider of a turret,
+   else its owner, for a mission coop-mission-player, for a world process with a body the nearest."
   (let ((owner (coop-owner-player proc)))
     ;; a vehicle spawned by 'change-mode is in its player's pool, but the partner may drive it later
     (dotimes (i 2)
       (let ((tgt (coop-player-target i)))
         (if (and tgt
-                 (or (and (focus-test? tgt pilot)
+                 (or ;; og:preserve-this coop: e.g. the castle robot door must release the same player.
+                     (and (< owner 0) (focus-test? tgt grabbed)
+                          (= (-> proc pid) (-> (coop-context i) grabber-pid))
+                          (= (-> tgt pid) (-> (coop-context i) grabbed-pid))
+                          )
+                     (and (focus-test? tgt pilot)
                           (nonzero? (-> tgt pilot))
                           (= proc (handle->process (-> tgt pilot vehicle)))
                           (not (-> tgt pilot passenger?))
@@ -170,6 +244,10 @@
       )
     (cond
       ((>= owner 0) owner)
+      ;; a scene fills the picture with player 1's view
+      ((type? proc scene-player) 0)
+      ;; fail-mission is defined in task-control.gc
+      ((or (type? proc task-manager) (= (-> proc type symbol) 'fail-mission)) (coop-mission-player))
       ((and (type? proc process-drawable) (nonzero? (-> (the-as process-drawable proc) root)))
        (let ((p1 (coop-player-target 0))
              (p2 (coop-player-target 1))
@@ -427,6 +505,30 @@
   (none)
   )
 
+(defun coop-move-mission-huds ((from process-tree) (to process-tree))
+  "A mission's counters and timers are children of the target. activate-hud makes the others again."
+  (let ((node (-> from child)))
+    (while node
+      (let ((proc (-> node 0)))
+        (set! node (-> proc brother))
+        (when (type? proc hud)
+          (case (-> proc type symbol)
+            (('hud-dark-eco-symbol 'hud-health 'hud-map 'hud-skullgem 'hud-skill 'hud-gun)
+             )
+            (else
+              (change-parent proc to)
+              )
+            )
+          )
+        )
+      )
+    )
+  (none)
+  )
+
+;; holds the mission's huds while the target is replaced
+(define *coop-hud-pool* (new 'global 'process-tree "coop-hud-pool"))
+
 (defun coop-respawn ((tgt process))
   "The end of a death that leaves the world alone: a new target replaces tgt, as after any death."
   (process-spawn-function
@@ -438,8 +540,11 @@
         ;; gone when the other player's death has started both again
         (when tgt
           (set! (-> pos quad) (-> tgt control trans quad))
+          (coop-move-mission-huds tgt *coop-hud-pool*)
           (deactivate tgt)
+          (coop-least-ammo idx)
           (coop-spawn-player idx pos)
+          (coop-move-mission-huds *coop-hud-pool* (the-as process-tree (or (coop-player-target idx) *default-pool*)))
           )
         )
       (none)
@@ -450,11 +555,78 @@
   (none)
   )
 
+(deftype coop-hold-info (structure)
+  "The player held because a scene has the other one, or because the mission has failed."
+  ((player    handle)
+   (scene?    symbol)
+   (moved?    symbol) ;; player 1 was somewhere else after the scene: player 2 follows
+   (start-pos vector :inline) ;; player 1's before the scene
+   )
+  )
+
+(define *coop-hold* (new 'static 'coop-hold-info :scene? #f :moved? #f))
+
+(defun coop-hold-update ()
+  "Once per frame: a scene, which grabs only player 1, and a failed mission, which grabs or kills only the
+   player it counts on, hold the partner too and give them back when they are over."
+  (let* ((hold *coop-hold*)
+         (p1 (coop-player-target 0))
+         (p2 (coop-player-target 1))
+         (free? (and p1 (not *scene-player*) (not (focus-test? p1 teleporting grabbed))))
+         )
+    (cond
+      ((and *scene-player* p1 (focus-test? p1 grabbed))
+       (set! (-> hold scene?) #t)
+       )
+      ((and (-> hold scene?) free?)
+       (set! (-> hold scene?) #f)
+       (set! (-> hold moved?)
+             (the-as symbol (and p2
+                                 (< (meters 10) (vector-vector-distance (-> hold start-pos) (-> p1 control trans)))
+                                 (< (meters 10) (vector-vector-distance (-> p2 control trans) (-> p1 control trans)))
+                                 )
+                     )
+             )
+       )
+      )
+    (if (and free? (not (-> hold scene?)))
+        (set! (-> hold start-pos quad) (-> p1 control trans quad))
+        )
+    (cond
+      ((or (-> hold scene?) (coop-mission-failing?))
+       (let ((partner (coop-player-target (if (-> hold scene?) 1 (- 1 (coop-mission-player))))))
+         (when (and partner (not (focus-test? partner dead)))
+           (if (not (focus-test? partner grabbed))
+               (send-event partner 'change-mode 'grab #t)
+               )
+           (if (-> hold scene?)
+               (send-event partner 'draw #f)
+               )
+           (set! (-> hold player) (process->handle partner))
+           )
+         )
+       )
+      ((handle->process (-> hold player))
+       (let ((partner (the-as target (handle->process (-> hold player)))))
+         (send-event partner 'draw #t)
+         (if (focus-test? partner grabbed)
+             (send-event partner 'end-mode)
+             )
+         )
+       (set! (-> hold player) (the-as handle #f))
+       )
+      )
+    )
+  (none)
+  )
+
 (defun coop-leash-loop ()
-  "While co-op runs: player 2 comes back beside player 1 when they are too far apart, or when they are gone.
-   Not while either is dead, travels or is in a scene, and only once there is a place for them."
+  "While co-op runs: player 2 comes back beside player 1 when they are too far apart, when a scene has moved
+   player 1, or when they are gone. Not while either is dead, travels or is in a scene, and only once there is
+   a place for them."
   (let ((pos (new 'stack-no-clear 'vector)))
     (while (coop-active?)
+      (coop-hold-update)
       (let ((p1 (coop-player-target 0))
             (p2 (coop-player-target 1))
             )
@@ -463,7 +635,9 @@
                    (not (focus-test? p1 dead teleporting grabbed))
                    (or (not p2)
                        (and (not (focus-test? p2 dead teleporting grabbed))
-                            (< COOP_MAX_DISTANCE (vector-vector-distance (-> p1 control trans) (-> p2 control trans)))
+                            (or (-> *coop-hold* moved?)
+                                (< COOP_MAX_DISTANCE (vector-vector-distance (-> p1 control trans) (-> p2 control trans)))
+                                )
                             )
                        )
                    (or (coop-seat-beside p1) (coop-place-beside p1 pos))
@@ -476,6 +650,9 @@
             )
           (coop-spawn-player 1 (-> p1 control trans))
           )
+        (if (or (not p2) (focus-test? p2 dead))
+            (set! (-> *coop-hold* moved?) #f)
+            )
         )
       (suspend)
       )
@@ -569,11 +746,17 @@
 (defun coop-finish-player2-view ()
   "The end of player 2's group of buckets. Called by display-frame-finish after player 1's texture
    uploads: the pool keeps track of what is in vram, so the uploads are made in the order they run."
-  (let ((frame (-> *display* frames (-> *display* on-screen))))
+  (let ((frame (-> *display* frames (-> *display* on-screen)))
+        (p1 (coop-player-target 0))
+        )
     (with-coop-player2-group frame
+      ;; shortcut: both players share the skin textures, so a view shows both with its own player's Dark Jak
+      ;; skin, until the renderer has a second set
+      (if *target* (set-darkjak-texture-morph! (-> *target* darkjak-interp)))
       (upload-textures *texture-pool*)
       (end-normal-buckets)
       )
+    (if p1 (set-darkjak-texture-morph! (-> p1 darkjak-interp)))
     )
   (none)
   )
@@ -594,6 +777,37 @@
       (with-coop-view-camera (update-camera))
       (set! *camera-look-through-other* look-through)
       (coop-draw-view-only)
+      )
+    )
+  (none)
+  )
+
+(defun coop-draw-dark ((amount float))
+  "Darken the current group of buckets, 1.0 is black."
+  (with-dma-buffer-add-bucket ((buf (-> *display* frames (-> *display* on-screen) global-buf))
+                               (bucket-id debug-no-zbuf2)
+                               )
+    ;; over the hud too: only player 1's group starts this bucket without depth test
+    (dma-buffer-add-gs-set buf (test-1 (new 'static 'gs-test :zte #x1 :ztst (gs-ztest always))))
+    (draw-sprite2d-xy-absolute buf 0 0 512 416 (new 'static 'rgba :a (the int (* 128.0 amount))))
+    )
+  (none)
+  )
+
+(defun coop-darkjak-fade ((tgt process))
+  "Runs once per frame for each player: turning into Dark Jak darkens their own view, as the setting bg-a does with the whole picture."
+  (let ((ctx (coop-context *coop-player*)))
+    (if (and (-> tgt state) (= (-> tgt state name) 'target-darkjak-get-on))
+        (set! (-> ctx dark-fade) (* 0.45 (-> (the-as target tgt) darkjak-interp)))
+        (seek! (-> ctx dark-fade) 0.0 (* 0.5 (-> tgt clock seconds-per-frame)))
+        )
+    (when (and (= (-> *coop* views) 2) (< 0.0 (-> ctx dark-fade)))
+      (if (zero? *coop-player*)
+          (coop-draw-dark (-> ctx dark-fade))
+          (let ((frame (-> *display* frames (-> *display* on-screen))))
+            (with-coop-player2-group frame (coop-draw-dark (-> ctx dark-fade)))
+            )
+          )
       )
     )
   (none)
@@ -628,6 +842,43 @@
 (set! (-> *gui-control* cmd 93) '((64 . wait) (65 . wait) (93 . wait)))
 (set! (-> *gui-control* cmd 94) '((64 . wait) (65 . wait) (94 . wait)))
 
+;; og:preserve-this coop: the city runs once, with both players' positions and last drawn cameras.
+(defun coop-street-target ((idx int))
+  "A player in the street, excluding a target waiting to respawn."
+  (let ((tgt (coop-player-target idx)))
+    (if (and tgt (not (focus-test? tgt dead inactive disable teleporting))) tgt (the-as target #f))
+    )
+  )
+
+(defun coop-nearer-street-target ((pos vector) (p1 target) (p2 target))
+  (if (and p2 (or (not p1)
+                  (< (vector-vector-distance-squared pos (-> p2 control trans))
+                     (vector-vector-distance-squared pos (-> p1 control trans)))
+                  ))
+      p2
+      p1
+      )
+  )
+
+(defun coop-other-street-camera ()
+  "The other view's planes are valid only while drawing two views."
+  (if (and (= (-> *coop* views) 2) (coop-player-target (- 1 *coop-player*)))
+      (-> (coop-context (- 1 *coop-player*)) math-camera)
+      (the-as math-camera #f)
+      )
+  )
+
+(defun coop-street-camera-sees? ((cam math-camera) (bounds sphere))
+  "Only the frustum test reads the other camera. No camera update or context switch."
+  (let ((saved *math-camera*))
+    (set! *math-camera* cam)
+    (let ((seen? (sphere-in-view-frustum? bounds)))
+      (set! *math-camera* saved)
+      seen?
+      )
+    )
+  )
+
 (defun coop-start ()
   "Start local co-op: install the kernel hooks and spawn player 2 beside player 1."
   (when (and (not (coop-active?)) *target* *camera*)
@@ -646,6 +897,9 @@
     (set! *player-context-restore* coop-context-restore)
     (set! *player-context-for-event* coop-context-for-event)
     (set! *player-context-for-process* coop-context-for-process)
+    (set! (-> *coop-hold* player) (the-as handle #f))
+    (set! (-> *coop-hold* scene?) #f)
+    (set! (-> *coop-hold* moved?) #f)
     (coop-spawn-player 1 (-> *target* control trans))
     (process-spawn-function process coop-leash-loop :name "coop-leash")
     )

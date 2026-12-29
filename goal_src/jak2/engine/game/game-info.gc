@@ -493,6 +493,10 @@
      (set! (-> this gun-ammo 3)
            (fmax (-> this gun-ammo 3) (* (you-suck-scale *game-info* #f) (-> *FACT-bank* ammo-dark-start)))
            )
+     ;; og:preserve-this coop: the other player's too
+     (if (coop-active?)
+         (coop-least-ammo (- 1 *coop-player*))
+         )
      )
     )
   (let ((v1-135 (-> this mode)))
@@ -536,6 +540,10 @@
                            (reset-actors 'life)
                            (send-event (handle->process (-> *game-info* auto-save-proc)) 'done)
                            )
+                         ;; og:preserve-this coop: a new or loaded game has player 1's ammo only
+                         (if (and (coop-active?) (= arg1 'game))
+                             (coop-copy-ammo)
+                             )
                          (suspend)
                          (start arg0 arg2)
                          (none)

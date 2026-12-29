@@ -31,6 +31,11 @@
   "The pad of the player whose context the code runs in (pad 0 without co-op)."
   `(-> *cpad-list* cpads (coop-pad)))
 
+;; shortcut: pad 2's button is not cleared after use as pad 0's is, so player 2 may still act on it when they are free
+(defmacro coop-cpad-pressed? (&rest buttons)
+  "Is one of these buttons pressed on pad 0, or with co-op on either pad? For menus and scenes both players see."
+  `(or (cpad-pressed? 0 ,@buttons) (and (coop-active?) (cpad-pressed? 1 ,@buttons))))
+
 (defmacro with-coop-view-camera (&rest body)
   "Camera updates inside body use the aspect ratio of one view (side by side) on split-screen frames,
    and the PC (non-vis) projection, which handles any aspect ratio."
@@ -60,8 +65,12 @@
 (define-extern *coop-continue* continue-point) ;; init-target's mark for a player who comes back beside the other one
 (define-extern coop-dies-alone? (function process symbol object))
 (define-extern coop-respawn (function process none))
+(define-extern coop-mission-failing? (function symbol)) ;; in task-control.gc, which is compiled after splitscreen.gc
 (define-extern coop-start-player2 (function none))
 (define-extern coop-switch-context (function int int))
+(define-extern coop-copy-ammo (function none))
+(define-extern coop-least-ammo (function int none))
+(define-extern coop-darkjak-fade (function process none))
 (define-extern coop-kill-camera-processes (function none))
 (define-extern coop-want-split? (function symbol))
 (define-extern coop-draw-player2-view (function none))
