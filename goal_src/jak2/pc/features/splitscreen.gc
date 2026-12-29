@@ -26,6 +26,9 @@
    (gun-ammo                float 4)
    (eco-pill-dark           float)
    (dark-fade               float) ;; not swapped: how dark the player's view is
+   ;; og:preserve-this coop: identify both ends of an object's grab across suspends and respawns.
+   (grabber-pid             int32)
+   (grabbed-pid             int32)
    )
   )
 
@@ -181,6 +184,19 @@
   -1
   )
 
+;; og:preserve-this coop
+(defun coop-note-grab ((proc process))
+  "A world object keeps the player it grabbed until they are released, even if the partner comes closer."
+  (let ((ctx (coop-context *coop-player*)))
+    (set! (-> ctx grabbed-pid) (-> *target* pid))
+    (set! (-> ctx grabber-pid) (if (and (type? proc process-drawable) (not (type? proc scene-player)))
+                                   (-> proc pid)
+                                   0
+                                   ))
+    )
+  (none)
+  )
+
 (defun coop-mission-player ()
   "The player a mission counts on: player 1, or player 2 while player 1 is dead alone or gone. A mission that
    fails kills its player ('bot) and stays with them."
@@ -261,14 +277,19 @@
   )
 
 (defun coop-player-for-process ((proc process))
-  "The player whose globals proc runs with: the driver of a vehicle or the rider of a turret, else its
-   owner, for a mission coop-mission-player, for a world process with a body the nearest."
+  "The player whose globals proc runs with: a grabbed player, the driver of a vehicle or the rider of a turret,
+   else its owner, for a mission coop-mission-player, for a world process with a body the nearest."
   (let ((owner (coop-owner-player proc)))
     ;; a vehicle spawned by 'change-mode is in its player's pool, but the partner may drive it later
     (dotimes (i 2)
       (let ((tgt (coop-player-target i)))
         (if (and tgt
-                 (or (and (focus-test? tgt pilot)
+                 (or ;; og:preserve-this coop: e.g. the castle robot door must release the same player.
+                     (and (< owner 0) (focus-test? tgt grabbed)
+                          (= (-> proc pid) (-> (coop-context i) grabber-pid))
+                          (= (-> tgt pid) (-> (coop-context i) grabbed-pid))
+                          )
+                     (and (focus-test? tgt pilot)
                           (nonzero? (-> tgt pilot))
                           (= proc (handle->process (-> tgt pilot vehicle)))
                           (not (-> tgt pilot passenger?))
