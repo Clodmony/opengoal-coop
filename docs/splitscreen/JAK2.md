@@ -85,6 +85,12 @@ a non-debug build, other hardware, two people.
   waits while the other player is inside.
 - **Actors**: with co-op all actors of a level exist; the PC port's list of exceptions needs a player within 60 m. Player 2
   has their own 16k pool too (Daxter and the mech).
+- **Bosses and minigames**: `coop-pin self` ties a process and its children to the nearest player until the next `coop-pin`,
+  `coop-unpin`, or that player's death, which hands it to the survivor. Bosses call it when an attack starts, minigames
+  (with `coop-pin-view`) when they take the player. There is one pin. Test: `bosses`.
+- **Camera settings** (`mode-name`, `entity-name`) are shared, but only reach the camera of the player who is current when
+  they change. `coop-check-camera` runs every frame for each camera: the rider of a turret or the player of a minigame gets
+  the camera that was set, the partner the normal one.
 - **City traffic** updates once per frame. A cell stays active near either player or in either camera's normal range;
   new traffic appears outside both views only. More than 40 m apart, each street leaves part of each type to the
   other. Guards share the alarm and remember each player's last sighting (`traffic-guard-status`).

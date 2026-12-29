@@ -265,7 +265,7 @@
     (while (nonzero? (get-status *gui-control* (-> self last-sound-id)))
       (suspend)
       )
-    (until (cpad-pressed? 0 r1)
+    (until (cpad-pressed? (coop-pad) r1) ;; og:preserve-this coop
       (render-text self (text-id gungame-tutorial-fire-button))
       (suspend)
       )
@@ -341,6 +341,31 @@
     )
   )
 
+(defbehavior training-pick-player training-manager ()
+  "og:preserve-this coop: the manager has no place of its own. Until a course starts it runs for the player who is
+   nearest to one of the two doors, then for the one who started it."
+  (when (and (coop-active?) (zero? (-> self start-time)))
+    (let ((best (meters 10000))
+          (player 0)
+          )
+      (dotimes (i 2)
+        (dotimes (j 2)
+          (let ((tgt (coop-player-target j))
+                (door (-> self actor-group 1 data i actor))
+                )
+            (when (and tgt door (< (vector-vector-distance (-> door extra trans) (-> tgt control trans)) best))
+              (set! best (vector-vector-distance (-> door extra trans) (-> tgt control trans)))
+              (set! player j)
+              )
+            )
+          )
+        )
+      (coop-pin-to self player)
+      )
+    )
+  (none)
+  )
+
 (defstate red-training (training-manager)
   :virtual #t
   :enter (behavior ()
@@ -351,8 +376,9 @@
     '()
     )
   :trans (behavior ()
+    (training-pick-player) ;; og:preserve-this coop
     (when (and (zero? (-> self start-time))
-               (or (and (cpad-pressed? 0 confirm) (let ((a1-0 (new 'stack-no-clear 'event-message-block)))
+               (or (and (cpad-pressed? (coop-pad) confirm) (let ((a1-0 (new 'stack-no-clear 'event-message-block))) ;; og:preserve-this coop
                                                     (set! (-> a1-0 from) (process->ppointer self))
                                                     (set! (-> a1-0 num-params) 1)
                                                     (set! (-> a1-0 message) 'player-in-open-area?)
@@ -403,14 +429,14 @@
             )
           )
         )
-      (logclear! (-> *cpad-list* cpads 0 button0-abs 0) (pad-buttons circle x confirm))
-      (logclear! (-> *cpad-list* cpads 0 button0-rel 0) (pad-buttons circle x confirm))
+      (logclear! (-> (coop-player-cpad) button0-abs 0) (pad-buttons circle x confirm)) ;; og:preserve-this coop
+      (logclear! (-> (coop-player-cpad) button0-rel 0) (pad-buttons circle x confirm)) ;; og:preserve-this coop
       (set! (-> self end-door) (the-as uint 1))
       (set! (-> self course) *red-training-path-global-info*)
       (training-manager-method-24 self)
       (training-manager-method-23 self *gungame-red-crates-pos*)
-      (logclear! (-> *cpad-list* cpads 0 button0-abs 0) (pad-buttons circle x confirm))
-      (logclear! (-> *cpad-list* cpads 0 button0-rel 0) (pad-buttons circle x confirm))
+      (logclear! (-> (coop-player-cpad) button0-abs 0) (pad-buttons circle x confirm)) ;; og:preserve-this coop
+      (logclear! (-> (coop-player-cpad) button0-rel 0) (pad-buttons circle x confirm)) ;; og:preserve-this coop
       (let ((a1-4 (new 'stack-no-clear 'event-message-block)))
         (set! (-> a1-4 from) (process->ppointer self))
         (set! (-> a1-4 num-params) 1)
@@ -504,7 +530,8 @@
     '()
     )
   :trans (behavior ()
-    (when (and (zero? (-> self start-time)) (cpad-pressed? 0 confirm))
+    (training-pick-player) ;; og:preserve-this coop
+    (when (and (zero? (-> self start-time)) (cpad-pressed? (coop-pad) confirm)) ;; og:preserve-this coop
       (let ((a1-3 (new 'stack-no-clear 'event-message-block)))
         (set! (-> a1-3 from) (process->ppointer self))
         (set! (-> a1-3 num-params) 1)
@@ -519,8 +546,8 @@
                       )
                   a1-3
                   )
-            (logclear! (-> *cpad-list* cpads 0 button0-abs 0) (pad-buttons circle x confirm))
-            (logclear! (-> *cpad-list* cpads 0 button0-rel 0) (pad-buttons circle x confirm))
+            (logclear! (-> (coop-player-cpad) button0-abs 0) (pad-buttons circle x confirm)) ;; og:preserve-this coop
+            (logclear! (-> (coop-player-cpad) button0-rel 0) (pad-buttons circle x confirm)) ;; og:preserve-this coop
             (set! (-> self end-door) (the-as uint 0))
             (set! (-> self course) *yellow-training-path-global-info*)
             (training-manager-method-24 self)
@@ -621,10 +648,11 @@
     '()
     )
   :trans (behavior ()
+    (training-pick-player) ;; og:preserve-this coop
     (if (task-node-open? (game-task-node city-yellow-gun-training-introduction))
         (go-virtual yellow-training-intro)
         )
-    (when (and (zero? (-> self start-time)) (cpad-pressed? 0 confirm))
+    (when (and (zero? (-> self start-time)) (cpad-pressed? (coop-pad) confirm)) ;; og:preserve-this coop
       (let ((a1-3 (new 'stack-no-clear 'event-message-block)))
         (set! (-> a1-3 from) (process->ppointer self))
         (set! (-> a1-3 num-params) 1)
@@ -646,8 +674,8 @@
              (set! (-> self course) *red-training-path-global-info*)
              (training-manager-method-24 self)
              (training-manager-method-23 self *gungame-red-crates-pos*)
-             (logclear! (-> *cpad-list* cpads 0 button0-abs 0) (pad-buttons circle x confirm))
-             (logclear! (-> *cpad-list* cpads 0 button0-rel 0) (pad-buttons circle x confirm))
+             (logclear! (-> (coop-player-cpad) button0-abs 0) (pad-buttons circle x confirm)) ;; og:preserve-this coop
+             (logclear! (-> (coop-player-cpad) button0-rel 0) (pad-buttons circle x confirm)) ;; og:preserve-this coop
              (let ((a1-5 (new 'stack-no-clear 'event-message-block)))
                (set! (-> a1-5 from) (process->ppointer self))
                (set! (-> a1-5 num-params) 1)
@@ -688,8 +716,8 @@
              (set! (-> self course) *yellow-training-path-global-info*)
              (training-manager-method-24 self)
              (training-manager-method-23 self *gungame-yellow-crates-pos*)
-             (logclear! (-> *cpad-list* cpads 0 button0-abs 0) (pad-buttons circle x confirm))
-             (logclear! (-> *cpad-list* cpads 0 button0-rel 0) (pad-buttons circle x confirm))
+             (logclear! (-> (coop-player-cpad) button0-abs 0) (pad-buttons circle x confirm)) ;; og:preserve-this coop
+             (logclear! (-> (coop-player-cpad) button0-rel 0) (pad-buttons circle x confirm)) ;; og:preserve-this coop
              (let ((a1-8 (new 'stack-no-clear 'event-message-block)))
                (set! (-> a1-8 from) (process->ppointer self))
                (set! (-> a1-8 num-params) 1)
@@ -712,7 +740,7 @@
           )
         )
       )
-    (when (and (zero? (-> self start-time)) (cpad-pressed? 0 square))
+    (when (and (zero? (-> self start-time)) (cpad-pressed? (coop-pad) square)) ;; og:preserve-this coop
       (cond
         ((and (logtest? (-> *game-info* secrets) (game-secrets gungame-blue))
               (let ((a1-9 (new 'stack-no-clear 'event-message-block)))
@@ -736,8 +764,8 @@
          (set! (-> self course) *blue-training-path-global-info*)
          (training-manager-method-24 self)
          (training-manager-method-23 self *gungame-blue-crates-pos*)
-         (logclear! (-> *cpad-list* cpads 0 button0-abs 0) (pad-buttons square))
-         (logclear! (-> *cpad-list* cpads 0 button0-rel 0) (pad-buttons square))
+         (logclear! (-> (coop-player-cpad) button0-abs 0) (pad-buttons square)) ;; og:preserve-this coop
+         (logclear! (-> (coop-player-cpad) button0-rel 0) (pad-buttons square)) ;; og:preserve-this coop
          (let ((a1-11 (new 'stack-no-clear 'event-message-block)))
            (set! (-> a1-11 from) (process->ppointer self))
            (set! (-> a1-11 num-params) 1)
@@ -778,8 +806,8 @@
          (set! (-> self course) *peace-training-path-global-info*)
          (training-manager-method-24 self)
          (training-manager-method-23 self *gungame-peace-crates-pos*)
-         (logclear! (-> *cpad-list* cpads 0 button0-abs 0) (pad-buttons square))
-         (logclear! (-> *cpad-list* cpads 0 button0-rel 0) (pad-buttons square))
+         (logclear! (-> (coop-player-cpad) button0-abs 0) (pad-buttons square)) ;; og:preserve-this coop
+         (logclear! (-> (coop-player-cpad) button0-rel 0) (pad-buttons square)) ;; og:preserve-this coop
          (let ((a1-14 (new 'stack-no-clear 'event-message-block)))
            (set! (-> a1-14 from) (process->ppointer self))
            (set! (-> a1-14 num-params) 1)

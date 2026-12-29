@@ -2283,6 +2283,7 @@
     (while (or (not *target*) (not (process-grab? *target* #f)))
       (suspend)
       )
+    (coop-pin-view self) ;; og:preserve-this coop: the game is this player's until its end
     (go-virtual active #t)
     )
   )
@@ -2434,11 +2435,11 @@
         )
       (game-info-method-28 *game-info* (game-score onin-game) (-> self score))
       (logclear!
-        (-> *cpad-list* cpads 0 button0-abs 0)
+        (-> (coop-player-cpad) button0-abs 0) ;; og:preserve-this coop
         (pad-buttons up right down left l1 r1 triangle circle x square)
         )
       (logclear!
-        (-> *cpad-list* cpads 0 button0-rel 0)
+        (-> (coop-player-cpad) button0-rel 0) ;; og:preserve-this coop
         (pad-buttons up right down left l1 r1 triangle circle x square)
         )
       (let ((a1-29 (new 'stack-no-clear 'array 'pointer 3)))
@@ -2451,7 +2452,7 @@
     )
   :trans (behavior ()
     (cond
-      ((or (and *cheat-mode* (cpad-pressed? 0 r1))
+      ((or (and *cheat-mode* (cpad-pressed? (coop-pad) r1)) ;; og:preserve-this coop
            (and (>= (-> self score) (-> self point-win))
                 (or (not (task-node-closed? (game-task-node city-play-onin-game-resolution)))
                     (>= (-> self miss-count) (-> self miss-max))
@@ -2460,39 +2461,39 @@
            )
        (go-virtual win)
        )
-      ((or (and *cheat-mode* (cpad-pressed? 0 l1)) (>= (-> self miss-count) (-> self miss-max)))
+      ((or (and *cheat-mode* (cpad-pressed? (coop-pad) l1)) (>= (-> self miss-count) (-> self miss-max))) ;; og:preserve-this coop
        (go-virtual lose #t)
        )
-      ((and *cheat-mode* (cpad-pressed? 0 up))
+      ((and *cheat-mode* (cpad-pressed? (coop-pad) up)) ;; og:preserve-this coop
        (sound-play-by-spec (static-sound-spec "beep" :fo-curve 1) (new-sound-id) (the-as vector #t))
        (set! (-> self wave-time) 0)
        0
        )
-      ((and *cheat-mode* (cpad-pressed? 0 down))
+      ((and *cheat-mode* (cpad-pressed? (coop-pad) down)) ;; og:preserve-this coop
        (sound-play-by-spec (static-sound-spec "beep" :fo-curve 1) (new-sound-id) (the-as vector #t))
        (seekl! (-> self wave) 0 2)
        (set! (-> self wave-time) 0)
        0
        )
-      ((cpad-pressed? 0 triangle)
+      ((cpad-pressed? (coop-pad) triangle) ;; og:preserve-this coop
        (onin-game-method-27 self 0)
        )
-      ((cpad-pressed? 0 circle)
+      ((cpad-pressed? (coop-pad) circle) ;; og:preserve-this coop
        (onin-game-method-27 self 1)
        )
-      ((cpad-pressed? 0 x)
+      ((cpad-pressed? (coop-pad) x) ;; og:preserve-this coop
        (onin-game-method-27 self 2)
        )
-      ((cpad-pressed? 0 square)
+      ((cpad-pressed? (coop-pad) square) ;; og:preserve-this coop
        (onin-game-method-27 self 3)
        )
       )
     (logclear!
-      (-> *cpad-list* cpads 0 button0-abs 0)
+      (-> (coop-player-cpad) button0-abs 0) ;; og:preserve-this coop
       (pad-buttons up right down left l1 r1 triangle circle x square)
       )
     (logclear!
-      (-> *cpad-list* cpads 0 button0-rel 0)
+      (-> (coop-player-cpad) button0-rel 0) ;; og:preserve-this coop
       (pad-buttons up right down left l1 r1 triangle circle x square)
       )
     )

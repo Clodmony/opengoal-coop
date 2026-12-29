@@ -27,6 +27,9 @@
    (gun-ammo                float 4)
    (eco-pill-dark           float)
    (dark-fade               float) ;; not swapped: how dark the player's view is
+   (cam-holds               object) ;; not swapped: the coop-holds-camera? its camera was last set for
+   (cam-entity              string) ;; not swapped: and the settings' camera then
+   (cam-mode                symbol)
    ;; og:preserve-this coop: identify both ends of an object's grab across suspends and respawns.
    (grabber-pid             int32)
    (grabbed-pid             int32)
@@ -35,7 +38,11 @@
 
 (define *coop-context-p1* (new 'global 'coop-player-context))
 (define *coop-context-p2* (new 'global 'coop-player-context))
-(set! (-> *coop-context-p2* target-handle) (the-as handle #f)) ;; nobody until co-op starts, 0 is no valid handle
+;; nobody, also before the first coop-start
+(set! (-> *coop-context-p2* target-handle) (the-as handle #f))
+(set! (-> *coop-context-p2* camera-handle) (the-as handle #f))
+(set! (-> *coop-context-p1* cam-holds) 'both)
+(set! (-> *coop-context-p2* cam-holds) 'both)
 
 (defmacro coop-context (idx)
   `(if (zero? ,idx) *coop-context-p1* *coop-context-p2*))
@@ -186,6 +193,14 @@
   (none)
   )
 
+(defun coop-player-camera ((idx int))
+  "The camera of player idx, or #f. Safe to call from any context."
+  (if (= idx *coop-player*)
+      *camera*
+      (the-as camera-master (handle->process (-> (coop-context idx) camera-handle)))
+      )
+  )
+
 (defun coop-owner-player ((proc process-tree))
   "The player whose target or camera pool holds proc, -1 for the world's processes."
   (let ((node proc)
@@ -201,6 +216,38 @@
       )
     )
   -1
+  )
+
+(deftype coop-pin-info (structure)
+  "A boss stays with the player it attacks, a minigame with the one who plays it (Jak 1's coop-pin-to-player)."
+  ((proc   handle)
+   (player int32)
+   (view?  symbol) ;; the process sets the camera for its player only
+   )
+  )
+
+(define *coop-pin* (new 'global 'coop-pin-info))
+(set! (-> *coop-pin* proc) (the-as handle #f))
+(set! (-> *coop-pin* view?) #f)
+
+(defun coop-in-play? ((idx int))
+  (let ((tgt (coop-player-target idx)))
+    (and tgt (not (focus-test? tgt dead teleporting)))
+    )
+  )
+
+(defun coop-pinned? ((proc process))
+  "Is proc the pinned process or a child of it? Moves the pin to the survivor when its player died."
+  (let ((pinned (handle->process (-> *coop-pin* proc)))
+        (player (-> *coop-pin* player))
+        )
+    (when (and pinned (or (= proc pinned) (and (-> proc parent) (= (ppointer->process (-> proc parent)) pinned))))
+      (if (and (not (coop-in-play? player)) (coop-in-play? (- 1 player)))
+          (set! (-> *coop-pin* player) (- 1 player))
+          )
+      #t
+      )
+    )
   )
 
 ;; og:preserve-this coop
@@ -352,6 +399,7 @@
       ((type? proc scene-player) 0)
       ;; fail-mission is defined in task-control.gc
       ((or (type? proc task-manager) (= (-> proc type symbol) 'fail-mission)) (coop-mission-player))
+      ((coop-pinned? proc) (-> *coop-pin* player))
       ;; the partner of a player in a section for one is held at the same place
       ((>= (-> *coop-hold* solo) 0) (-> *coop-hold* solo))
       ((and (type? proc process-drawable) (nonzero? (-> (the-as process-drawable proc) root)))
@@ -369,6 +417,33 @@
       (else 0)
       )
     )
+  )
+
+(defun coop-unpin ()
+  (set! (-> *coop-pin* proc) (the-as handle #f))
+  (none)
+  )
+
+(defun coop-pin-to ((proc process) (player int))
+  "From its next run on, proc and its children run with this player's globals, until coop-unpin."
+  (set! (-> *coop-pin* player) player)
+  (set! (-> *coop-pin* view?) #f)
+  (set! (-> *coop-pin* proc) (if (coop-active?) (process->handle proc) (the-as handle #f)))
+  (none)
+  )
+
+(defun coop-pin ((proc process))
+  "coop-pin-to the player who is nearest to proc now."
+  (coop-unpin)
+  (coop-pin-to proc (coop-player-for-process proc))
+  (none)
+  )
+
+(defun coop-pin-view ((proc process))
+  "coop-pin for a minigame: its camera is for its player only."
+  (coop-pin proc)
+  (set! (-> *coop-pin* view?) #t)
+  (none)
   )
 
 (defun coop-context-for-process ((proc process))
@@ -993,6 +1068,44 @@
     ;; over the hud too: only player 1's group starts this bucket without depth test
     (dma-buffer-add-gs-set buf (test-1 (new 'static 'gs-test :zte #x1 :ztst (gs-ztest always))))
     (draw-sprite2d-xy-absolute buf 0 0 512 416 (new 'static 'rgba :a (the int (* 128.0 amount))))
+    )
+  (none)
+  )
+
+(defun coop-holds-camera? ()
+  "Camera settings are shared. Are they for the current player: #t for the rider of a turret or the one who plays a
+   minigame, #f for their partner, who keeps the normal camera, 'both when they are for nobody in particular."
+  (cond
+    ((= (-> *setting-control* cam-current cam-mode) cam-turret)
+     (and *target*
+          (-> *target* next-state)
+          (or (= (-> *target* next-state name) 'target-turret-get-on) (= (-> *target* next-state name) 'target-turret-stance))
+          )
+     )
+    ((and (handle->process (-> *coop-pin* proc)) (-> *coop-pin* view?))
+     (= *coop-player* (-> *coop-pin* player))
+     )
+    (else 'both)
+    )
+  )
+
+(defun coop-check-camera ()
+  "Runs once per frame for each player: a change of the camera settings only reaches the current player's camera."
+  (let* ((ctx (coop-context *coop-player*))
+         (cam (-> *setting-control* cam-current))
+         (holds (coop-holds-camera?))
+         (switch? (!= holds (-> ctx cam-holds)))
+         (changed? (or (!= (-> cam real-entity-name) (-> ctx cam-entity)) (!= (-> cam cam-mode) (-> ctx cam-mode))))
+         )
+    ;; the settings of a minigame end a moment after its pin
+    (when (and *camera* (if (= holds 'both) (and switch? changed?) (or switch? changed?)))
+      (set! (-> ctx cam-holds) holds)
+      (set! (-> ctx cam-entity) (-> cam real-entity-name))
+      (set! (-> ctx cam-mode) (-> cam cam-mode))
+      (if (or switch? holds)
+          (cam-master-activate-slave #t)
+          )
+      )
     )
   (none)
   )

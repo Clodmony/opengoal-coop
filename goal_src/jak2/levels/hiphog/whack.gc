@@ -1711,57 +1711,57 @@
       )
   (let ((v0-0
           (cond
-            ((logtest? (logior (logior (-> *cpad-list* cpads 0 button0-rel 0) (-> *cpad-list* cpads 0 button0-rel 1))
-                               (-> *cpad-list* cpads 0 button0-rel 2)
+            ((logtest? (logior (logior (-> (coop-player-cpad) button0-rel 0) (-> (coop-player-cpad) button0-rel 1)) ;; og:preserve-this coop
+                               (-> (coop-player-cpad) button0-rel 2) ;; og:preserve-this coop
                                )
                        (pad-buttons up)
                        )
              0
              )
-            ((logtest? (logior (logior (-> *cpad-list* cpads 0 button0-rel 0) (-> *cpad-list* cpads 0 button0-rel 1))
-                               (-> *cpad-list* cpads 0 button0-rel 2)
+            ((logtest? (logior (logior (-> (coop-player-cpad) button0-rel 0) (-> (coop-player-cpad) button0-rel 1)) ;; og:preserve-this coop
+                               (-> (coop-player-cpad) button0-rel 2) ;; og:preserve-this coop
                                )
                        (pad-buttons right)
                        )
              1
              )
-            ((logtest? (logior (logior (-> *cpad-list* cpads 0 button0-rel 0) (-> *cpad-list* cpads 0 button0-rel 1))
-                               (-> *cpad-list* cpads 0 button0-rel 2)
+            ((logtest? (logior (logior (-> (coop-player-cpad) button0-rel 0) (-> (coop-player-cpad) button0-rel 1)) ;; og:preserve-this coop
+                               (-> (coop-player-cpad) button0-rel 2) ;; og:preserve-this coop
                                )
                        (pad-buttons down)
                        )
              2
              )
-            ((logtest? (logior (logior (-> *cpad-list* cpads 0 button0-rel 0) (-> *cpad-list* cpads 0 button0-rel 1))
-                               (-> *cpad-list* cpads 0 button0-rel 2)
+            ((logtest? (logior (logior (-> (coop-player-cpad) button0-rel 0) (-> (coop-player-cpad) button0-rel 1)) ;; og:preserve-this coop
+                               (-> (coop-player-cpad) button0-rel 2) ;; og:preserve-this coop
                                )
                        (pad-buttons left)
                        )
              3
              )
-            ((logtest? (logior (logior (-> *cpad-list* cpads 0 button0-rel 0) (-> *cpad-list* cpads 0 button0-rel 1))
-                               (-> *cpad-list* cpads 0 button0-rel 2)
+            ((logtest? (logior (logior (-> (coop-player-cpad) button0-rel 0) (-> (coop-player-cpad) button0-rel 1)) ;; og:preserve-this coop
+                               (-> (coop-player-cpad) button0-rel 2) ;; og:preserve-this coop
                                )
                        (pad-buttons triangle)
                        )
              4
              )
-            ((logtest? (logior (logior (-> *cpad-list* cpads 0 button0-rel 0) (-> *cpad-list* cpads 0 button0-rel 1))
-                               (-> *cpad-list* cpads 0 button0-rel 2)
+            ((logtest? (logior (logior (-> (coop-player-cpad) button0-rel 0) (-> (coop-player-cpad) button0-rel 1)) ;; og:preserve-this coop
+                               (-> (coop-player-cpad) button0-rel 2) ;; og:preserve-this coop
                                )
                        (pad-buttons circle)
                        )
              5
              )
-            ((logtest? (logior (logior (-> *cpad-list* cpads 0 button0-rel 0) (-> *cpad-list* cpads 0 button0-rel 1))
-                               (-> *cpad-list* cpads 0 button0-rel 2)
+            ((logtest? (logior (logior (-> (coop-player-cpad) button0-rel 0) (-> (coop-player-cpad) button0-rel 1)) ;; og:preserve-this coop
+                               (-> (coop-player-cpad) button0-rel 2) ;; og:preserve-this coop
                                )
                        (pad-buttons x)
                        )
              6
              )
-            ((logtest? (logior (logior (-> *cpad-list* cpads 0 button0-rel 0) (-> *cpad-list* cpads 0 button0-rel 1))
-                               (-> *cpad-list* cpads 0 button0-rel 2)
+            ((logtest? (logior (logior (-> (coop-player-cpad) button0-rel 0) (-> (coop-player-cpad) button0-rel 1)) ;; og:preserve-this coop
+                               (-> (coop-player-cpad) button0-rel 2) ;; og:preserve-this coop
                                )
                        (pad-buttons square)
                        )
@@ -1773,8 +1773,8 @@
             )
           )
         )
-    (logclear! (-> *cpad-list* cpads 0 button0-abs 0) (pad-buttons up right down left triangle circle x square))
-    (logclear! (-> *cpad-list* cpads 0 button0-rel 0) (pad-buttons up right down left triangle circle x square))
+    (logclear! (-> (coop-player-cpad) button0-abs 0) (pad-buttons up right down left triangle circle x square)) ;; og:preserve-this coop
+    (logclear! (-> (coop-player-cpad) button0-rel 0) (pad-buttons up right down left triangle circle x square)) ;; og:preserve-this coop
     (dotimes (v1-57 4)
       (when (< (-> this slot-buffer v1-57) 0)
         (set! (-> this slot-buffer v1-57) v0-0)
@@ -2037,6 +2037,7 @@
     (while (or (not *target*) (not (process-grab? *target* #f)))
       (suspend)
       )
+    (coop-pin-view self) ;; og:preserve-this coop: the game is this player's until its end
     (send-event *target* 'draw #f)
     (go-virtual active #t)
     )
@@ -2115,10 +2116,10 @@
     )
   :trans (behavior ()
     (cond
-      ((or (and *cheat-mode* (cpad-pressed? 0 l1)) (>= (-> self miss-count) 20))
+      ((or (and *cheat-mode* (cpad-pressed? (coop-pad) l1)) (>= (-> self miss-count) 20)) ;; og:preserve-this coop
        (go-virtual lose)
        )
-      ((or (and *cheat-mode* (cpad-pressed? 0 r1))
+      ((or (and *cheat-mode* (cpad-pressed? (coop-pad) r1)) ;; og:preserve-this coop
            (and (>= (-> self score) 1500.0) (not (task-node-closed? (game-task-node city-whack-resolution))))
            )
        (go-virtual win)
@@ -2130,11 +2131,11 @@
           )
       )
     (logclear!
-      (-> *cpad-list* cpads 0 button0-abs 0)
+      (-> (coop-player-cpad) button0-abs 0) ;; og:preserve-this coop
       (pad-buttons up right down left l1 r1 triangle circle x square)
       )
     (logclear!
-      (-> *cpad-list* cpads 0 button0-rel 0)
+      (-> (coop-player-cpad) button0-rel 0) ;; og:preserve-this coop
       (pad-buttons up right down left l1 r1 triangle circle x square)
       )
     )
