@@ -408,6 +408,7 @@
 ;; local co-op's devices (game/system/hid/coop_slots.h)
 (define-extern pc-coop-set-input-enabled! (function symbol none))
 (define-extern pc-set-memcard-namespace! (function string int))
+(define-extern pc-coop-swap-players! (function none))
 (define-extern pc-coop-slot-status (function int int)) ;; bits: 0-1 kind (1 kbm, 2 pad), 2 connected, 3 joining
 (define-extern pc-prof (function string pc-prof-event none))
 

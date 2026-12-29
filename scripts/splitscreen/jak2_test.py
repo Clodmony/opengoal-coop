@@ -1450,6 +1450,95 @@ def test_menu(pads):
     check("off: co-op ends after the menu", (during, players()) == ("#t #t #t", "#f #f #f"), f"{during} -> {players()}")
 
 
+def test_swap(pads):
+    """Start > Game Options > Miscellaneous > Swap controllers, and the pads stay swapped through a replug."""
+    def ports(pad):
+        """the players whose pad this is"""
+        pad.button("l3", True)
+        time.sleep(0.3)
+        out = ev("""(format #t "@H ~D ~D~%" (if (cpad-hold? 0 l3) 1 0) (if (cpad-hold? 1 l3) 1 0))""")
+        pad.button("l3", False)
+        time.sleep(0.2)
+        return [i + 1 for i, v in enumerate(re.search(r"@H (\d) (\d)", out).groups()) if v == "1"]
+
+    def owners():
+        return [ports(p) for p in pads]
+
+    def wake(pad):
+        """a new pad's first press is lost, buttons and d-pad alike"""
+        for b in ("l3", "up"):
+            press(pad, b)
+            time.sleep(0.4)
+
+    def replug(i):
+        pads[i].close()
+        time.sleep(1.5)
+        pads[i] = vpad.Pad(f"jak2-{N}-{i + 1}", "jak2")
+        time.sleep(1.5)
+        wake(pads[i])
+
+    def swap(pad):
+        """Choose the entry with `pad`; then close the menu with whichever pad is player 1's. True if that closed it."""
+        def tap(p, *buttons):
+            for b in buttons:
+                press(p, b)
+                time.sleep(0.4)
+
+        def point(index):
+            """down until the cursor is on this row: a d-pad press can get lost"""
+            for _ in range(12):
+                if f"@I {index}\n" in ev('(format #t "@I ~D~%" (-> *progress-pc-generic-store* current-menu-hover-index))') + "\n":
+                    return
+                tap(pad, "down")
+
+        # the menu does not open while a player is still spawning
+        wait("the menu opens", """(format #t "@~A~%" (if *progress-process* 'open
+          (begin (activate-progress *dproc* 'game-options) (set-master-mode 'progress) 'closed)))""", "@open", 20)
+        time.sleep(2.5)
+        point(7)  # Miscellaneous
+        tap(pad, "cross")
+        point(4)  # Swap controllers
+        tap(pad, "cross", "right", "cross")
+        tap(next(p for p in pads if p and 1 in ports(p)), "start")
+        time.sleep(3)
+        closed = "@C #f" in ev('(format #t "@C ~A~%" (if *progress-process* #t #f))')
+        ev("(begin (set-master-mode 'game) 0)")  # one start leaves this debug game paused, with or without a swap
+        time.sleep(1)
+        return closed
+
+    go("atoll-start")
+    for p in pads:
+        wake(p)
+    check("swap: at first pad 1 is player 1's", owners() == [[1], [2]], owners())
+    check("swap: the other pad has the menu afterwards", swap(pads[0]))
+    check("swap: the pads change players", owners() == [[2], [1]], owners())
+    a = state()
+    pads[0].stick("l", 0.0, 1.0)
+    time.sleep(1.2)
+    pads[0].neutral()
+    time.sleep(0.5)
+    b = state()
+    check("swap: pad 1 now walks player 2", dist(a, b, 2) > 1.0 and dist(a, b, 1) < 0.5, (dist(a, b, 1), dist(a, b, 2)))
+    for i in (0, 1):
+        replug(i)
+        check(f"swap: kept after pad {i + 1} is plugged in again", owners() == [[2], [1]], owners())
+    ev("(begin (coop-stop) 0)")
+    time.sleep(1)
+    ev("(begin (coop-start) 0)")
+    time.sleep(2)
+    check("swap: kept after co-op off and on", owners() == [[2], [1]], owners())
+    swap(pads[1])
+    check("swap: again gives them back", owners() == [[1], [2]], owners())
+    pads[1].close()
+    pads[1] = None
+    time.sleep(1.5)
+    swap(pads[0])
+    check("swap: not with a pad missing, player 1 keeps theirs", ports(pads[0]) == [1], ports(pads[0]))
+    pads[1] = vpad.Pad(f"jak2-{N}-2", "jak2")
+    time.sleep(1.5)
+    replug(0)  # as open_pads left them: player 1's pad connected last, so it has port 0 without co-op
+
+
 def test_saves(pads):
     """Co-op saves go to saves/coop; the normal saves stay as they are, also after co-op stops."""
     root = f"{RUN}/config/OpenGOAL/jak2/saves"
@@ -1522,7 +1611,7 @@ def run_tests(names):
             TESTS[n](pads)
     finally:
         ev("(begin (coop-stop) 0)")
-        for p in pads:
+        for p in filter(None, pads):
             p.neutral()
             p.close()
     print(f"RESULT {sum(results)}/{len(results)} checks passed")
