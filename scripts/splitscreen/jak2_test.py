@@ -481,6 +481,41 @@ def test_ridedeath(pads):
         check(f"the {who} dies: nothing reset, settings back", after == NORMAL + [deaths], f"({deaths}: {after})")
 
 
+def test_menu(pads):
+    """Options > Game Options > Miscellaneous > Local co-op: the last choice counts, once the menu is closed."""
+    def tap(*buttons):
+        for b in buttons:
+            press(pads[0], b)
+            time.sleep(0.4)
+
+    def players():
+        return re.search(r"@C (\S+ \S+ \S+)", ev("""(format #t "@C ~A ~A ~A~%" (coop-active?) (if (coop-player-target 1) #t #f)
+          (if *progress-process* #t #f))"""))[1]
+
+    def choose(times):
+        """Open the entry, change and confirm it this many times, close the menu; what was true while it was open"""
+        ev("(begin (activate-progress *dproc* 'game-options) (set-master-mode 'progress) 0)")
+        time.sleep(2.5)
+        tap(*["down"] * 7, "cross", *["down"] * 3)
+        for _ in range(times):
+            tap("cross", "right", "cross")
+        during = players()
+        tap("start")
+        time.sleep(4)
+        return during
+
+    go("atoll-start")
+    ev("(begin (coop-stop) 0)")
+    time.sleep(0.5)
+    during = choose(1)
+    check("on: nothing happens while the menu is open", during == "#f #f #t", during)
+    check("on: co-op runs after the menu", players() == "#t #t #f", players())
+    during = choose(2)
+    check("off and on again: co-op just goes on", (during, players()) == ("#t #t #t", "#t #t #f"), f"{during} -> {players()}")
+    during = choose(1)
+    check("off: co-op ends after the menu", (during, players()) == ("#t #t #t", "#f #f #f"), f"{during} -> {players()}")
+
+
 TESTS = {k[5:]: v for k, v in list(globals().items()) if k.startswith("test_")}
 
 
