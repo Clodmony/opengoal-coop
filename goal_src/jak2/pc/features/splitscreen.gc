@@ -249,11 +249,11 @@
   (>= (fill-and-probe-using-line-sphere *collide-cache* query) 0.0)
   )
 
-(defun coop-ground-at ((pos vector) (result vector))
-  "Is there harmless ground at about the height of pos? Puts it into result."
+(defun coop-ground-at ((pos vector) (down float) (result vector))
+  "Is there harmless ground from 1 m above pos to down below it? Puts it into result."
   (let ((query (new 'stack-no-clear 'collide-query)))
     (vector+! (-> query start-pos) pos (new 'static 'vector :y (meters 1)))
-    (set-vector! (-> query move-dist) 0.0 (meters -2) 0.0 1.0)
+    (set-vector! (-> query move-dist) 0.0 (- (+ down (meters 1))) 0.0 1.0)
     (when (and (coop-probe query (meters 0.2)) (= (-> query best-other-tri pat event) (pat-event none)))
       (set! (-> result quad) (-> query best-other-tri intersect quad))
       #t
@@ -261,9 +261,27 @@
     )
   )
 
+;; both are defined in the city's levels
+(declare-type rigid-body-object process-focusable)
+(declare-type vehicle rigid-body-object)
+(define-extern coop-free-seat? (function target vehicle symbol))
+
+(defun coop-seat-beside ((other target))
+  "The vehicle other drives, if it has a free passenger seat, or #f."
+  (let ((veh (the-as vehicle (if (and (focus-test? other pilot-riding) (not (-> other pilot passenger?)))
+                                 (handle->process (-> other pilot vehicle))
+                                 )
+                     )))
+    (if (and veh (-> *setting-control* user-current pilot) (coop-free-seat? other veh))
+        veh
+        (the-as vehicle #f)
+        )
+    )
+  )
+
 (defun coop-place-beside ((other target) (result vector))
   "Where a player can appear: beside other's last safe ground, or their position while they stand on something
-   else (a platform). #f while other has no ground."
+   else (a platform), or the ground below their vehicle. #f while other has no ground."
   (let ((safe (-> other control last-trans-on-ground))
         (side (vector-x-quaternion! (new 'stack-no-clear 'vector) (-> other control quat-for-control)))
         (query (new 'stack-no-clear 'collide-query))
@@ -273,13 +291,15 @@
        (return #f)
        )
       ;; farther away than this it is where a platform or a vehicle left from
-      ((and (< (vector-vector-distance safe (-> other control trans)) (meters 8)) (coop-ground-at safe result))
+      ((and (< (vector-vector-distance safe (-> other control trans)) (meters 8)) (coop-ground-at safe (meters 1) result))
        )
       ;; the status of a player in a vehicle is from before they got in
       ((and (logtest? (-> other control status) (collide-status on-surface))
             (not (logtest? (-> other focus-status) (focus-status pilot pilot-riding)))
             )
        (set! (-> result quad) (-> other control trans quad))
+       )
+      ((and (focus-test? other pilot-riding) (coop-ground-at (-> other control trans) (meters 30) result))
        )
       (else
         (return #f)
@@ -292,7 +312,7 @@
       (vector+! (-> query start-pos) result (new 'static 'vector :y (meters 1)))
       (set! (-> query move-dist quad) (-> side quad))
       (if (and (not (coop-probe query (meters 0.4)))
-               (coop-ground-at (vector+! (new 'stack-no-clear 'vector) result side) result)
+               (coop-ground-at (vector+! (new 'stack-no-clear 'vector) result side) (meters 1) result)
                )
           (return #t)
           )
@@ -326,7 +346,7 @@
     )
   :code (behavior ((arg0 vector))
     ;; a light target-continue that leaves the session state alone (load state, continue point, the other camera).
-    ;; Out of play until there is a place beside the other player.
+    ;; Out of play until there is a place beside the other player, or a free seat in the vehicle they drive.
     (logior! (-> self focus-status) (focus-status dead teleporting))
     ;; set by init-target, target-continue's exit normally removes them
     (remove-setting! 'allow-pause)
@@ -339,7 +359,7 @@
     (let ((other (coop-player-target (- 1 *coop-player*)))
           (pos (new 'stack-no-clear 'vector))
           )
-      (while (not (and other (coop-place-beside other pos)))
+      (while (not (and other (or (coop-seat-beside other) (coop-place-beside other pos))))
         (suspend)
         ;; co-op was stopped meanwhile: the normal death
         (when (not (coop-active?))
@@ -348,6 +368,9 @@
           )
         (set! other (coop-player-target (- 1 *coop-player*)))
         )
+      (if (coop-seat-beside other)
+          (set! (-> pos quad) (-> other control trans quad))
+          )
       (quaternion-copy! (-> self control quat-for-control) (-> other control quat-for-control))
       (+! (-> pos y) (meters 0.1))
       (move-to-point! (-> self control) pos)
@@ -366,6 +389,13 @@
       )
     (cam-master-activate-slave #t)
     (target-timed-invulnerable (the-as time-frame (-> *TARGET-bank* hit-invulnerable-timeout)) self 1)
+    (let* ((other (coop-player-target (- 1 *coop-player*)))
+           (veh (if other (coop-seat-beside other)))
+           )
+      (if veh
+          (go target-pilot-start (process->handle veh) #t #f)
+          )
+      )
     (ja-channel-set! 1)
     (ja :group! jakb-stance-loop-ja)
     (suspend)
@@ -410,6 +440,39 @@
       )
     (process->handle tgt)
     *coop-player*
+    )
+  (none)
+  )
+
+(defun coop-leash-loop ()
+  "While co-op runs: player 2 comes back beside player 1 when they are too far apart, or when they are gone.
+   Not while either is dead, travels or is in a scene, and only once there is a place for them."
+  (let ((pos (new 'stack-no-clear 'vector)))
+    (while (coop-active?)
+      (let ((p1 (coop-player-target 0))
+            (p2 (coop-player-target 1))
+            )
+        (when (and p1
+                   (not (movie?))
+                   (not (focus-test? p1 dead teleporting grabbed))
+                   (or (not p2)
+                       (and (not (focus-test? p2 dead teleporting grabbed))
+                            (< COOP_MAX_DISTANCE (vector-vector-distance (-> p1 control trans) (-> p2 control trans)))
+                            )
+                       )
+                   (or (coop-seat-beside p1) (coop-place-beside p1 pos))
+                   )
+          (when p2
+            (let ((prev (coop-switch-context 1)))
+              (deactivate p2)
+              (coop-switch-context prev)
+              )
+            )
+          (coop-spawn-player 1 (-> p1 control trans))
+          )
+        )
+      (suspend)
+      )
     )
   (none)
   )
@@ -549,6 +612,7 @@
     (set! *player-context-for-event* coop-context-for-event)
     (set! *player-context-for-process* coop-context-for-process)
     (coop-spawn-player 1 (-> *target* control trans))
+    (process-spawn-function process coop-leash-loop :name "coop-leash")
     )
   (none)
   )
