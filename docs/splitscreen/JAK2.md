@@ -123,6 +123,10 @@ continue points), `start <task>` (the debug menu's "play task", then co-op), `ch
 last node is closed by script), `sweep [task ...]` (none: all 64 main missions, about 35 s each). All 64 start with two
 players. 36 of them have no task manager at their continue point, so for these the deaths only show that both come back.
 
+**Playing alone:** `jak2_missions.py sweep --solo` runs the missions with co-op never started (into `missions-solo.md`; use a
+freshly booted game). The test `coop_off` switches co-op on and off again at the start of five missions and plays on with one
+player. `city-escort-kid`, `stadium-race-class2` and `fortress-save-friends` fail a check of the sweep, also before the night.
+
 ## Known gaps
 
 - A goal a mission measures itself (`target-pos` in update hooks, such as Keira's delivery point) counts only player 1's
