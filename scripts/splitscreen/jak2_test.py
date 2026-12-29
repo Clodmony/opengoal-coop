@@ -939,12 +939,15 @@ def test_level_missions(pads):
             (format #t "@R ~M ~M ~M ~A~%" (-> q bsphere x) (-> q bsphere y) (-> q bsphere z) (-> r {("on-enter", "on-inside")[which]})))))))))))))""", 30)
         return next(([float(v) for v in r[:3]], r[3]) for r in re.findall(r"@R " + " ".join([F] * 3) + r" (.*)", text) if script in r[3])
 
-    def walk(player, a, b, frames):
-        """In a straight line, a step per frame"""
-        axes = " ".join(f"(set! (-> v {n}) (lerp (meters {p}) (meters {q}) f))" for n, p, q in zip("xyz", a, b))
-        ev(f"""(process-spawn-function process (lambda () (dotimes (i {frames}) (let ((p (coop-player-target {player - 1}))
-            (v (new 'stack-no-clear 'vector)) (f (/ (the float i) {float(frames)}))) {axes} (set! (-> v w) 1.0)
-            (if p (move-to-point! (-> p control) v)) (suspend)))))""")
+    def walk(frames, **ways):
+        """p1=(from, to), p2=(from, to): in a straight line, a step per frame, both in the same frame (the leash)"""
+        steps = ""
+        for who, (a, b) in ways.items():
+            axes = " ".join(f"(set! (-> v {n}) (lerp (meters {p}) (meters {q}) f))" for n, p, q in zip("xyz", a, b))
+            steps += (f"(let ((p (coop-player-target {int(who[1]) - 1}))) {axes} (set! (-> v w) 1.0)"
+                      " (if (and p (not (focus-test? p grabbed))) (move-to-point! (-> p control) v)))")
+        ev(f"""(process-spawn-function process (lambda () (dotimes (i {frames})
+            (let ((v (new 'stack-no-clear 'vector)) (f (/ (the float i) {float(frames)}))) {steps}) (suspend))))""")
 
     goal = "ruins-mech-move-block-1"
     done = lambda: "@C #t" in ev(f'(format #t "@C ~A~%" (task-node-closed? (game-task-node {goal})))')  # noqa: E731
@@ -1074,15 +1077,16 @@ def test_level_missions(pads):
     m.protect()
     started = lambda: "@C #t" in ev('(format #t "@C ~A~%" (task-node-closed? (game-task-node mountain-lens-started)))')  # noqa: E731
     before = started()
-    walk(2, (-567.4, 123.8, 209.2), (-646.8, 123.8, 209.2), 150)
+    walk(150, p2=((-567.4, 123.8, 209.2), (-646.8, 123.8, 209.2)))
     until(5, lambda _: started())
     check("player 2's camera counts for a mission's camera region", started() and not before)
 
     m.start("palace-cable")  # last: a scene that hangs stays until the game is started again
     m.protect()
-    # the end; player 1 is 100 m behind, before the place where the scene's level appears
-    walk(1, (210.6, 409, 420), (210.6, 409, 420), 200)  # held there, the ground is far below
-    walk(2, (178.4, 427.2, 513.9), (134.4, 424.2, 513.9), 40)
+    walk(40, p1=((210.6, 394, 200), (210.6, 394, 160)), p2=((212, 394, 202), (212, 394, 162)))  # loads the scene's level
+    until(12, lambda _: "@T loaded" in ev("(format #t \"@T ~A~%\" (level-status *level* 'throne))"))
+    # the end; player 1 is 100 m behind, before the place where the level appears
+    walk(120, p1=((210.6, 409, 420), (210.6, 409, 420)), p2=((178.4, 427.2, 513.9), (134.4, 424.2, 513.9)))
     time.sleep(1.5)
     free = "@N #f" in ev('(format #t "@N ~A~%" (if *scene-player* #t #f))')
     check("player 2 is first at a scene whose level is not there: it waits for player 1", free and
