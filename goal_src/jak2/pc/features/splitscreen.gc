@@ -624,6 +624,43 @@
 (set! (-> *gui-control* cmd 93) '((64 . wait) (65 . wait) (93 . wait)))
 (set! (-> *gui-control* cmd 94) '((64 . wait) (65 . wait) (94 . wait)))
 
+;; og:preserve-this coop: the city runs once, with both players' positions and last drawn cameras.
+(defun coop-street-target ((idx int))
+  "A player in the street, excluding a target waiting to respawn."
+  (let ((tgt (coop-player-target idx)))
+    (if (and tgt (not (focus-test? tgt dead inactive disable teleporting))) tgt (the-as target #f))
+    )
+  )
+
+(defun coop-nearer-street-target ((pos vector) (p1 target) (p2 target))
+  (if (and p2 (or (not p1)
+                  (< (vector-vector-distance-squared pos (-> p2 control trans))
+                     (vector-vector-distance-squared pos (-> p1 control trans)))
+                  ))
+      p2
+      p1
+      )
+  )
+
+(defun coop-other-street-camera ()
+  "The other view's planes are valid only while drawing two views."
+  (if (and (= (-> *coop* views) 2) (coop-player-target (- 1 *coop-player*)))
+      (-> (coop-context (- 1 *coop-player*)) math-camera)
+      (the-as math-camera #f)
+      )
+  )
+
+(defun coop-street-camera-sees? ((cam math-camera) (bounds sphere))
+  "Only the frustum test reads the other camera. No camera update or context switch."
+  (let ((saved *math-camera*))
+    (set! *math-camera* cam)
+    (let ((seen? (sphere-in-view-frustum? bounds)))
+      (set! *math-camera* saved)
+      seen?
+      )
+    )
+  )
+
 (defun coop-start ()
   "Start local co-op: install the kernel hooks and spawn player 2 beside player 1."
   (when (and (not (coop-active?)) *target* *camera*)

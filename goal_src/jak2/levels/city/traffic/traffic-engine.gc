@@ -563,6 +563,64 @@
   (none)
   )
 
+;; og:preserve-this coop: the manager reserves processes per type. Once the two
+;; 20 m neighbourhoods separate, reserve a third (rounded down) of each ordinary
+;; type for the other street. Count by current position, even for new spawns.
+(defun coop-traffic-over-share? ((tracker traffic-tracker) (kind traffic-type) (pos vector) (extra int))
+  (let* ((info (-> tracker traffic object-type-info-array kind))
+         (total (min (-> info target-count) (+ (-> info active-count) (-> info inactive-count))))
+         (limit (- total (/ total 3)))
+         )
+    (if (or (< total 3) (<= (+ (-> info active-count) extra) limit)
+            (not (or (<= kind (traffic-type citizen-norm-2))
+                     (and (>= kind (traffic-type bikea)) (<= kind (traffic-type carc))))))
+        (return #f))
+    (let ((p1 (coop-street-target 0))
+          (p2 (coop-street-target 1))
+          )
+      (if (or (not p1) (not p2)
+              (<= (vector-vector-distance-squared (-> p1 control trans) (-> p2 control trans)) (square (meters 40))))
+          (return #f))
+      (let ((near (coop-nearer-street-target pos p1 p2))
+            (count extra)
+            )
+        ;; Never take an existing object from a player's immediate surroundings.
+        (if (and (zero? extra) (<= (vector-vector-distance-squared pos (-> near control trans)) (square (meters 20))))
+            (return #f))
+        (dotimes (i (the-as int (-> tracker active-object-count)))
+          (when (= kind (-> tracker active-object-type-list i))
+            (let ((obj (the-as process-focusable (handle->process (-> tracker active-object-list i)))))
+              (when (and obj (not (focus-test? obj inactive))
+                         (= near (coop-nearer-street-target (-> obj root trans) p1 p2)))
+                (+! count 1)
+                (if (> count limit) (return #t))
+                )
+              )
+            )
+          )
+        )
+      )
+    )
+  #f
+  )
+
+;; og:preserve-this coop: both new cells and incoming segments use activate-by-type.
+;; Test the final lane position, including the random offset, against both views.
+(defun coop-traffic-spawn-ok? ((tracker traffic-tracker) (kind traffic-type) (pos vector))
+  (let ((bounds (new 'stack-no-clear 'sphere))
+        (other (coop-other-street-camera))
+        (range (if (zero? (-> tracker id)) (meters 200) (meters 120)))
+        )
+    (sphere<-vector+r! bounds pos (if (zero? (-> tracker id)) (meters 3) (meters 2)))
+    (and (not (and (< (vector-vector-distance-squared pos (math-camera-pos)) (square range))
+                   (sphere-in-view-frustum? bounds)))
+         (not (and other (< (vector-vector-distance-squared pos (-> other trans)) (square range))
+                   (coop-street-camera-sees? other bounds)))
+         (not (coop-traffic-over-share? tracker kind pos 1))
+         )
+    )
+  )
+
 (defmethod activate-by-type ((this traffic-tracker) (arg0 traffic-type) (arg1 nav-segment) (arg2 float))
   "If possible, activate a process of the given type."
   (let ((v1-2 (-> this traffic object-type-info-array arg0)))
@@ -596,7 +654,9 @@
               )
         (vector-float*! (-> s4-0 params velocity) (-> s4-0 vector 0) (-> s4-0 vector 2 x))
         (vector-float*! (-> s4-0 vector 1) (-> s4-0 vector 0) (-> s4-0 vector 2 y))
-        (when (not (sphere-hash-method-32 (-> this object-hash) (-> s4-0 params position) (-> s4-0 vector 1) 20480.0 -1))
+        ;; og:preserve-this coop
+        (when (and (not (sphere-hash-method-32 (-> this object-hash) (-> s4-0 params position) (-> s4-0 vector 1) 20480.0 -1))
+                   (or (not (coop-active?)) (coop-traffic-spawn-ok? this arg0 (-> s4-0 params position))))
           (set! (-> s4-0 params behavior) (the-as uint 2))
           (set! (-> s4-0 params nav-mesh) #f)
           (-> arg1 nav-mesh-id)
@@ -1527,6 +1587,24 @@
   (none)
   )
 
+;; og:preserve-this coop: existing traffic may have filled one street before the
+;; players split. Recycle only off-screen surplus, through normal traffic-off.
+(defun coop-traffic-surplus? ((tracker traffic-tracker) (idx int) (obj process))
+  (let ((body (the-as process-focusable obj)))
+    (and (nonzero? (-> body draw))
+         (not (logtest? (-> body draw status) (draw-control-status on-screen)))
+         (if (zero? (-> tracker id))
+             (let ((flags (-> (the-as vehicle obj) flags)))
+               (and (logtest? flags (rigid-body-object-flag ai-driving))
+                    (not (logtest? flags (rigid-body-object-flag persistent player-driving))))
+               )
+             (not (logtest? (-> (the-as citizen obj) flags) (citizen-flag persistent)))
+             )
+         (coop-traffic-over-share? tracker (-> tracker active-object-type-list idx) (-> body root trans) 0)
+         )
+    )
+  )
+
 (defmethod update-traffic-amount ((this traffic-engine))
   "kills inactive traffic and spawns more if needed."
   (set! (-> this object-hash object-count) 0)
@@ -1550,23 +1628,26 @@
   0
   (new 'stack-no-clear 'vector)
   (let ((s5-0 (new 'stack-no-clear 'vector)))
-    (let ((a2-0 *target*))
-      (when a2-0
-        (cond
-          ((focus-test? a2-0 pilot)
-           (when (nonzero? (-> a2-0 pilot))
-             (let ((a2-1 (handle->process (-> a2-0 pilot vehicle))))
-               (when a2-1
-                 (set! (-> s5-0 quad) (-> (the-as process-focusable a2-1) root root-prim prim-core world-sphere quad))
-                 (spatial-hash-method-39 (-> this object-hash) s5-0 (the-as hash-object-info a2-1))
+    ;; og:preserve-this coop: block spawns at both players. The driver covers a shared vehicle.
+    (dotimes (i (if (coop-active?) 2 1))
+      (let ((a2-0 (if (coop-active?) (coop-street-target i) *target*)))
+        (when a2-0
+          (cond
+            ((focus-test? a2-0 pilot)
+             (when (and (nonzero? (-> a2-0 pilot)) (or (not (coop-active?)) (not (-> a2-0 pilot passenger?))))
+               (let ((a2-1 (handle->process (-> a2-0 pilot vehicle))))
+                 (when a2-1
+                   (set! (-> s5-0 quad) (-> (the-as process-focusable a2-1) root root-prim prim-core world-sphere quad))
+                   (spatial-hash-method-39 (-> this object-hash) s5-0 (the-as hash-object-info a2-1))
+                   )
                  )
                )
              )
-           )
-          (else
-            (set! (-> s5-0 quad) (-> a2-0 control trans quad))
-            (set! (-> s5-0 w) 20480.0)
-            (spatial-hash-method-39 (-> this object-hash) s5-0 (the-as hash-object-info a2-0))
+            (else
+              (set! (-> s5-0 quad) (-> a2-0 control trans quad))
+              (set! (-> s5-0 w) 20480.0)
+              (spatial-hash-method-39 (-> this object-hash) s5-0 (the-as hash-object-info a2-0))
+              )
             )
           )
         )
@@ -1584,7 +1665,9 @@
                    (set! (-> s5-0 quad) (-> v1-33 trans quad))
                    (set! (-> s5-0 w) (-> v1-33 root-prim prim-core world-sphere w))
                    )
-                 (sphere-in-loaded-city-infos? this s5-0 0)
+                 ;; og:preserve-this coop: tracker 0 actually holds vehicles (types 11 to 20).
+                 (and (sphere-in-loaded-city-infos? this s5-0 0)
+                      (not (and (coop-active?) (coop-traffic-surplus? (-> this citizen-tracker-array) (the-as int s4-0) s3-0))))
                  )
                (set! (-> (the-as vehicle s3-0) traffic-hash-id)
                      (spatial-hash-method-39 (-> this object-hash) s5-0 (the-as hash-object-info s3-0))
@@ -1614,7 +1697,9 @@
                    (set! (-> s5-0 quad) (-> v1-54 trans quad))
                    (set! (-> s5-0 w) (-> v1-54 root-prim prim-core world-sphere w))
                    )
-                 (sphere-in-loaded-city-infos? this s5-0 1)
+                 ;; og:preserve-this coop: tracker 1 holds pedestrians.
+                 (and (sphere-in-loaded-city-infos? this s5-0 1)
+                      (not (and (coop-active?) (coop-traffic-surplus? (-> this vehicle-tracker-array) (the-as int s4-1) s3-1))))
                  )
                (spatial-hash-method-39 (-> this object-hash) s5-0 (the-as hash-object-info s3-1))
                )
@@ -2081,6 +2166,29 @@
     )
   )
 
+;; og:preserve-this coop: guards on foot and in vehicles share sightings, including
+;; the target handle, between their staggered line-of-sight checks. Keep one slot per Jak.
+(defun traffic-guard-status ((traffic traffic-engine) (proc process))
+  (let ((first (-> traffic alert-state target-status-array 0)))
+    (when (and (coop-active?) (= proc (coop-player-target 1)))
+      (let ((second (-> traffic alert-state target-status-array 1)))
+        (when (!= (-> second handle) (process->handle proc))
+          (set! (-> second handle) (process->handle proc))
+          (set! (-> second flags) (traffic-target-flag))
+          (set! (-> second position quad) (-> (get-trans (the-as process-focusable proc) 3) quad))
+          (set! (-> second velocity quad) (-> (get-transv (the-as process-focusable proc)) quad))
+          )
+        (if (logtest? (-> first flags) (traffic-target-flag force-visible))
+            (logior! (-> second flags) (traffic-target-flag force-visible))
+            (logclear! (-> second flags) (traffic-target-flag force-visible))
+            )
+        (return second)
+        )
+      )
+    first
+    )
+  )
+
 ;; WARN: op 273: float inf #x7f800000 moved to fpr
 (defmethod traffic-engine-method-49 ((this traffic-engine) (los vector) (arg2 int) (target-status traffic-target-status))
   (logclear! (-> target-status flags) (traffic-target-flag visible-now updated))
@@ -2094,19 +2202,20 @@
          (set! (-> target-pos quad) (-> (get-trans (the-as process-focusable target-proc) 3) quad))
          (cond
            ((= (-> (the-as process-focusable target-proc) type) target)
-            (let ((s1-1 (-> this alert-state target-status-array)))
-              (logclear! (-> s1-1 0 flags) (traffic-target-flag visible-now updated))
-              (logior! (-> s1-1 0 flags) (traffic-target-flag updated))
+            ;; og:preserve-this coop
+            (let ((s1-1 (traffic-guard-status this target-proc)))
+              (logclear! (-> s1-1 flags) (traffic-target-flag visible-now updated))
+              (logior! (-> s1-1 flags) (traffic-target-flag updated))
               (cond
-                ((or (logtest? (-> s1-1 0 flags) (traffic-target-flag force-visible)) (traffic-los-clear? los target-pos))
-                 (logior! (-> s1-1 0 flags) (traffic-target-flag visible-now visible-recently visible-ever))
-                 (set-time! (-> s1-1 0 last-seen-time))
-                 (set! (-> s1-1 0 position quad) (-> target-pos quad))
-                 (set! (-> s1-1 0 velocity quad) (-> (get-transv (the-as process-focusable target-proc)) quad))
+                ((or (logtest? (-> s1-1 flags) (traffic-target-flag force-visible)) (traffic-los-clear? los target-pos))
+                 (logior! (-> s1-1 flags) (traffic-target-flag visible-now visible-recently visible-ever))
+                 (set-time! (-> s1-1 last-seen-time))
+                 (set! (-> s1-1 position quad) (-> target-pos quad))
+                 (set! (-> s1-1 velocity quad) (-> (get-transv (the-as process-focusable target-proc)) quad))
                  )
                 (else
-                  (if (time-elapsed? (-> s1-1 0 last-seen-time) (seconds 2))
-                      (logclear! (-> s1-1 0 flags) (traffic-target-flag visible-recently))
+                  (if (time-elapsed? (-> s1-1 last-seen-time) (seconds 2))
+                      (logclear! (-> s1-1 flags) (traffic-target-flag visible-recently))
                       )
                   )
                 )
@@ -2211,7 +2320,8 @@
           (set! (-> s3-3 quad) (-> (get-trans (the-as process-focusable s5-1) 3) quad))
           (cond
             ((= (-> s5-1 type) target)
-             (mem-copy! (the-as pointer target-status) (the-as pointer (-> this alert-state target-status-array)) 80)
+             ;; og:preserve-this coop: use the same player's sighting on intervening frames.
+             (mem-copy! (the-as pointer target-status) (the-as pointer (traffic-guard-status this s5-1)) 80)
              )
             (else
               )
@@ -2668,6 +2778,26 @@
   (none)
   )
 
+;; og:preserve-this coop: the shared alarm runs down faster only for the time
+;; all players still in play have spent hiding together.
+(defun coop-traffic-hide-time ()
+  (let ((elapsed -1))
+    (dotimes (i 2)
+      (let ((tgt (coop-street-target i)))
+        (when tgt
+          (if (not (and (-> tgt next-state) (= (-> tgt next-state name) 'target-hide)))
+              (return (the-as time-frame 0))
+              )
+          (let ((hidden (- (current-time) (-> tgt state-time))))
+            (set! elapsed (if (< elapsed 0) hidden (min elapsed hidden)))
+            )
+          )
+        )
+      )
+    (the-as time-frame (max 0 elapsed))
+    )
+  )
+
 (defmethod update-alert-state ((this traffic-engine))
   (if (and (logtest? (-> this alert-state flags) (traffic-alert-flag target-jak)) *target*)
       (set! (-> this alert-state target-status-array 0 handle) (process->handle *target*))
@@ -2760,9 +2890,13 @@
                   (+ (- (-> this alert-state start-time) (current-time)) (the-as time-frame (-> this alert-state duration)))
                   )
                 )
-            (if (and *target* (-> *target* next-state) (= (-> *target* next-state name) 'target-hide))
-                (set! v1-39 (- v1-39 (the-as time-frame (* (- (current-time) (-> *target* state-time)) 2))))
-                )
+            ;; og:preserve-this coop
+            (cond
+              ((coop-active?)
+               (set! v1-39 (- v1-39 (the-as time-frame (* (coop-traffic-hide-time) 2)))))
+              ((and *target* (-> *target* next-state) (= (-> *target* next-state name) 'target-hide))
+               (set! v1-39 (- v1-39 (the-as time-frame (* (- (current-time) (-> *target* state-time)) 2)))))
+              )
             (if (> v1-39 0)
                 0
                 (logior! (-> this alert-state flags) (traffic-alert-flag alert-ending))
@@ -2819,6 +2953,8 @@
           (send-alert-events this)
           (let ((v1-84 (-> this alert-state target-status-array)))
             (logclear! (-> v1-84 0 flags) (traffic-target-flag visible-now visible-recently visible-ever))
+            ;; og:preserve-this coop
+            (if (coop-active?) (set! (-> v1-84 1 handle) (the-as handle #f)))
             )
           (dotimes (v1-85 21)
             (set! (-> this object-type-info-array v1-85 killed-count) (the-as uint 0))
@@ -2838,11 +2974,19 @@
     ((> (-> this alert-state level) 0)
      (if (and (logtest? (-> this alert-state flags) (traffic-alert-flag target-jak))
               (not (logtest? (-> this alert-state flags) (traffic-alert-flag alert-ending)))
-              *target*
+              ;; og:preserve-this coop: the manager has player 1's globals, even
+              ;; for guards on the other side of the city.
+              (or *target* (and (coop-active?) (coop-street-target 1)))
               )
          (for-all-active-processes this (lambda ((arg0 process-focusable) (arg1 traffic-object-type-info))
                                           (if (logtest? (-> arg1 flags) (traffic-type-flags trtflags-0))
-                                              (send-event arg0 'alert-begin *target*)
+                                              ;; og:preserve-this coop
+                                              (let ((tgt (if (coop-active?)
+                                                             (coop-nearer-street-target
+                                                               (-> arg0 root trans) (coop-street-target 0) (coop-street-target 1))
+                                                             *target*)))
+                                                (if tgt (send-event arg0 'alert-begin tgt))
+                                                )
                                               )
                                           (none)
                                           )
@@ -3351,6 +3495,30 @@
   (none)
   )
 
+;; og:preserve-this coop: test distance and frustum together for each view. A distant
+;; camera seeing the cell doesn't extend the other camera's short, all-round range.
+(defun coop-traffic-cell-flags ((bounds sphere) (cam math-camera) (tgt target))
+  (let ((near2 (square (+ (-> bounds r) (meters 20)))))
+    (cond
+      ((and tgt (<= (vector-vector-distance-squared bounds (-> tgt control trans)) near2))
+       (vis-cell-flag active-vehicle active-pedestrian))
+      (cam
+        (let ((dist2 (vector-vector-distance-squared bounds (-> cam trans))))
+          (cond
+            ((or (> dist2 (square (+ (-> bounds r) (meters 200))))
+                 (and (> dist2 near2)
+                      (not (if (= cam *math-camera*) (sphere-in-view-frustum? bounds) (coop-street-camera-sees? cam bounds)))))
+             (vis-cell-flag))
+            ((> dist2 (square (+ (-> bounds r) (meters 120)))) (vis-cell-flag active-vehicle))
+            (else (vis-cell-flag active-vehicle active-pedestrian))
+            )
+          )
+        )
+      (else (vis-cell-flag))
+      )
+    )
+  )
+
 (defmethod per-frame-cell-update ((this traffic-level-data))
   (set! (-> this newly-active-cell-count) (the-as uint 0))
   (dotimes (v1-0 (the-as int (-> this active-cell-count)))
@@ -3362,11 +3530,22 @@
         (f30-0 81920.0)
         (f28-0 819200.0)
         (f26-0 491520.0)
+        ;; og:preserve-this coop
+        (other-cam (if (coop-active?) (coop-other-street-camera) (the-as math-camera #f)))
+        (current (if (coop-active?) (coop-street-target *coop-player*) (the-as target #f)))
+        (other (if (coop-active?) (coop-street-target (- 1 *coop-player*)) (the-as target #f)))
         )
     (dotimes (s4-0 (the-as int (-> this city-info cell-count)))
       (let ((s3-0 (-> this city-info cell-array s4-0)))
         (let ((f24-0 (vector-vector-distance-squared (-> s3-0 sphere) s5-0)))
           (cond
+            ;; og:preserve-this coop: merge before checking the transition or queuing a spawn.
+            ((coop-active?)
+             (logclear! (-> s3-0 flags) (vis-cell-flag active-vehicle active-pedestrian))
+             (logior! (-> s3-0 flags) (coop-traffic-cell-flags (-> s3-0 sphere) *math-camera* current))
+             (if (not (logtest? (-> s3-0 flags) (vis-cell-flag active-pedestrian)))
+                 (logior! (-> s3-0 flags) (coop-traffic-cell-flags (-> s3-0 sphere) other-cam other)))
+             )
             ((or (< (square (+ (-> s3-0 sphere r) f28-0)) f24-0)
                  (and (< (square (+ (-> s3-0 sphere r) f30-0)) f24-0) (not (sphere-in-view-frustum? (-> s3-0 sphere))))
                  )
@@ -3400,7 +3579,11 @@
     )
   (dotimes (s5-2 (the-as int (-> this newly-active-cell-count)))
     (let ((a1-5 (-> this newly-active-cell-list s5-2)))
-      (add-active-cell this a1-5)
+      ;; og:preserve-this coop: adding pedestrians to a vehicle cell already on the
+      ;; 255-entry list must not use another slot or weight its incoming roads twice.
+      (if (or (not (coop-active?)) (not (logtest? (-> a1-5 prev-flags) (vis-cell-flag active-vehicle))))
+          (add-active-cell this a1-5)
+          )
       )
     )
   (let ((v1-43 (-> this active-cell-box)))
