@@ -515,6 +515,23 @@ def test_streets(pads):
     ev("(begin (send-event *traffic-manager* 'set-alert-level 0) 0)")
 
 
+def test_lift(pads):
+    """A lift asks the player who stands on it, and takes along the partner, who is nearer to its origin at the gate."""
+    lift = '(the-as elevator (-> (entity-by-name "sew-elevator-15") extra process))'
+    for rider in (1, 2):
+        go("sewer-start")
+        ev(f"""(let* ((o (-> {lift} root trans)) (on (new 'stack 'vector)) (off (new 'stack 'vector)))
+          (set! (-> on quad) (-> {lift} root root-prim prim-core world-sphere quad)) (set! (-> on y) (+ (-> o y) (meters 0.5))) (set! (-> on w) 1.0)
+          (set! (-> off quad) (-> o quad)) (set! (-> off x) (- (-> o x) (meters 3)))
+          (move-to-point! (-> (coop-player-target {rider - 1}) control) on) (move-to-point! (-> (coop-player-target {2 - rider}) control) off) 0)""")
+        a = state()
+        time.sleep(6)
+        b = state()
+        check(f"player {rider} takes the lift up, both arrive", len(b) == 2 and all(b[i][1][1] - a[rider][1][1] > 35 for i in b),
+              [round(b[i][1][1] - a[rider][1][1], 1) for i in b])
+        check("both are free", all(v[0] == "target-stance" for v in b.values()), [v[0] for v in b.values()])
+
+
 def test_distance(pads):
     """Too far apart: player 2 comes back beside player 1, or into the free seat of the vehicle they drive."""
     far, near = '(-> (get-continue-by-name *game-info* "ctysluma-alley") trans)', "(new 'static 'vector :x (meters 924.7) :y (meters 9) :z (meters 242.6) :w 1.0)"
