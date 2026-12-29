@@ -168,7 +168,7 @@
     (talker-spawn-func (-> *talker-speech* 183) *entity-pool* (target-pos 0) (the-as region #f))
     (set-setting! 'pilot #f 0.0 0)
     (let ((v1-20 *target*))
-      (if v1-20
+      (if (and v1-20 (nonzero? (-> v1-20 mech))) ;; og:preserve-this coop: this may be the one who was never in the mech
           (send-event (handle->process (-> v1-20 mech hud 0)) 'hide-and-die)
           )
       )
