@@ -1584,15 +1584,28 @@ def test_menu(pads):
             press(pads[0], b)
             time.sleep(0.4)
 
+    def line(n):
+        """Down to this line: the menu does not always open at the first one"""
+        for _ in range(20):
+            if f"@L {n} " in ev('(format #t "@L ~D ~%" (-> *progress-pc-generic-store* current-menu-hover-index))'):
+                return
+            tap("down")
+
+    def misc(n):
+        """Open Options > Game Options > Miscellaneous at this line"""
+        ev("(begin (activate-progress *dproc* 'game-options) (set-master-mode 'progress) 0)")
+        time.sleep(2.5)
+        line(7)
+        tap("cross")
+        line(n)
+
     def players():
         return re.search(r"@C (\S+ \S+ \S+)", ev("""(format #t "@C ~A ~A ~A~%" (coop-active?) (if (coop-player-target 1) #t #f)
           (if *progress-process* #t #f))"""))[1]
 
     def choose(times):
         """Open the entry, change and confirm it this many times, close the menu; what was true while it was open"""
-        ev("(begin (activate-progress *dproc* 'game-options) (set-master-mode 'progress) 0)")
-        time.sleep(2.5)
-        tap(*["down"] * 7, "cross", *["down"] * 3)
+        misc(3)
         for _ in range(times):
             tap("cross", "right", "cross")
         during = players()
@@ -1608,9 +1621,9 @@ def test_menu(pads):
     check("on: co-op runs after the menu", players() == "#t #t #f", players())
     during = choose(2)
     check("off and on again: co-op just goes on", (during, players()) == ("#t #t #t", "#t #t #f"), f"{during} -> {players()}")
-    ev("(begin (activate-progress *dproc* 'game-options) (set-master-mode 'progress) 0)")
-    time.sleep(2.5)
-    tap(*["down"] * 7, "cross", *["down"] * 5, "cross", "right", "cross")
+    ev("(begin (set! (-> *pc-settings* coop-friendly-fire?) #t) 0)")
+    misc(5)
+    tap("cross", "right", "cross")
     off = "@F #f" in ev('(format #t "@F ~A~%" (-> *pc-settings* coop-friendly-fire?))')
     kept = "(coop-friendly-fire? #f)" in open(f"{RUN}/config/OpenGOAL/jak2/settings/pc-settings.gc").read()
     tap("cross", "right", "cross", "start")
