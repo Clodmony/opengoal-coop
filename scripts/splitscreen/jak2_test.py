@@ -177,6 +177,7 @@ def test_solo(pads):
     ev("(begin (set-master-mode 'game) (start 'play (get-continue-by-name *game-info* \"ctysluma-start\")) 0)")
     time.sleep(3)
     wait("player 1 stands", '(format #t "@~A~%" (if *target* (-> *target* state name) #f))', "@target-stance", 40)
+    check("co-op never on: the test tools can read player 1", state().get(1, ("",))[0] == "target-stance", state())
     ev("(begin (send-event *target* 'attack-invinc #f (static-attack-info ((id (new-attack-id)) (mode 'endlessfall)))) 0)")
     died = any("target-death" in tgt() or time.sleep(0.1) for _ in range(20))
     end, back = time.monotonic() + 20, False
@@ -1526,7 +1527,7 @@ def test_coop_off(pads):
             pads[0].neutral()
             time.sleep(1)
             b = state()
-            check(f"{task}: player 1 moves, the camera with them", dist(a, b, 1) > 1 and dist(a, b, 1, 3, 5) > 0.5,
+            check(f"{task}: player 1 moves, the camera with them", dist(a, b, 1) > 1 and dist(a, b, 1, 3, 5) > 0.2,  # the tomb's arena camera barely circles
                   f"{dist(a, b, 1):.1f} m, camera {dist(a, b, 1, 3, 5):.1f} m, {b.get(1, ('gone',))[0]}")
             m.watch(20, 1, pads)  # landed
             check(f"{task}: one death, one restart", *m.both_die(task, pads))

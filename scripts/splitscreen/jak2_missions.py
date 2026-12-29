@@ -90,9 +90,11 @@ def status():
 
 
 def ready(s):
-    """All players in play"""
+    """All players in play; in a race player 2 is held and rides along"""
+    states = [p["state"] for p in s["players"].values()]
+    held = r"|^target-grab$" if "target-pilot-stance" in states else ""
     return (len(s["players"]) == PLAYERS and s["views"] == PLAYERS and not s["movie"] and not s["fail"]
-            and all(re.search(r"-stance$|^target-tube$", p["state"]) for p in s["players"].values()))
+            and all(re.search(r"-stance$|^target-tube$" + held, p) for p in states))
 
 
 def describe(s):
