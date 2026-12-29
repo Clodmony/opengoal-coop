@@ -7,6 +7,9 @@
   jak2_missions.py check <task>       start it and try deaths and the end of it; exit code 1 on a failure
   jak2_missions.py sweep [task ...]   check several (none: all main story missions) into build/jak2-test/missions.md
 
+--solo: co-op is never started; player 1 dies once, one clean restart, close (sweep: into missions-solo.md). Use it in a
+freshly booted game, so that co-op was never on.
+
 To use from a test: start(task), status(), move_to(player, actor), kill_enemies(type, radius, player).
 """
 import collections, os, re, sys, time
@@ -16,6 +19,7 @@ import jak2_test as t  # noqa: E402
 
 TABLE = os.path.join(t.RUN, "missions.md")
 STEPS = ("start", "task manager", "P1 dies", "P2 dies", "both die", "close", "clean")
+PLAYERS = 2  # 1 with --solo: co-op stays off
 
 
 def parse_tasks():
@@ -86,8 +90,8 @@ def status():
 
 
 def ready(s):
-    """Both players in play"""
-    return (len(s["players"]) == 2 and s["views"] == 2 and not s["movie"] and not s["fail"]
+    """All players in play"""
+    return (len(s["players"]) == PLAYERS and s["views"] == PLAYERS and not s["movie"] and not s["fail"]
             and all(re.search(r"-stance$|^target-tube$", p["state"]) for p in s["players"].values()))
 
 
@@ -102,8 +106,8 @@ def skip_scene():
 
 
 def protect():
-    """Enemies leave both players alone for a while; kill() still works."""
-    t.ev("""(begin (dotimes (i 2) (let ((p (coop-player-target i))) (if p (target-timed-invulnerable (seconds 60) p 1)))) 0)""")
+    """Enemies leave the players alone for a while; kill() still works."""
+    t.ev(f"""(begin (dotimes (i {PLAYERS}) (let ((p (coop-player-target i))) (if p (target-timed-invulnerable (seconds 60) p 1)))) 0)""")
 
 
 def watch(limit, at_least=0.0, pads=None):
@@ -158,7 +162,8 @@ def start(task):
         if s["movie"]:
             skip_scene()
         elif not coop and p1 and p1["pid"] != before and re.search(r"-stance$|^target-tube$", p1["state"]):
-            t.ev("(begin (coop-start) 0)")
+            if PLAYERS == 2:
+                t.ev("(begin (coop-start) 0)")
             coop = True
         since = (since or time.monotonic()) if coop and ready(s) else None
         if since and time.monotonic() - since > 2:  # a scene may follow the arrival
@@ -243,11 +248,12 @@ def both_die(task, pads):
     protect()
     before = status()
     t.kill(1, "generic")
-    time.sleep(1)
-    t.kill(2, "generic")
+    if PLAYERS == 2:
+        time.sleep(1)
+        t.kill(2, "generic")
     after, seen = watch(40, 8, pads)
     restarts = len([p for p in seen["pids"][1] if p != before["players"][1]["pid"]])
-    gap = t.dist({1: (0, after["players"][1]["pos"])}, {1: (0, after["players"][2]["pos"])}, 1) if len(after["players"]) == 2 else -1
+    gap = t.dist({1: (0, after["players"][1]["pos"])}, {1: (0, after["players"][2]["pos"])}, 1) if len(after["players"]) == 2 else 0
     problems = []
     if restarts != 1 or len(seen["fails"]) > 1:
         problems.append(f"{restarts} restarts, {len(seen['fails'])} fail screens")
@@ -257,7 +263,8 @@ def both_die(task, pads):
         problems.append(f"they stand {gap:.0f} m apart")
     if running(before, task) and not any(m[0] in ("wait", "active") for m in running(after, task).values()):
         problems.append("the task manager does not run again")
-    return not problems, "; ".join(problems) or f"{len(seen['fails'])} fail screen, {gap:.1f} m apart"
+    apart = f", {gap:.1f} m apart" if PLAYERS == 2 else ""
+    return not problems, "; ".join(problems) or f"{len(seen['fails'])} fail screen{apart}"
 
 
 def close(task, pads):
@@ -272,7 +279,7 @@ def close(task, pads):
     if left := running(after, task):
         problems.append(f"still a task manager: {', '.join(left)}")
     if not seen["settled"]:
-        problems.append(f"not both in play: {describe(after)}")
+        problems.append(f"not back in play: {describe(after)}")
     return not problems, "; ".join(problems)
 
 
@@ -307,7 +314,7 @@ def check(task, pads, result):
     except CouldNotStart as e:
         report("start", False, f"could not start: {e}")
         return
-    report("start", s["views"] == 2, f"two players, {s['views']} view{'s' * (s['views'] != 1)}")
+    report("start", s["views"] == PLAYERS, f"{len(s['players'])} player(s), {s['views']} view{'s' * (s['views'] != 1)}")
     managers = running(s, task)
     owners = [n[0] for n in TASKS[task]["nodes"] if n[3]]
     # "play task" may open a node before or after the one with the manager: then nothing is expected to run
@@ -317,10 +324,11 @@ def check(task, pads, result):
            (f"none runs; {TASKS[task]['play']} has one" if expected else
             f"play task opens {TASKS[task]['play']}, the manager is on {', '.join(owners)}" if owners else "the task has none"))
     missing = []
-    for step, run in (("P1 dies", lambda: lone_death(1, task)), ("P2 dies", lambda: lone_death(2, task)),
-                      ("both die", lambda: both_die(task, pads)), ("close", lambda: close(task, pads))):
+    steps = [("P1 dies", lambda: lone_death(1, task)), ("P2 dies", lambda: lone_death(2, task)),
+             ("both die", lambda: both_die(task, pads))] if PLAYERS == 2 else [("P1 dies", lambda: both_die(task, pads))]
+    for step, run in steps + [("close", lambda: close(task, pads))]:
         report(step, *run())
-        if len(status()["players"]) != 2:
+        if len(status()["players"]) != PLAYERS:
             missing.append(step)
         if not result[step][0] and step != "close":  # the next step starts clean
             try:
@@ -334,10 +342,11 @@ def check(task, pads, result):
 
 def write_table(results):
     cell = lambda r, step: {True: "ok", False: "**FAIL**", None: "n/a"}[r[step][0]] if step in r else "-"  # noqa: E731
-    lines = [f"| task | {' | '.join(STEPS)} |", "| --- " * (len(STEPS) + 1) + "|"]
-    lines += [f"| {task} | {' | '.join(cell(r, s) for s in STEPS)} |" for task, r in results.items()]
+    steps = STEPS if PLAYERS == 2 else [s for s in STEPS if s not in ("P2 dies", "both die")]
+    lines = [f"| task | {' | '.join(steps)} |", "| --- " * (len(steps) + 1) + "|"]
+    lines += [f"| {task} | {' | '.join(cell(r, s) for s in steps)} |" for task, r in results.items()]
     passed = [f"{s}: {sum(r.get(s, (0,))[0] is True for r in results.values())}/{sum(s in r and r[s][0] is not None for r in results.values())}"
-              for s in STEPS]
+              for s in steps]
     lines += ["", f"{len(results)} missions. Passed: {', '.join(passed)}.", "", "Failures:", ""]
     lines += [f"- {task}, {s}: {d}" for task, r in results.items() for s, (ok, d) in r.items() if ok is False]
     open(TABLE, "w").write("\n".join(lines) + "\n")
@@ -373,7 +382,9 @@ def print_list():
 
 
 if __name__ == "__main__":
-    cmd, args = (sys.argv + ["help"])[1], sys.argv[2:]
+    cmd, args = (sys.argv + ["help"])[1], [a for a in sys.argv[2:] if a != "--solo"]
+    if "--solo" in sys.argv:
+        PLAYERS, TABLE = 1, os.path.join(t.RUN, "missions-solo.md")
     if cmd == "list":
         print_list()
     elif cmd in ("start", "check") and len(args) == 1 or cmd == "sweep":

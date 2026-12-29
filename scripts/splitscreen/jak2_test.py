@@ -1450,6 +1450,40 @@ def test_menu(pads):
     check("off: co-op ends after the menu", (during, players()) == ("#t #t #t", "#f #f #f"), f"{during} -> {players()}")
 
 
+def test_coop_off(pads):
+    """Co-op on and off again at a mission's start: from then on the mission goes on for one player."""
+    import jak2_missions as m
+    left = """(format #t "@L ~A ~D ~D~%" (if (coop-player-target 1) 'p2 'none) (-> *coop* views)
+      (+ (if (-> *coop-p2-target-pool* child) 1 0) (if (-> *coop-p2-camera-pool* child) 1 0)))"""
+    for task in ("city-krew-delivery", "drill-mech", "tomb-boss", "city-help-kid", "stadium-race-class2"):
+        mark = m.log_sizes()
+        try:
+            m.PLAYERS = 2
+            before = m.start(task)
+            ev("(begin (coop-stop) 0)")
+            m.PLAYERS = 1
+            after, seen = m.watch(20, 3, pads)
+            check(f"{task}: one player left", "@L none 1 0" in ev(left) and seen["settled"], m.describe(after))
+            broken = m.manager_broken(before, after, task)
+            check(f"{task}: its task manager runs on", not broken, broken or ", ".join(m.running(after, task)))
+            m.protect()
+            a = state()
+            pads[0].stick("l", 0.0, 1.0)
+            pads[0].button("cross", True)  # the throttle in a race
+            time.sleep(1.5)
+            pads[0].neutral()
+            time.sleep(1)
+            b = state()
+            check(f"{task}: player 1 moves, the camera with them", dist(a, b, 1) > 1 and dist(a, b, 1, 3, 5) > 0.5,
+                  f"{dist(a, b, 1):.1f} m, camera {dist(a, b, 1, 3, 5):.1f} m, {b.get(1, ('gone',))[0]}")
+            check(f"{task}: one death, one restart", *m.both_die(task, pads))
+            check(f"{task}: its end", *m.close(task, pads))
+            flooded = m.flood(mark)
+            check(f"{task}: nothing printed every frame", not flooded, flooded or "")
+        except (m.CouldNotStart, m.Crashed, KeyError) as e:
+            check(f"{task}: runs", False, repr(e)[-300:])
+
+
 TESTS = {k[5:]: v for k, v in list(globals().items()) if k.startswith("test_")}
 
 
