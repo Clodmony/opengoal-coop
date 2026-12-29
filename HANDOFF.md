@@ -79,7 +79,8 @@ row (56-67). Tools README's campaign list names them all.
 
 ## Open pull requests
 
-- None open. #232 (`coop/180-autopilot-fights`, #180 part 2) was merged on 2026-12-29: docs, and `package_mod.py` names the title screen's "Local co-op"
+- `coop/180-autopilot-routes` (#180: the whole beach, players apart): docs only, no game code.
+- #232 (`coop/180-autopilot-fights`, #180 part 2) was merged on 2026-12-29: docs, and `package_mod.py` names the title screen's "Local co-op"
   after packaging (Jak 2 takes that over). No game code; the package from `cd21de5a8` stays current.
 - #230 (`coop/one-save-list`) was merged on 2026-12-29: one save list, the co-op mark
   (`*coop-played?*`, save `info-int32` 15, same as Jak 2), "Local co-op" > "New game" / "Load game", co-op saves
@@ -161,13 +162,16 @@ on a detached HEAD at `origin/jak1-coop`, then
 2. Fix what the playtest finds, then build a new package.
 3. **A new public release** after the playtest, with the owner's OK (proposed: v0.2.0, bump `minor`).
    The notes should name the Visual C++ Redistributable for Windows.
-4. #180: part 2 (combat rules) is done in the harness's `autopilot.gc` and tested on the canyon route only
-   (scenario `autopilot-fights`; the harness README says how it fights). Next: follower variations (trail
-   5-20 s, wait / run ahead), more routes (other nav enemies than crabs), then part 3, per-area rules. A
-   recording goes through `demo/route.py <log> -o ...`. Develop with a scratch copy of `autopilot.gc`;
-   after a change to its types `restart_compiler`, or the old code keeps running without a clear error.
+4. #180: walking, following, fighting common enemies and players apart are done in the harness's `autopilot.gc`,
+   on Sentinel Beach only (scenarios `autopilot-beach`, `-fights`, `-west`, `-apart`; the harness README says how
+   it works). Next: routes in other areas (none recorded: the owner's recording, or points by hand with a
+   ground height grid as for `AB_WEST`), then part 3, per-area rules. A recording goes through
+   `demo/route.py <log> -o ...`. Develop with a scratch copy of `autopilot.gc`; after a change to its types
+   `restart_compiler`, or the old code keeps running without a clear error.
 
-Needs a person: #3 (Windows), #8. Not filed: the sage's beach intro leaves Sandover's warp gate
+Needs a person: #3 (Windows), #8. Not filed: player 2 counts as in Sandover (`enters village1`) for under a
+second when wading on the beach near (-243, -1, -488), where the two levels' boxes overlap; it only picks their
+endless-fall height, no effect seen; the sage's beach intro leaves Sandover's warp gate
 hidden (single player too); the "record route" menu line hasn't been looked at in a screenshot.
 
 ## Verify and build
