@@ -11,7 +11,7 @@ This note is about Jak 1 and what both games share (tools, release, lessons). **
 `HANDOFF-JAK2.md` on `jak2-coop` (`git show origin/jak2-coop:HANDOFF-JAK2.md`). Rewrite the one of the
 game you worked on.
 
-Last updated 2026-12-29 (the note is split by game; Jak 1 waits for the owner's playtest).
+Last updated 2026-12-29 (one save list, #230; Jak 1 waits for the owner's playtest).
 
 ## Upstream sync (2026-12-28, #184)
 
@@ -79,8 +79,16 @@ row (56-67). Tools README's campaign list names them all.
 
 ## Open pull requests
 
+- #230 (`coop/one-save-list`): one save list, the co-op mark (`*coop-played?*`, save `info-int32` 15, same as
+  Jak 2), "Local co-op" > "New game" / "Load game", co-op saves of older versions copied into empty slots at the
+  start (`mc_copy_coop_saves`). Merged only when the owner says so. 32 of 32 checks in 4 scenarios, goalc-test
+  1694, compat ok; not the whole suite. After the merge: its C++ differs from `tip/`, so copy the binaries from
+  `~/dev-scratch/jak-project/one-save-list/build` into `tip/build` and update `COMMIT`, then remove that folder
+  and the workspace. A copy of the owner's three co-op saves was tested; the real ones are copied when the
+  owner first starts a new package.
+- Building in the container with the worktree as working folder leaves a `.gitconfig` there: don't commit it.
 - #189 (#178: swing poles, yeti slaves) and #190 (#183: launcher doors) were merged on 2026-12-28, tested
-  together; #192 (#175) and #194 (#191) later that day. None open.
+  together; #192 (#175) and #194 (#191) later that day.
 - Orca took #189 for upstream's pull request of that number and pointed the branch at its author's
   repository; its project link is cleared. After opening a pull request check `git branch -vv`.
 - 2026-12-28: the co-op branch `feature/jak1-local-splitscreen` is now `jak1-coop`. It, `jak2-coop`
@@ -138,7 +146,7 @@ on a detached HEAD at `origin/jak1-coop`, then
 ## Next
 
 1. **The owner plays the package** (postponed) (`builds/jak1-coop.tar.gz` in the tools checkout, from
-   `3499fe723`, with #199 and #201). One session can cover #163 (sky black? which view, time of day), #11 (non-debug
+   `3499fe723`, with #199 and #201; without #230: build a new one after its merge). One session can cover #163 (sky black? which view, time of day), #11 (non-debug
    build), #8 (two controllers: rumble, light, triggers), a player who gets stuck (place and time) and
    the #180 recording: Misc Options > "Co-op: record route" on, play Sentinel Beach from Sandover,
    alone is fine, then the game log.
