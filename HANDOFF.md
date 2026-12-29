@@ -7,30 +7,11 @@ memory is not read by a session that starts in another worktree. State goes
 here; stable recipes go into `docs/splitscreen/`; personal data and hardware
 never.
 
-Last updated 2026-12-29 (Jak 2 co-op plays in free roam on `jak2-coop`; next: the owner tries it).
+This note is about Jak 1 and what both games share (tools, release, lessons). **Jak 2 has its own:**
+`HANDOFF-JAK2.md` on `jak2-coop` (`git show origin/jak2-coop:HANDOFF-JAK2.md`). Rewrite the one of the
+game you worked on.
 
-## Jak 2 (2026-12-28/29, `jak2-coop`)
-
-The proof of concept worked (go). Free roam for two players is merged: `docs/splitscreen/JAK2.md` on that
-branch has the design, what was tried and the known gaps. Pull requests, each written by a worker session
-(Claude or Codex) and combined and tested by the coordinator:
-- #202 respawn, #203 drawing and pads, #204 vehicles and riding together
-- #205 distance limit (150 m), #206 player 2's health and gun hud, #207 the options menu entry
-
-Checks: `scripts/splitscreen/jak2_test.py` (its docstring says how; `JAK2_TEST_INSTANCE` 4-7): 99 of 99 on
-the merged version, no crash. One game with its compiler takes 4 GB and more, its compiler grows with every build: `quit`
-after each round. New estimate: 1.5 to 2.5 times the Jak 1 work.
-
-Codex runs in a sandbox without network, GPU or virtual pads: it writes code, Claude compiles, tests and
-commits. Two workers who both change `jak2_test.py` clash there: rerun every check on the combined version.
-Merges go to `jak2-coop` with `git push origin HEAD:jak2-coop`, only when the owner says so.
-
-Two small docs fixes for the next pull request: in the game the way is Start > Game Options > Miscellaneous
-(JAK2.md says Options first), and `package_mod.py` prints Jak 1's folder names for a Jak 2 package.
-
-Next for Jak 2: what the owner finds; ammo and dark eco per player; traffic behind player 1
-(`per-frame-cell-update`, about 10 lines, by reading); an exploding vehicle (`target-pilot-death`); then
-missions, one by one (the list of places that read only pad 1 is long, about 110 lines).
+Last updated 2026-12-29 (the note is split by game; Jak 1 waits for the owner's playtest).
 
 ## Upstream sync (2026-12-28, #184)
 
@@ -65,12 +46,7 @@ Owner decisions:
 - #8: one controller worked as far as the owner remembers; the second controller is still open.
 - The playtest and with it v0.2.0 are postponed, no date. Jak 2 is worked on before the release, on
   `jak2-coop`; a Jak 1 problem found later goes first.
-- Jak 2: in this repository on its own branch. Estimate: 2 to 3.5 times
-  the Jak 1 work, low confidence until a proof of concept (two players and views in one level, then
-  the city; 0.15-0.3x) with a go/no-go. Free roam before missions, with a distance limit at first;
-  separate and shared vehicles; a dead player respawns, the mission fails when both die; everything
-  shared but ammo and dark eco; player 2 waits in mech, turret and solo sections at first; hardware
-  target set after the proof of concept.
+- Jak 2: in this repository on its own branch; its decisions are in its note.
 
 ## Campaign run (2026-10-17, step 2, coordinated)
 
@@ -104,8 +80,9 @@ row (56-67). Tools README's campaign list names them all.
   together; #192 (#175) and #194 (#191) later that day. None open.
 - Orca took #189 for upstream's pull request of that number and pointed the branch at its author's
   repository; its project link is cleared. After opening a pull request check `git branch -vv`.
-- 2026-12-28: the co-op branch `feature/jak1-local-splitscreen` is now `jak1-coop`. It and `master` are
-  protected on GitHub: no force push, no deletion; direct pushes still work (#187).
+- 2026-12-28: the co-op branch `feature/jak1-local-splitscreen` is now `jak1-coop`. It, `jak2-coop`
+  (since 2026-12-29) and `master` are protected on GitHub: no force push, no deletion; direct pushes still
+  work (#187).
 - #188 (Orca sets up new workspaces, Superset removed) was merged on 2026-12-28. Not yet seen in a
   workspace created by Orca itself: check for `setup: branch ...` in its first terminal.
 - #185 (`coop/184-upstream-sync`, #184, the upstream merge) was merged on 2026-12-28.
@@ -157,19 +134,15 @@ on a detached HEAD at `origin/jak1-coop`, then
 
 ## Next
 
-1. **The owner tries Jak 2** (`builds/jak2-coop.tar.gz` in the tools checkout, from `2da874936`, static;
-   `package_mod.py --name jak2-coop --games jak2` in a `jak2-coop` worktree). Checked as the launcher does it:
-   installed with the package's extractor (2685 targets), started without debug mode, save loaded, co-op
-   switched on in the menu, both pads. `builds/jak2-city-save/` is a save in the city, to skip the prologue.
-2. **The owner plays the package** (postponed) (`builds/jak1-coop.tar.gz` in the tools checkout, from
+1. **The owner plays the package** (postponed) (`builds/jak1-coop.tar.gz` in the tools checkout, from
    `3499fe723`, with #199 and #201). One session can cover #163 (sky black? which view, time of day), #11 (non-debug
    build), #8 (two controllers: rumble, light, triggers), a player who gets stuck (place and time) and
    the #180 recording: Misc Options > "Co-op: record route" on, play Sentinel Beach from Sandover,
    alone is fine, then the game log.
-3. Fix what the playtest finds, then build a new package.
-4. **A new public release** after the playtest, with the owner's OK (proposed: v0.2.0, bump `minor`).
+2. Fix what the playtest finds, then build a new package.
+3. **A new public release** after the playtest, with the owner's OK (proposed: v0.2.0, bump `minor`).
    The notes should name the Visual C++ Redistributable for Windows.
-5. #180 part 2, combat rules in `autopilot.gc`: a nav enemy within a few metres ahead: face it,
+4. #180 part 2, combat rules in `autopilot.gc`: a nav enemy within a few metres ahead: face it,
    punch/spin, back to the route; hit: wait out the invulnerability; knocked out: resume after the
    co-op respawn; log each encounter. Test on the canyon route with its enemies alive (`AB_KILL`
    off); needs no recording. Then follower variations (trail 5-20 s, wait / run ahead) and part 3,
