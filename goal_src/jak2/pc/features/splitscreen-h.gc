@@ -43,6 +43,22 @@
      )
   )
 
+(defmacro coop-either? (expr)
+  "Does expr, a check about *target* without side effects, hold for a player in play? For a mission that waits until someone
+   has got somewhere: its object runs with the globals of one player only."
+  `(or ,expr
+       (and (coop-active?)
+            (coop-in-play? (- 1 *coop-player*))
+            (let* ((coop-prev (coop-switch-context (- 1 *coop-player*)))
+                   (coop-result ,expr)
+                   )
+              (coop-switch-context coop-prev)
+              coop-result
+              )
+            )
+       )
+  )
+
 (defmacro coop-attack-partner (mode)
   "An explosion that kills *target* because time is up kills the partner too, or they would play on without a goal."
   `(if (coop-active?)
@@ -88,6 +104,7 @@
 (define-extern coop-player-camera (function int camera-master))
 (define-extern coop-holds-camera? (function object))
 (define-extern coop-check-camera (function none))
+(define-extern coop-camera-stays? (function symbol))
 (define-extern coop-pin-view (function process none))
 (define-extern coop-in-play? (function int object))
 (define-extern coop-pin (function process none))

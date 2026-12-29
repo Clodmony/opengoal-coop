@@ -1098,9 +1098,17 @@
   (none)
   )
 
+(defun coop-grabbed? ((idx int))
+  "Is a player grabbed, and not only held because of the other one (coop-hold-update)?"
+  (let ((tgt (coop-player-target idx)))
+    (the-as symbol (and tgt (focus-test? tgt grabbed) (!= tgt (handle->process (-> *coop-hold* player)))))
+    )
+  )
+
 (defun coop-holds-camera? ()
   "Camera settings are shared. Are they for the current player: #t for the rider of a turret or the one who plays a
-   minigame, #f for their partner, who keeps the normal camera, 'both when they are for nobody in particular."
+   minigame or is grabbed by an object, #f for their partner, who keeps the normal camera, 'both when they are for nobody
+   in particular."
   (cond
     ((= (-> *setting-control* cam-current cam-mode) cam-turret)
      (and *target*
@@ -1111,7 +1119,22 @@
     ((and (handle->process (-> *coop-pin* proc)) (-> *coop-pin* view?))
      (= *coop-player* (-> *coop-pin* player))
      )
+    ;; a switch or a gate shows its own camera: it is for the player it grabbed, the partner is free to move
+    ((and (-> *setting-control* cam-current real-entity-name)
+          (not (movie?))
+          (!= (coop-grabbed? 0) (coop-grabbed? 1))
+          )
+     (coop-grabbed? *coop-player*)
+     )
     (else 'both)
+    )
+  )
+
+(defun coop-camera-stays? ()
+  "The current player's camera ignored a setting that was for the partner, and now the normal camera is back: theirs already
+   is, and starting it again would turn it."
+  (let ((cam (-> *setting-control* cam-current)))
+    (and (not (-> (coop-context *coop-player*) cam-holds)) (not (-> cam real-entity-name)) (= (-> cam cam-mode) cam-string))
     )
   )
 
@@ -1125,12 +1148,12 @@
          )
     ;; the settings of a minigame end a moment after its pin
     (when (and *camera* (if (= holds 'both) (and switch? changed?) (or switch? changed?)))
+      (if (and (or switch? holds) (not (coop-camera-stays?)))
+          (cam-master-activate-slave #t)
+          )
       (set! (-> ctx cam-holds) holds)
       (set! (-> ctx cam-entity) (-> cam real-entity-name))
       (set! (-> ctx cam-mode) (-> cam cam-mode))
-      (if (or switch? holds)
-          (cam-master-activate-slave #t)
-          )
       )
     )
   (none)

@@ -1025,13 +1025,40 @@ def test_level_missions(pads):
     standing(30, 1, 2)
     log = lambda: re.search(r"@L (\d+) (\d+) (\S+)", ev("""(let ((p (the-as dig-log (process-by-ename "dig-log-1")))) (if p
         (format #t "@L ~D ~D ~A~%" (-> p pressed-count) (-> p total-buttons) (-> p state name))))"""))  # noqa: E731
-    before = log()
+    here, there = state()[1][1], actor("dig-log-1")  # the log grabs the nearer player and shows them its own camera
+    gap = dist({1: ("", here)}, {1: ("", there)}, 1)
+    put(2, here[0] + 4 * (there[0] - here[0]) / gap, here[1] + 0.3, here[2] + 4 * (there[2] - here[2]) / gap)
+    time.sleep(1)
+    before, cameras = log(), state()
     for button in (0, 8):
         ev(f"""(begin (send-event (process-by-ename "dig-log-1") 'hit {button}) 0)""")
         time.sleep(1.5)
-    after = log()
+    after, shown = log(), state()
     check("a second button counts while the log still rises", before and after and int(after[1]) - int(before[1]) == 2 and
           after[3] == "moving", f"({before and before[0]} -> {after and after[0]})")
+    until(10, lambda _: "@C #f" in ev('(format #t "@C ~A~%" (-> *setting-control* cam-current entity-name))'))
+    time.sleep(0.5)
+    end = state()
+    moved = [dist(cameras, s, p, 3, 5) for s, p in ((shown, 2), (shown, 1), (end, 1))]
+    check("the log's camera is for player 2, whom it holds; player 1's view stays, also at its end",
+          moved[0] > 50 and 0 <= moved[1] < 1 and 0 <= moved[2] < 1, "({:.1f} m, {:.1f} m, {:.1f} m)".format(*moved))
+
+    m.start("sewer-escort")
+    m.protect()
+    hal = lambda: "@H #t" in ev("""(let ((p (the-as hal (process-by-ename "hal-sewer-1")))) (if p (format #t "@H ~A~%"
+        (or (coop-mission-failing?) (nonzero? (-> p started-warning-time))))))""")  # noqa: E731
+    seen = []
+    # the companions are 200 m from Hal's own place, waypoint 29 has the course's usual distance check
+    ev("""(begin (dotimes (i 3) (send-event (process-by-ename (cond ((= i 0) "jinx-sewer-1") ((= i 1) "mog-sewer-1") (else "grim-sewer-1")))
+        'move-trans (new 'static 'vector :x (meters 1361.0) :y (meters -88.5) :z (meters 601.0) :w 1.0)))
+        (go-to-waypoint! (the-as hal (process-by-ename "hal-sewer-1")) 29 #f) 0)""")
+    near, far = "1361.0 -88.0 606.0".split(), "1241.3 -88.8 597.0".split()
+    for places in ((near, far), (far, near), (far, far)):
+        ev("(begin " + " ".join(f"""(move-to-point! (-> (coop-player-target {i}) control) (new 'static 'vector :x (meters {x}) :y (meters {y})
+            :z (meters {z}) :w 1.0))""" for i, (x, y, z) in enumerate(places)) + " 0)")
+        time.sleep(0.6)
+        seen.append(hal())
+    check("an escort's companions are too far away only when both players are", seen == [False, False, True], seen)
 
 
 def test_bosses(pads):
