@@ -31,6 +31,9 @@
 
 (define *coop-context-p1* (new 'global 'coop-player-context))
 (define *coop-context-p2* (new 'global 'coop-player-context))
+;; nobody, also before the first coop-start
+(set! (-> *coop-context-p2* target-handle) (the-as handle #f))
+(set! (-> *coop-context-p2* camera-handle) (the-as handle #f))
 
 (defmacro coop-context (idx)
   `(if (zero? ,idx) *coop-context-p1* *coop-context-p2*))
@@ -164,6 +167,14 @@
       )
   )
 
+(defun coop-player-camera ((idx int))
+  "The camera of player idx, or #f. Safe to call from any context."
+  (if (= idx *coop-player*)
+      *camera*
+      (the-as camera-master (handle->process (-> (coop-context idx) camera-handle)))
+      )
+  )
+
 (defun coop-owner-player ((proc process-tree))
   "The player whose target or camera pool holds proc, -1 for the world's processes."
   (let ((node proc)
@@ -179,6 +190,36 @@
       )
     )
   -1
+  )
+
+(deftype coop-pin-info (structure)
+  "A boss stays with the player it attacks when the other one comes nearer (Jak 1's coop-pin-to-player)."
+  ((boss   handle)
+   (player int32)
+   )
+  )
+
+(define *coop-pin* (new 'global 'coop-pin-info))
+(set! (-> *coop-pin* boss) (the-as handle #f))
+
+(defun coop-in-play? ((idx int))
+  (let ((tgt (coop-player-target idx)))
+    (and tgt (not (focus-test? tgt dead teleporting)))
+    )
+  )
+
+(defun coop-pinned? ((proc process))
+  "Is proc the pinned boss or a child of it? Moves the pin to the survivor when its player died."
+  (let ((boss (handle->process (-> *coop-pin* boss)))
+        (player (-> *coop-pin* player))
+        )
+    (when (and boss (or (= proc boss) (and (-> proc parent) (= (ppointer->process (-> proc parent)) boss))))
+      (if (and (not (coop-in-play? player)) (coop-in-play? (- 1 player)))
+          (set! (-> *coop-pin* player) (- 1 player))
+          )
+      #t
+      )
+    )
   )
 
 (defun coop-player-for-process ((proc process))
@@ -207,6 +248,7 @@
       )
     (cond
       ((>= owner 0) owner)
+      ((coop-pinned? proc) (-> *coop-pin* player))
       ((and (type? proc process-drawable) (nonzero? (-> (the-as process-drawable proc) root)))
        (let ((p1 (coop-player-target 0))
              (p2 (coop-player-target 1))
@@ -222,6 +264,21 @@
       (else 0)
       )
     )
+  )
+
+(defun coop-unpin ()
+  (set! (-> *coop-pin* boss) (the-as handle #f))
+  (none)
+  )
+
+(defun coop-pin ((boss process))
+  "From its next run on, boss and its children run with the globals of the player who is nearest to it now."
+  (coop-unpin)
+  (when (coop-active?)
+    (set! (-> *coop-pin* player) (coop-player-for-process boss))
+    (set! (-> *coop-pin* boss) (process->handle boss))
+    )
+  (none)
   )
 
 (defun coop-context-for-process ((proc process))

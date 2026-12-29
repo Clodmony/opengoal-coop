@@ -519,8 +519,6 @@
    (hit-ring-offset                  vector            :inline)
    (ring-cam-pos                     cam-float-seeker  :inline)
    (need-teleport                    symbol)
-   (coop-aim                       handle) ;; og:preserve-this coop
-   (coop-grab                      handle 2) ;; og:preserve-this coop
    )
   (:state-methods
     (beaten symbol)
@@ -542,30 +540,6 @@
     )
   )
 
-
-;; og:preserve-this coop: keep one player through a burst. If they die, take the survivor.
-(defun metalkor-aim ((this metalkor))
-  (when (coop-active?)
-    (let ((aim (the-as target (handle->process (-> this coop-aim)))))
-      (when (and aim (not (focus-test? aim dead teleporting))) (return aim))
-      (set! aim *target*)
-      (when (or (not aim) (focus-test? aim dead teleporting))
-        (set! aim (coop-player-target (- 1 *coop-player*)))
-        )
-      (when (and aim (not (focus-test? aim dead teleporting)))
-        (if (!= (-> this coop-aim) #f) (set! (-> this coop-aim) (process->handle aim)))
-        (return aim)
-        )
-      )
-    )
-  *target*
-  )
-
-(defun metalkor-aim-pos ((this metalkor))
-  (let ((aim (metalkor-aim this)))
-    (if aim (-> aim control trans) (target-pos 0))
-    )
-  )
 
 (define *metalkor-bomb-probe-joints* (new 'static 'boxed-array :type int8
                                        3
@@ -1616,8 +1590,6 @@
   (set! (-> this wing-sound-playing) #f)
   (set! (-> this explode-sound) (new-sound-id))
   (set! (-> this bomb-sound) (new-sound-id))
-  (dotimes (i 2) (set! (-> this coop-grab i) (the-as handle #f))) ;; og:preserve-this coop
-  (set! (-> this coop-aim) (the-as handle #f)) ;; og:preserve-this coop
   (set! (-> this stage) -1)
   (metalkor-go-next-stage)
   (none)

@@ -783,12 +783,12 @@
 (defstate explode (widow-bomb)
   :virtual #t
   :enter (behavior ()
-    ;; og:preserve-this coop: the blast reaches each player within four meters.
-    (dotimes (i (if (coop-active?) 2 1))
-      (let ((user (if (coop-active?) (coop-player-target i) *target*)))
-        (when (and user (< (vector-vector-distance-squared (-> user control trans) (-> self root trans)) (square 16384.0)))
+    ;; og:preserve-this coop: the blast reaches both players
+    (dotimes (i 2)
+      (let ((tgt (coop-player-target i)))
+        (if (and tgt (< (vector-vector-distance-squared (-> tgt control trans) (-> self root trans)) (square 16384.0)))
           (send-event
-            user ;; og:preserve-this coop
+            tgt ;; og:preserve-this coop
             'attack
             #f
             (static-attack-info ((id (new-attack-id)) (mode 'explode) (shove-up (meters 4)) (shove-back (meters 2))))

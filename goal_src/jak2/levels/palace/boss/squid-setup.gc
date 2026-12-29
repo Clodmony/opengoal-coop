@@ -180,8 +180,6 @@
    (last-start-recharging-talker    int8)
    (last-done-recharging-talker     int8)
    (suck                            float)
-   (coop-aim                       handle) ;; og:preserve-this coop
-   (coop-grab                      handle) ;; og:preserve-this coop
    )
   (:state-methods
     test
@@ -1235,24 +1233,6 @@
   (none)
   )
 
-;; og:preserve-this coop: keep one player through a burst. If they die, take the survivor.
-(defun squid-aim ((this squid))
-  (when (coop-active?)
-    (let ((aim (the-as target (handle->process (-> this coop-aim)))))
-      (when (and aim (not (focus-test? aim dead teleporting))) (return aim))
-      (set! aim *target*)
-      (when (or (not aim) (focus-test? aim dead teleporting))
-        (set! aim (coop-player-target (- 1 *coop-player*)))
-        )
-      (when (and aim (not (focus-test? aim dead teleporting)))
-        (if (!= (-> this coop-aim) #f) (set! (-> this coop-aim) (process->handle aim)))
-        (return aim)
-        )
-      )
-    )
-  *target*
-  )
-
 (defbehavior squid-handler squid ((arg0 process) (arg1 int) (arg2 symbol) (arg3 event-message-block))
   (case arg2
     (('plane)
@@ -1320,7 +1300,7 @@
           )
          ((and (logtest? (attack-mask penetrate-using) (-> (the-as attack-info s4-0) mask))
                (logtest? (penetrate dark-bomb) (-> (the-as attack-info s4-0) penetrate-using))
-               (or (not *target*) (not (focus-test? (squid-aim self) dead))) ;; og:preserve-this coop
+               (or (not *target*) (not (logtest? (-> *target* focus-status) (focus-status dead))))
                )
           (set! (-> self hit-points) 0)
           (squid-check-hit-points)
@@ -1694,7 +1674,6 @@
   (set! (-> this shield-shattered) #f)
   (set! (-> this hit-points) 10)
   (set! (-> this invincible-timer) 0)
-  (set! (-> this coop-aim) (the-as handle #f)) ;; og:preserve-this coop
   (set! (-> this stage) 0)
   (set! (-> this stage-2-go-status) 0)
   (set! (-> this debug-on) #f)
@@ -1741,9 +1720,13 @@
   )
 
 (defmethod squid-method-42 ((this squid) (arg0 vector))
-  (let ((aim (squid-aim this))) ;; og:preserve-this coop
-    (set! (-> arg0 quad) (-> (if aim (get-trans aim 3) (-> this nav state mesh bounds)) quad))
-    )
+  (set! (-> arg0 quad) (-> (if *target*
+                               (get-trans *target* 3)
+                               (-> this nav state mesh bounds)
+                               )
+                           quad
+                           )
+        )
   arg0
   )
 

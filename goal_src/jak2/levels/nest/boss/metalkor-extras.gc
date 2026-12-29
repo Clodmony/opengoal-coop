@@ -867,10 +867,7 @@
                          (set! s2-2 #f)
                          )
                         (else
-                          ;; og:preserve-this coop: the tail and the body aim at the same player.
-                          (let ((boss (the-as metalkor (ppointer->process (-> arg2 parent)))))
-                            (vector-! arg0 (metalkor-aim-pos boss) (-> this chain-joints arg1 position))
-                            )
+                          (vector-! arg0 (target-pos 0) (-> this chain-joints arg1 position))
                           (vector-normalize! arg0 12288.0)
                           )
                         )
