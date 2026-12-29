@@ -434,6 +434,62 @@
   #t
   )
 
+;; og:preserve-this coop: detect-riders! sends 'ridden from the platform itself. The player nearest
+;; its origin can still be outside the gate, or on foot beside the mech that has to start the lift.
+(defun coop-elevator-committed? ((lift elevator) (rider collide-rider))
+  (let ((user (handle->process (-> rider rider-handle))))
+    (when (and user (type? user target) (not (focus-test? user dead teleporting)))
+      (let* ((prev (coop-switch-context (if (= user (coop-player-target 1)) 1 0)))
+             (ready (and (= user *target*) (commited-to-ride? lift)))
+             )
+        (coop-switch-context prev)
+        ready
+        )
+      )
+    )
+  )
+
+;; og:preserve-this coop: lifts that close a barrier, lock jumping or switch levels (sewer).
+;; Check the deck again at departure. The sewer escort sends 'move-to outside plat-trans,
+;; when the shared rider pool may already have been reused.
+(defun coop-elevator-board-partner ((lift elevator))
+  (let ((p1 (coop-player-target 0))
+        (p2 (coop-player-target 1))
+        (query (new 'stack-no-clear 'collide-query))
+        )
+    (when (and p1 p2 (not (focus-test? p1 dead inactive disable teleporting grabbed))
+               (not (focus-test? p2 dead inactive disable teleporting grabbed)))
+      (let* ((on1 (on-platform (-> lift root) (-> p1 control) query))
+             (on2 (on-platform (-> lift root) (-> p2 control) query))
+             (other (if on1 p2 p1))
+             (pos (-> (if on1 p1 p2) control trans))
+             )
+        ;; Only collect a free player on the same landing. The rider's spot is known to be on
+        ;; the deck even on lifts whose origin is at the door. Players don't collide with each other.
+        (when (and (!= on1 on2)
+                   (not (focus-test? other in-air in-head hit edge-grab pole pilot pilot-riding mech tube board rail carry
+                                     indax on-water under-water))
+                   (logtest? (-> other control status) (collide-status on-surface))
+                   ;; Cap the call range at the default landing size. Sewer lifts can be called from 85 m.
+                   (< (fabs (- (-> other control trans y) (-> pos y))) (fmin (meters 5) (-> lift params y-threshold)))
+                   (< (vector-vector-xz-distance (-> other control trans) (-> lift root trans))
+                      (fmin (meters 20) (-> lift params xz-threshold)))
+                   )
+          (let ((prev (coop-switch-context (if on1 1 0))))
+            (vector-reset! (-> other control transv))
+            (move-to-point! (-> other control) pos)
+            (send-event other 'reset-height)
+            (set! (-> other control camera-pos quad) (-> pos quad))
+            (send-event *camera* 'teleport)
+            (coop-switch-context prev)
+            )
+          )
+        )
+      )
+    )
+  (none)
+  )
+
 (defmethod move-to-next-point! ((this elevator))
   "If the [[*target*]] is in a valid state and there is a point to transition to in the elevator's path
    do so.
@@ -496,7 +552,11 @@
   :event (behavior ((proc process) (argc int) (message symbol) (block event-message-block))
     (case message
       (('ridden)
-       (if (commited-to-ride? self)
+       ;; og:preserve-this coop
+       (if (if (coop-active?)
+               (coop-elevator-committed? self (the-as collide-rider (-> block param 0)))
+               (commited-to-ride? self)
+               )
            (logior! (-> self elevator-status) (elevator-status waiting-to-descend))
            )
        (elevator-event proc argc message block)
@@ -557,6 +617,18 @@
       )
     )
   :enter (behavior ()
+    ;; og:preserve-this coop: before on-activate runs and the derived lift shuts its gate.
+    (when (and (coop-active?)
+               (not (logtest? (-> self elevator-status) (elevator-status moving)))
+               (case (-> self type symbol)
+                 (('sew-elevator 'com-elevator 'tomb-trans-elevator 'cpad-elevator
+                   'drill-lift 'drill-elevator 'drill-mech-elevator) #t)
+                 (('cboss-elevator) #f) ;; has its own grab and placement
+                 (else (logtest? (-> self params flags) (elevator-flags prevent-jump airlock-opened)))
+                 )
+               )
+      (coop-elevator-board-partner self)
+      )
     (if (not (logtest? (-> self params flags) (elevator-flags elevator-flags-7)))
         (process-entity-status! self (entity-perm-status no-kill) #t)
         )
