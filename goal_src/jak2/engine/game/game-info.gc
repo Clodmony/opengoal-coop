@@ -354,6 +354,7 @@
   (kill-current-talker (the-as symbol '()) '() 'die)
   (case arg0
     (('game)
+     (set! *coop-played?* #f) ;; og:preserve-this coop: a save sets it again
      (+! (-> this task-counter) 1)
      (reset! (-> *display* total-game-clock))
      (set! (-> this features) (game-feature sidekick))

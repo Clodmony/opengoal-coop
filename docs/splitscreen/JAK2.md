@@ -1,7 +1,7 @@
 # Jak 2 local co-op: proof of concept
 
 Branch `jak2-coop`. The question: does Jak 1's co-op design carry over, in a level and in the city?
-Written 2026-12-28 (AI-assisted). Co-op is switched in the options menu, or with `(coop-start)` and
+Written 2026-12-28 (AI-assisted). Co-op is started in the main menu, switched in the options menu, or with `(coop-start)` and
 `(coop-stop)` in the REPL.
 
 ## How it works
@@ -37,11 +37,16 @@ The design is Jak 1's (see [ARCHITECTURE.md](ARCHITECTURE.md)); only the differe
 - **Hud**: each player's target owns its own health, dark eco symbol and gun pieces. Player 2's use the gui
   channels 92 to 94 and are drawn into the second group of buckets (`coop-draw-hud`). Map, gems, orbs,
   counters and timers exist once, in player 1's view.
-- **Menu**: Start > Game Options > Miscellaneous > Local co-op, in the game only. The last confirmed choice is
-  carried out when the menu has closed. **Swap controllers** below it gives player 1's pad to player 2 and back;
+- **Main menu**: Local co-op, then New Game or Load Game (page `title-coop`). `coop-menu-choose` remembers the choice and
+  starts co-op as soon as player 1 is there and no scene runs; opening the main menu itself takes the choice back.
+- **Options menu**: Start > Game Options > Miscellaneous > Local co-op, in the game only, to drop in and out. The last
+  confirmed choice is carried out by the same function when the menu has closed. **Swap controllers** below it gives player 1's pad to player 2 and back;
   greyed out unless both players have one. It stays through unplugging while co-op is on, not across game starts.
-- **Saves**: playing alone and together use the same slots; co-op is not part of a save. Auto-save goes on in its slot
-  when co-op is switched. Co-op ends at the title: load a save, then switch it on. Player 1's ammo and dark eco are saved.
+- **Saves**: playing alone and together use the same slots. Auto-save goes on in its slot when co-op is switched. Co-op
+  ends at the title. Player 1's ammo and dark eco are saved. A save that was played with co-op on shows a small "Co-op" in
+  the save list, for good; it is a label and changes nothing. It is the last number of the save's header (`info-int32` 15,
+  `coop` in `game-save` and `mc-file-info`), 1 or 0, the same in Jak 1; `*coop-played?*` holds it during the game.
+  Test for menu and mark: `title` (it uses the first slot of the test game).
 
 ## What was tried
 

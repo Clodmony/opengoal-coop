@@ -251,7 +251,12 @@
      (set! (-> obj current-options) *quit-options*)
      )
     (('title)
+     (coop-menu-choose #f) ;; og:preserve-this coop
      (set! (-> obj current-options) *title-pc*)
+     )
+    (('title-coop) ;; og:preserve-this coop
+     (coop-menu-choose #t)
+     (set! (-> obj current-options) *title-coop-pc*)
      )
     (('title-options)
      (set! (-> obj current-options) *options-pc*)
@@ -279,7 +284,7 @@
      (set! (-> obj state-pos) 0)
      (let ((v1-67 (-> obj state-pos)))
        (set! (-> obj state-stack v1-67) 'title)
-       (set! (-> obj option-index-stack v1-67) 3)
+       (set! (-> obj option-index-stack v1-67) 4) ;; og:preserve-this coop: one more line above the secrets
        (let ((v1-68 (+ v1-67 1)))
          (set! (-> obj state-stack v1-68) 'unlocked-secrets)
          (set! (-> obj option-index-stack v1-68) (-> obj option-index))
@@ -1016,7 +1021,7 @@
   (when (and (= (-> this name) (text-id progress-root-secrets))
              (= *title-pc* (-> arg0 current-options))
              (not (memcard-unlocked-secrets? #f))
-             (= (-> arg0 option-index) 4)
+             (= (-> arg0 option-index) 5) ;; og:preserve-this coop
              )
     (set! (-> arg0 option-index) 0)
     0

@@ -1556,6 +1556,7 @@
     (set! *player-context-for-process* (the-as (function process int) #f))
     (set! *player-context-for-event* (the-as (function process process symbol int) #f))
     (set! (-> *coop* active?) #f)
+    (set! *coop-played?* #t)
     (set! *artist-all-visible* #f)
     ;; deactivating a target resets the camera mode of the shared settings
     (set! (-> *setting-control* cam-default mode-name) 'cam-string)

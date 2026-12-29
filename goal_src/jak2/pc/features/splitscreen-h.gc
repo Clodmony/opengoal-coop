@@ -18,6 +18,9 @@
 
 (define *coop* (new 'static 'coop-settings :active? #f :views 1))
 
+;; Was co-op on earlier in this game? Its saves show "Co-op" in the save list, a label only.
+(define *coop-played?* #f)
+
 (defmacro coop-active? ()
   "Is local co-op running?"
   `(-> *coop* active?))
