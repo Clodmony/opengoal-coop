@@ -168,6 +168,22 @@ def go(place):
     time.sleep(2)
 
 
+def test_solo(pads):
+    """Must be the first after boot: a death in a game in which co-op was never on."""
+    def tgt():
+        return ev('(format #t "@~A~%" (if *target* (-> *target* state name) #f))')
+    ev("(begin (set-master-mode 'game) (start 'play (get-continue-by-name *game-info* \"ctysluma-start\")) 0)")
+    time.sleep(3)
+    wait("player 1 stands", '(format #t "@~A~%" (if *target* (-> *target* state name) #f))', "@target-stance", 40)
+    ev("(begin (send-event *target* 'attack-invinc #f (static-attack-info ((id (new-attack-id)) (mode 'endlessfall)))) 0)")
+    died = any("target-death" in tgt() or time.sleep(0.1) for _ in range(20))
+    end, back = time.monotonic() + 20, False
+    while died and not back and time.monotonic() < end:
+        time.sleep(0.5)
+        back = "@target-stance" in tgt()
+    check("co-op never on: player 1 dies and comes back", died and back, (died, back))
+
+
 def test_pads(pads):
     """Each pad moves only its own player and turns only their own camera."""
     go("atoll-start")

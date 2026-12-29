@@ -35,6 +35,7 @@
 
 (define *coop-context-p1* (new 'global 'coop-player-context))
 (define *coop-context-p2* (new 'global 'coop-player-context))
+(set! (-> *coop-context-p2* target-handle) (the-as handle #f)) ;; nobody until co-op starts, 0 is no valid handle
 
 (defmacro coop-context (idx)
   `(if (zero? ,idx) *coop-context-p1* *coop-context-p2*))
