@@ -37,8 +37,12 @@ The design is Jak 1's (see [ARCHITECTURE.md](ARCHITECTURE.md)); only the differe
 - **Hud**: each player's target owns its own health, dark eco symbol and gun pieces. Player 2's use the gui
   channels 92 to 94 and are drawn into the second group of buckets (`coop-draw-hud`). Map, gems, orbs,
   counters and timers exist once, in player 1's view.
-- **Menu**: Options > Game Options > Miscellaneous > Local co-op, in the game only. The last confirmed choice
-  is carried out when the menu has closed.
+- **Menu**: Start > Game Options > Miscellaneous > Local co-op, in the game only. The last confirmed choice is
+  carried out when the menu has closed. **Swap controllers** below it gives player 1's pad to player 2 and back;
+  greyed out unless both players have one. It stays through unplugging while co-op is on, not across game starts.
+- **Saves**: with co-op on, saves are in `saves/coop` (`coop-set-save-folder`). Auto-save is off after co-op starts or
+  stops until a slot is picked again. Co-op ends at the title, so its slots are the normal ones. Needs a `gk` with
+  `pc-set-memcard-namespace!` for Jak 2; an older one keeps the normal folder.
 
 ## What was tried
 
