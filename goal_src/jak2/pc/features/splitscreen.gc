@@ -856,6 +856,7 @@
 ;; the level's regions run scripts when a player enters, leaves or is inside
 (define *coop-region-partner?* #f) ;; player 2's pass
 (define *coop-region-pos* (new 'global 'vector)) ;; player 2's position in the last frame, w is 0 without one
+(define *coop-region-cam* (new 'global 'vector)) ;; their camera's
 
 (defun coop-region-player ()
   "Whose globals the regions' first pass uses: player 1's, or those of the player in a section for one."
@@ -866,7 +867,7 @@
   "Does a script ask for levels? Level loading follows player 1."
   (while (and (pair? script) (not (null? script))) ;; the empty list is a pair
     (let ((head (car script)))
-      (if (or (= head 'want-load) (= head 'want-display) (= head 'want-sound)
+      (if (or (= head 'want-load) (= head 'want-display) (= head 'want-sound) (= head 'want-vis)
               (and (pair? head) (not (null? head)) (coop-script-loads? head)))
           (return #t)
           )
@@ -906,15 +907,23 @@
        (let ((prev (coop-switch-context 1))
              (old (new 'stack-no-clear 'vector))
              (now (new 'stack-no-clear 'vector))
+             (cam (new 'stack-no-clear 'vector))
              )
          (set! (-> now quad) (-> p2 control trans quad))
          (set! (-> now w) 1.0)
+         (set! (-> cam quad) (-> (camera-pos) quad))
+         (if (= (-> *coop-region-pos* w) 0.0)
+             (set! (-> *coop-region-cam* quad) (-> cam quad))
+             )
          (set! (-> old quad) (if (= (-> *coop-region-pos* w) 0.0) (-> now quad) (-> *coop-region-pos* quad)))
          (set! *coop-region-partner?* #t)
-         (if (and *execute-regions* (-> *setting-control* user-current region-mode))
-             (region-tree-execute 'target old now)
-             )
+         (when (and *execute-regions* (-> *setting-control* user-current region-mode))
+           ;; a few of the camera's regions move a mission on, e.g. the end of ruins-enemy
+           (region-tree-execute 'camera *coop-region-cam* cam)
+           (region-tree-execute 'target old now)
+           )
          (set! *coop-region-partner?* #f)
+         (set! (-> *coop-region-cam* quad) (-> cam quad))
          (set! (-> *coop-region-pos* quad) (-> now quad))
          (coop-switch-context prev)
          )
