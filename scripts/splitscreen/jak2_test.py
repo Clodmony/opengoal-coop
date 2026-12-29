@@ -177,6 +177,7 @@ def test_solo(pads):
     ev("(begin (set-master-mode 'game) (start 'play (get-continue-by-name *game-info* \"ctysluma-start\")) 0)")
     time.sleep(3)
     wait("player 1 stands", '(format #t "@~A~%" (if *target* (-> *target* state name) #f))', "@target-stance", 40)
+    check("co-op never on: the test tools can read player 1", state().get(1, ("",))[0] == "target-stance", state())
     ev("(begin (send-event *target* 'attack-invinc #f (static-attack-info ((id (new-attack-id)) (mode 'endlessfall)))) 0)")
     died = any("target-death" in tgt() or time.sleep(0.1) for _ in range(20))
     end, back = time.monotonic() + 20, False
@@ -1490,6 +1491,51 @@ def test_menu(pads):
     check("off and on again: co-op just goes on", (during, players()) == ("#t #t #t", "#t #t #f"), f"{during} -> {players()}")
     during = choose(1)
     check("off: co-op ends after the menu", (during, players()) == ("#t #t #t", "#f #f #f"), f"{during} -> {players()}")
+
+
+def test_coop_off(pads):
+    """Co-op on and off again at a mission's start: from then on the mission goes on for one player."""
+    import jak2_missions as m
+    left = """(format #t "@L ~A ~D ~D~%" (if (coop-player-target 1) 'p2 'none) (-> *coop* views)
+      (+ (if (-> *coop-p2-target-pool* child) 1 0) (if (-> *coop-p2-camera-pool* child) 1 0)))"""
+    for task in ("city-krew-delivery", "ruins-mech", "tomb-boss", "city-help-kid", "stadium-race-class2"):
+        mark = m.log_sizes()
+        try:
+            m.PLAYERS = 2
+            before = m.start(task)
+            ev("(begin (coop-stop) 0)")
+            m.PLAYERS = 1
+            after, seen = m.watch(20, 3, pads)
+            check(f"{task}: one player left", "@L none 1 0" in ev(left) and seen["settled"], m.describe(after))
+            broken = m.manager_broken(before, after, task)
+            check(f"{task}: its task manager runs on", not broken, broken or ", ".join(m.running(after, task)))
+            m.protect()
+            if task == "ruins-mech":  # the section itself
+                m.move_to(1, "mech-2")
+                time.sleep(1.5)
+                for _ in range(3):  # a landing can swallow the button
+                    press(pads[0], "triangle")
+                    time.sleep(1)
+                    if "mech" in state().get(1, ("",))[0]:
+                        break
+                time.sleep(2)
+                check(f"{task}: player 1 drives the mech", state().get(1, ("",))[0] == "target-mech-stance", state().get(1))
+            a = state()
+            pads[0].stick("l", 0.0, 1.0)
+            pads[0].button("cross", True)  # the throttle in a race
+            time.sleep(0.8)  # longer runs off a ledge in the tomb
+            pads[0].neutral()
+            time.sleep(1)
+            b = state()
+            check(f"{task}: player 1 moves, the camera with them", dist(a, b, 1) > 1 and dist(a, b, 1, 3, 5) > 0.2,  # the tomb's arena camera barely circles
+                  f"{dist(a, b, 1):.1f} m, camera {dist(a, b, 1, 3, 5):.1f} m, {b.get(1, ('gone',))[0]}")
+            m.watch(20, 1, pads)  # landed
+            check(f"{task}: one death, one restart", *m.both_die(task, pads))
+            check(f"{task}: its end", *m.close(task, pads))
+            flooded = m.flood(mark)
+            check(f"{task}: nothing printed every frame", not flooded, flooded or "")
+        except (m.CouldNotStart, m.Crashed, KeyError) as e:
+            check(f"{task}: runs", False, repr(e)[-300:])
 
 
 def test_swap(pads):

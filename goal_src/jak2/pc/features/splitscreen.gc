@@ -41,6 +41,7 @@
 ;; nobody, also before the first coop-start
 (set! (-> *coop-context-p2* target-handle) (the-as handle #f))
 (set! (-> *coop-context-p2* camera-handle) (the-as handle #f))
+(set! (-> *coop-context-p2* combiner-handle) (the-as handle #f))
 (set! (-> *coop-context-p1* cam-holds) 'both)
 (set! (-> *coop-context-p2* cam-holds) 'both)
 
