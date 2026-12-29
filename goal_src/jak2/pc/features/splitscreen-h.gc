@@ -71,6 +71,7 @@
 (declare-type camera-master process)
 (define-extern coop-player-target (function int target))
 (define-extern coop-player-camera (function int camera-master))
+(define-extern coop-in-play? (function int object))
 (define-extern coop-pin (function process none))
 (define-extern coop-pin-to (function process int none))
 (define-extern coop-unpin (function none))

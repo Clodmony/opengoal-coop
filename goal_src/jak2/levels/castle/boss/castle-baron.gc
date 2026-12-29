@@ -67,20 +67,16 @@
 
 ;; og:preserve-this coop
 (defun cboss-elevator-bring-partner ((lift cboss-elevator))
-  "Put the player who is not on the lift beside the one who rides it."
-  (dotimes (i 2)
-    (let ((rider (coop-player-target (- 1 i)))
-          (prev (coop-switch-context i))
-          )
-      (when (and *target*
-                 rider
-                 (not (focus-test? *target* dead teleporting))
-                 (not (commited-to-ride? lift))
-                 )
-        (move-to-point! (-> *target* control) (-> rider control trans))
-        (send-event *camera* 'teleport)
-        )
-      (coop-switch-context prev)
+  "Put the partner of the player on the lift beside them, unless they stand in its middle too. commited-to-ride?
+   is also true at the edge of the landing."
+  (let* ((other (- 1 *coop-player*))
+         (partner (coop-player-target other))
+         )
+    (when (and *target* partner (coop-in-play? other)
+               (< (meters 5) (vector-vector-xz-distance (-> lift root trans) (-> partner control trans)))
+               )
+      (move-to-point! (-> partner control) (-> *target* control trans))
+      (send-event (coop-player-camera other) 'teleport)
       )
     )
   (none)
