@@ -27,12 +27,15 @@ Last updated 2026-12-29 (missions, races and friendly fire merged; next: the own
 - One player waits while the other is in a mech, a turret or a section for one.
 - Friendly fire as in Jak 1: on by default, a switch in the menu.
 - Both players race.
-- Saves: one folder for playing alone and together, no `saves/coop` as in Jak 1 (2026-12-29).
+- Saves (2026-12-29, both games): one save list for playing alone and together, no `saves/coop`; co-op starts from the
+  main menu; drop in and out, the game goes on in the same slot; a save played together shows a small co-op mark.
 
 ## Next
 
-1. A new package, then the owner plays it. Fix what that finds.
-2. Later, small: the partner's Dark Jak skin colour (C++), a hint of who is player 1 and 2.
+1. "Local co-op" in the main menu (new game, load game) and the co-op mark in the save list, one pull request. Player 2
+   joins as soon as player 1 exists; scenes are full screen. Try a new game from the menu to the first free moment.
+2. A new package, then the owner plays it. Fix what that finds.
+3. Later, small: the partner's Dark Jak skin colour (C++), a hint of who is player 1 and 2.
 
 ## Working on it
 
