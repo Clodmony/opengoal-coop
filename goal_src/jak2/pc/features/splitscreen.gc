@@ -740,10 +740,10 @@
 
 (defun-recursive coop-script-loads? symbol ((script object))
   "Does a script ask for levels? Level loading follows player 1."
-  (while (pair? script)
+  (while (and (pair? script) (not (null? script))) ;; the empty list is a pair
     (let ((head (car script)))
       (if (or (= head 'want-load) (= head 'want-display) (= head 'want-sound)
-              (and (pair? head) (coop-script-loads? head)))
+              (and (pair? head) (not (null? head)) (coop-script-loads? head)))
           (return #t)
           )
       )
