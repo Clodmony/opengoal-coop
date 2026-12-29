@@ -234,3 +234,32 @@
     (stop-speech (_type_) none)
     )
   )
+
+;; og:preserve-this coop
+(deftype coop-race (structure)
+  "Which racer is whose. Without co-op only player 1 has one, race-state's i-player."
+  ((racer        int8 2)         ;; index in racer-array, -1 for none
+   (ring         int32 2)        ;; the next turbo ring of the challenge in the city
+   (track-time   time-frame 2)   ;; when they were last on the track
+   (aboard-time  time-frame)     ;; when the first one got on, 0 before
+   (hud          handle 10)      ;; five pieces each
+   (intro-curve  cubic-curve :inline) ;; player 2's race-state player-intro-curve
+   )
+  )
+
+(define *coop-race* (new 'static 'coop-race))
+
+(defun coop-race-two? ()
+  "Do both players have a racer?"
+  (and (coop-active?) (>= (-> *coop-race* racer 1) 0))
+  )
+
+(defun coop-own-racer ((state race-state))
+  "The current player's racer, or the partner's while their own is out of the race."
+  (let ((own (-> state racer-array (-> *coop-race* racer *coop-player*))))
+    (if (and (coop-race-two?) (logtest? (-> own flags) (racer-flags dead)))
+        (-> state racer-array (-> *coop-race* racer (- 1 *coop-player*)))
+        own
+        )
+    )
+  )
