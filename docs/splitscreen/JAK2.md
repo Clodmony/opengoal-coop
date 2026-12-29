@@ -108,6 +108,12 @@ a non-debug build, other hardware, two people.
 - **Camera settings** (`mode-name`, `entity-name`) are shared, but only reach the camera of the player who is current when
   they change. `coop-check-camera` runs every frame for each camera: the rider of a turret or the player of a minigame gets
   the camera that was set, the partner the normal one.
+- **Friendly fire**: attacks, shots and blasts cost the partner a normal hit (2 health), push them 2 m away and leave them safe
+  for the usual time. `coop-contact-update` (each frame) decides whether the players can hit each other and sets
+  the collide-spec bits 27 (player 1) and 28 (player 2) on their bodies; attack spheres and shots (`coop-shot-spec`) look for the partner's.
+  `coop-player-attack` is the hit, `coop-blast-partner` the blasts (10 m). The players still walk through each other, vehicles drive
+  through them. Option "Co-op: friendly fire", on by default, in the settings file. Test: `friendly_fire`.
+- **Save reminder**: `coop-save-hint` shows "Auto-save is off..." for 6 s of play after each switch, until a slot is picked. Test: `saves`.
 - **Races** are sections for one player (`coop-racing?`): whoever drives the bike the race manager made is
   `coop-solo-player`, the partner is held and carried along. A restart puts player 1 on the bike. Test: `city_missions`.
 - **City missions**: a goal that a mission measures itself uses `coop-target-near` / `coop-pos-near` (the nearest living player,
@@ -141,7 +147,7 @@ load another version of the sewer shaft, so the lift is unloaded during the ride
 - No on-screen text for the passenger seat; the passenger sits like a driver.
 - Both players share the Dark Jak skin textures: a view shows both with its own player's skin. The dive bomb's slow
   motion also slows the partner; camera settings of the hoverboard and giant Dark Jak apply to both cameras.
-- The players can't hurt each other (Jak 1 has an option). Dark eco pills fly only to the nearest player.
+- Dark eco pills fly only to the nearest player.
 - Player 2 comes back with full health at the distance limit, and on foot if they drove.
 - Level loading follows player 1. Loading around player 2 too would take about 200 to 350 lines and is risky: the
   six `load-state` entries share a few heaps, and the traffic engine has room for two city grids.
