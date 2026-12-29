@@ -158,6 +158,8 @@ def check(name, ok, detail=""):
 def go(place):
     """Both players fresh at a continue point."""
     # guards called by the test before would fill the memory for actors
+    # a finished mission's scene would hold the player and set its own continue point
+    ev("(begin (if *scene-player* (send-event (ppointer->process *scene-player*) 'abort)) 0)")
     ev("(begin (coop-stop) (set-master-mode 'game) (send-event *traffic-manager* 'set-alert-level 0) 0)")
     time.sleep(0.5)
     ev(f"""(begin (start 'play (get-continue-by-name *game-info* "{place}")) 0)""")
@@ -1079,7 +1081,7 @@ def test_level_missions(pads):
     m.start("palace-cable")  # last: a scene that hangs stays until the game is started again
     m.protect()
     # the end; player 1 is 100 m behind, before the place where the scene's level appears
-    ev("""(begin (move-to-point! (-> (coop-player-target 0) control) (new 'static 'vector :x (meters 210.6) :y (meters 409.0) :z (meters 420.0) :w 1.0)) 0)""")
+    walk(1, (210.6, 409, 420), (210.6, 409, 420), 200)  # held there, the ground is far below
     walk(2, (178.4, 427.2, 513.9), (134.4, 424.2, 513.9), 40)
     time.sleep(1.5)
     free = "@N #f" in ev('(format #t "@N ~A~%" (if *scene-player* #t #f))')

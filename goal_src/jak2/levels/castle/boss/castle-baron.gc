@@ -94,9 +94,7 @@
     (if (logtest? (-> self elevator-status) (elevator-status waiting-to-descend))
         (cboss-elevator-bring-partner self)
         )
-    (dotimes (i 2)
-      (process-grab? (coop-player-target i) #f)
-      )
+    (coop-for-each-target tgt (process-grab? tgt #f)) ;; og:preserve-this coop
     )
   :exit (behavior ()
     (let ((t9-0 (-> (method-of-type elevator running) exit)))
@@ -105,9 +103,7 @@
           )
       )
     ;; og:preserve-this coop
-    (dotimes (i 2)
-      (process-release? (coop-player-target i))
-      )
+    (coop-for-each-target tgt (process-release? tgt)) ;; og:preserve-this coop
     (sound-stop (-> self sound-id))
     (sound-play "cas-elevate-end")
     )
@@ -2724,6 +2720,7 @@
     (when (not (handle->process (-> self hud-handle)))
       (set! (-> self hud-handle) (ppointer->handle (process-spawn hud-krew-boss :init hud-init-by-other :to self)))
       (krew-comes-in-speech self)
+      (if (not (coop-active?)) (send-event *target* 'get-notify self)) ;; og:preserve-this coop
       )
     (logclear! (-> self nav flags) (nav-control-flag update-heading-from-facing))
     )
@@ -2736,7 +2733,7 @@
     )
   :trans (behavior ()
     (local-vars (v1-25 enemy-flag))
-    (krew-notify self) ;; og:preserve-this coop: every frame, a player may have come back
+    (if (coop-active?) (krew-notify self)) ;; og:preserve-this coop: a player may have come back
     ;; og:preserve-this coop: he circles the player he shoots at
     (let ((a0-1 (if (coop-active?)
                     *target*
