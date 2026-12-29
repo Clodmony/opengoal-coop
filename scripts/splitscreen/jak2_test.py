@@ -817,13 +817,13 @@ def test_level_missions(pads):
         ev(f"""(let ((p (coop-player-target {player - 1}))) (if p (move-to-point! (-> p control)
             (new 'static 'vector :x (meters {x}) :y (meters {y}) :z (meters {z}) :w 1.0))) 0)""")
 
-    def region(script):
-        """The middle of the region whose enter script contains this, and the script"""
-        text = ev("""(dotimes (i (-> *level* length)) (let ((l (-> *level* level i))) (when (= (-> l status) 'active)
+    def region(script, which=0):
+        """The middle of the region whose enter script (which=1: the one run inside) contains this, and the script"""
+        text = ev(f"""(dotimes (i (-> *level* length)) (let ((l (-> *level* level i))) (when (= (-> l status) 'active)
             (let ((tr (-> l bsp region-trees))) (when (nonzero? tr) (dotimes (k (-> tr length)) (when (= (-> tr k name) 'target)
             (let ((d (the-as drawable-inline-array-region-prim (-> tr k data2 (+ (-> tr k length) -1)))))
-            (dotimes (j (-> d length)) (let* ((q (-> d data j)) (r (-> q region))) (when (and r (-> r on-enter))
-            (format #t "@R ~M ~M ~M ~A~%" (-> q bsphere x) (-> q bsphere y) (-> q bsphere z) (-> r on-enter)))))))))))))""", 30)
+            (dotimes (j (-> d length)) (let* ((q (-> d data j)) (r (-> q region))) (when (and r (-> r {("on-enter", "on-inside")[which]}))
+            (format #t "@R ~M ~M ~M ~A~%" (-> q bsphere x) (-> q bsphere y) (-> q bsphere z) (-> r {("on-enter", "on-inside")[which]})))))))))))))""", 30)
         return next(([float(v) for v in r[:3]], r[3]) for r in re.findall(r"@R " + " ".join([F] * 3) + r" (.*)", text) if script in r[3])
 
     goal = "ruins-mech-move-block-1"
@@ -874,6 +874,53 @@ def test_level_missions(pads):
           (new 'static 'vector :x (meters {spot[0] - 2}) :y (meters {spot[1]}) :z (meters {spot[2]}) :w 1.0)) 0)""")
     time.sleep(0.5)
     check("player 2 on foot sets the checkpoint of a region", before != name and where() == name, f"({before} -> {where()}, {name})")
+
+    m.start("sewer-enemy")  # a region that turns two blades on at its entry and off at its exit
+    m.protect()
+    on = lambda: "@G 1" in ev("""(let ((p (the-as sew-tri-blade (process-by-ename "sew-tri-blade-20")))) (if p (format #t "@G ~D~%"
+        (-> p switch-state))))""")  # noqa: E731
+    inside, seen = region("sew-tri-blade-20")[0], []
+    outside = [inside[0], inside[1] + 50, inside[2]]
+    for stays, leaves in ((2, 1), (1, 2)):
+        put(1, *inside)
+        put(2, *inside)
+        time.sleep(0.5)
+        both = on()
+        put(leaves, *outside)
+        put(stays, *inside)
+        time.sleep(0.2)
+        one = on()
+        put(stays, *outside)
+        put(leaves, *outside)
+        time.sleep(0.2)
+        seen.append((both, one, on()))
+    check("a region is left when the last of both leaves it", seen == [(True, True, False)] * 2, seen)
+
+    m.start("dig-knock-down")
+    m.protect()
+    fixed = lambda: "@C #f" not in ev('(format #t "@C ~A~%" (-> *setting-control* cam-current entity-name))')  # noqa: E731
+    spot, back, seen = region('"camera-227"', 1)[0], state(), []
+    for me in (2, 1):
+        put(me, *spot)
+        time.sleep(0.4)
+        seen.append(fixed())
+        put(me, *back[me][1][:3])
+        time.sleep(1)
+    check("a region's fixed camera takes player 1's view for player 1 only", seen == [False, True], seen)
+
+    m.start("dig-find-totem")
+    ev("""(begin (start 'play (get-continue-by-name *game-info* "dig3b-back-room")) 0)""")
+    time.sleep(3)
+    standing(30, 1, 2)
+    log = lambda: re.search(r"@L (\d+) (\d+) (\S+)", ev("""(let ((p (the-as dig-log (process-by-ename "dig-log-1")))) (if p
+        (format #t "@L ~D ~D ~A~%" (-> p pressed-count) (-> p total-buttons) (-> p state name))))"""))  # noqa: E731
+    before = log()
+    for button in (0, 8):
+        ev(f"""(begin (send-event (process-by-ename "dig-log-1") 'hit {button}) 0)""")
+        time.sleep(1.5)
+    after = log()
+    check("a second button counts while the log still rises", before and after and int(after[1]) - int(before[1]) == 2 and
+          after[3] == "moving", f"({before and before[0]} -> {after and after[0]})")
 
 
 def test_hud(pads):
