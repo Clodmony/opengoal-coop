@@ -63,13 +63,25 @@ checks (its docstring says how).
 Not tried: cutscenes, missions, fights, the gun, dark Jak, the hoverboard, drowning, lava,
 a non-debug build, other hardware, two people.
 
+## Night run, 2026-12-29
+
+- **Gun and hoverboard**: player 2 has their own pool for the two processes, the game's has only two slots.
+- **Ammo and dark eco** are each player's own: `gun-ammo` and `eco-pill-dark` of `*game-info*` are swapped with the
+  player context, the rest is shared. Player 2 starts with a copy of player 1's ammo and no dark eco, also after
+  loading. The save file has player 1's; `auto-save-command` always runs in player 1's context.
+- **Dark Jak**: each view is drawn with its own player's skin value (`coop-finish-player2-view`), and
+  `coop-darkjak-fade` darkens only the player's own view.
+- Tried with both pads: four guns, Dark Jak (punch, dive bomb), hoverboard (ride, jump, grind); the partner is not hit.
+
 ## Known gaps
 
 - An exploding vehicle still freezes the world and sets player 1's camera for about 2 seconds
   (`target-pilot-death`). Deaths in the mech, the tube and as Daxter alone reset both players.
 - A mission that fails for another reason while player 1 is dying alone may miss its reset (found by reading).
 - No on-screen text for the passenger seat; the passenger sits like a driver.
-- Ammo and dark eco are one shared value, both huds show it.
+- Both players share the Dark Jak skin textures: a view shows both with its own player's skin. The dive bomb's slow
+  motion also slows the partner; camera settings of the hoverboard and giant Dark Jak apply to both cameras.
+- The players can't hurt each other (Jak 1 has an option). Dark eco pills fly only to the nearest player.
 - Player 2 comes back with full health at the distance limit, and on foot if they drove.
 - Citizens and vehicles are only made in player 1's camera view or close to it (`traffic-engine.gc`,
   `per-frame-cell-update`): behind player 1 half of the streets are empty at 75 to 100 m, so player 2 can still
