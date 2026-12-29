@@ -113,7 +113,7 @@
       (let ((v1-6 (handle->process (-> arg0 slave-handle s4-0))))
         (when v1-6
           (let ((f0-0 (vector-vector-xz-distance
-                         (coop-pos-near (-> (the-as process-drawable v1-6) root trans)) ;; og:preserve-this coop: this may be the other player
+                         (coop-pos-near-xz (-> (the-as process-drawable v1-6) root trans)) ;; og:preserve-this coop: this may be the other player
                          (-> (the-as process-drawable v1-6) root trans)
                          )
                        ))

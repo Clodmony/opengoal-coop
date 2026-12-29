@@ -1014,7 +1014,7 @@
        )
       (else
         (set-time! (-> arg0 start-time))
-        (when (< (vector-vector-xz-distance (coop-pos-near (-> arg0 begin-pos)) (-> arg0 begin-pos)) 102400.0) ;; og:preserve-this coop
+        (when (< (vector-vector-xz-distance (coop-pos-near-xz (-> arg0 begin-pos)) (-> arg0 begin-pos)) 102400.0) ;; og:preserve-this coop
           (set-setting! 'airlock #f 0.0 0)
           (set! (-> arg0 data-int32 9) 1)
           )

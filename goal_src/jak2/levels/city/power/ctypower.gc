@@ -131,7 +131,7 @@
            (when (and gp-1
                       (< 40960.0 (vector-vector-xz-distance
                                    (-> (the-as process-drawable gp-1) root trans)
-                                   (coop-pos-near (-> (the-as process-drawable gp-1) root trans)) ;; og:preserve-this coop: both are out
+                                   (coop-pos-near-xz (-> (the-as process-drawable gp-1) root trans)) ;; og:preserve-this coop: both are out
                                    )
                          )
                       )
