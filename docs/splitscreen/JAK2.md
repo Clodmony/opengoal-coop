@@ -29,6 +29,16 @@ The design is Jak 1's (see [ARCHITECTURE.md](ARCHITECTURE.md)); only the differe
   something. Nothing is reset. When both are dead, or a mission failed (`'bot`), the normal death runs once.
   `start` always makes player 1 at the continue point, and player 2 follows through the same state.
   `*coop-continue*` marks such a spawn for `init-target`.
+- **Distance limit**: `coop-leash-loop` runs once per frame while co-op is on. When the players are more than
+  `COOP_MAX_DISTANCE` (150 m) apart, or player 2 is gone, player 2 is spawned again through
+  `target-coop-spawn`: into the free passenger seat if player 1 drives, else beside player 1 or on the ground
+  below their vehicle. A vehicle player 2 drove stays behind. Nothing happens while paused, in a scene, while
+  either is dead, spawning or grabbed, or until there is a place.
+- **Hud**: each player's target owns its own health, dark eco symbol and gun pieces. Player 2's use the gui
+  channels 92 to 94 and are drawn into the second group of buckets (`coop-draw-hud`). Map, gems, orbs,
+  counters and timers exist once, in player 1's view.
+- **Menu**: Options > Game Options > Miscellaneous > Local co-op, in the game only. The last confirmed choice
+  is carried out when the menu has closed.
 
 ## What was tried
 
@@ -46,8 +56,9 @@ checks (its docstring says how).
 | Each player dies, by falling and by damage; both die | the other plays on; both dead: both at the checkpoint |
 | Driver or passenger dies while both ride | they come back near each other, nothing is reset |
 | Pause, unpause, stop, start again | one view while paused, player 2 gone after stopping |
-| Players 281 m apart in the city | player 2's streets are drawn, but no traffic and no citizens near them |
-| Players 670 m apart in the city | the area isn't loaded, player 2 is gone |
+| Players more than 150 m apart in the city | player 2 comes back beside player 1, or into their car |
+| Health and gun hud | each half shows its own player's, hidden with one view |
+| Local co-op in the options menu | starts and stops co-op when the menu closes |
 
 Not tried: cutscenes, missions, fights, the gun, dark Jak, the hoverboard, drowning, lava,
 a non-debug build, other hardware, two people.
@@ -57,10 +68,11 @@ a non-debug build, other hardware, two people.
 - An exploding vehicle still freezes the world and sets player 1's camera for about 2 seconds
   (`target-pilot-death`). Deaths in the mech, the tube and as Daxter alone reset both players.
 - A mission that fails for another reason while player 1 is dying alone may miss its reset (found by reading).
-- A dead player waits as long as the other one drives.
 - No on-screen text for the passenger seat; the passenger sits like a driver.
-- Player 2 has no hud.
-- Traffic, citizens and level loading follow player 1 (`traffic-engine.gc`, the cell update uses
-  `math-camera-pos`). Two of the six level slots were free in the slums.
+- Ammo and dark eco are one shared value, both huds show it.
+- Player 2 comes back with full health at the distance limit, and on foot if they drove.
+- Citizens and vehicles are only made in player 1's camera view or close to it (`traffic-engine.gc`,
+  `per-frame-cell-update`): behind player 1 half of the streets are empty at 75 to 100 m, so player 2 can still
+  stand in an empty street. Level loading follows player 1 too.
 - Precomputed visibility is off with co-op, everything loaded is drawn twice.
 - Missions, minigames and scenes still read only pad 1 (about 110 lines).
