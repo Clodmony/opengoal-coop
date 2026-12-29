@@ -1276,6 +1276,31 @@
     )
   )
 
+(define-extern coop-stop (function none))
+
+(defbehavior coop-title-watch process ()
+  "Co-op ends at the title, so that its slots are the normal saves again (as in Jak 1). Runs in menus too."
+  (logclear! (-> self mask) (process-mask freeze pause menu progress))
+  (while (and (coop-active?) (not (logtest? (-> *game-info* current-continue flags) (continue-flags title))))
+    (suspend)
+    )
+  (coop-stop)
+  )
+
+(defun coop-set-save-folder ((name string))
+  "Co-op saves go to their own folder (saves/coop), so the normal saves are never overwritten. A running auto-save
+   is stopped first, and auto-save stays off until a slot is picked again: the remembered slot is the other folder's."
+  ;; 0 in a gk built without the function: saves stay where they are
+  (when (nonzero? pc-set-memcard-namespace!)
+    (let ((proc (handle->process (-> *game-info* auto-save-proc))))
+      (if proc (send-event proc 'die)))
+    (pc-set-memcard-namespace! name)
+    (set! (-> *game-info* auto-save-which) -1)
+    (set! (-> *setting-control* user-default auto-save) #f)
+    )
+  (none)
+  )
+
 (defun coop-start ()
   "Start local co-op: install the kernel hooks and spawn player 2 beside player 1."
   (when (and (not (coop-active?)) *target* *camera*)
@@ -1287,6 +1312,7 @@
     (coop-link-tree-after *coop-p2-target-pool* *target-pool*)
     (coop-link-tree-after *coop-p2-camera-pool* *camera-pool*)
     (pc-coop-set-input-enabled! #t)
+    (coop-set-save-folder "coop")
     (set! *coop-player* 0)
     (set! (-> *coop* active?) #t)
     ;; shortcut: precomputed visibility off (it follows one camera), until each view has its own vis bits
@@ -1302,6 +1328,9 @@
     ;; og:preserve-this coop: a stop and start in one tick leave the old loop asleep until the next tick.
     (if (not (process-by-name "coop-leash" *default-pool*))
         (process-spawn-function process coop-leash-loop :name "coop-leash")
+        )
+    (if (not (process-by-name "coop-title" *default-pool*))
+        (process-spawn-function process coop-title-watch :name "coop-title")
         )
     )
   (none)
@@ -1331,6 +1360,7 @@
     ;; deactivating a target resets the camera mode of the shared settings
     (set! (-> *setting-control* cam-default mode-name) 'cam-string)
     (pc-coop-set-input-enabled! #f)
+    (coop-set-save-folder "")
     )
   (none)
   )

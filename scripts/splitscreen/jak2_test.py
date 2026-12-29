@@ -1450,6 +1450,56 @@ def test_menu(pads):
     check("off: co-op ends after the menu", (during, players()) == ("#t #t #t", "#f #f #f"), f"{during} -> {players()}")
 
 
+def test_saves(pads):
+    """Co-op saves go to saves/coop; the normal saves stay as they are, also after co-op stops."""
+    root = f"{RUN}/config/OpenGOAL/jak2/saves"
+
+    def banks():
+        return {os.path.relpath(p, root): (os.stat(p).st_mtime_ns, open(p, "rb").read())
+                for p in glob.glob(f"{root}/**/bank*.bin", recursive=True)}
+
+    def split(files):
+        """(normal saves, co-op saves)"""
+        return [{k: v for k, v in files.items() if k.startswith("coop/") == coop} for coop in (False, True)]
+
+    def save(form="(auto-save-command 'save 0 0 *default-pool* #f)"):
+        """the normal and the co-op saves this changed"""
+        before = banks()
+        ev(f"(begin {form} 0)")
+        time.sleep(4)
+        after = banks()
+        return [sorted(k for k in part if before.get(k) != part[k]) for part in split(after)]
+
+    def auto():
+        return re.search(r"@S (\S+ \S+)", ev("""(format #t "@S ~D ~A~%" (-> *game-info* auto-save-which)
+          (-> *setting-control* user-current auto-save))"""))[1]
+
+    go("atoll-start")
+    # the first auto-save of a game asks "Continue" and waits
+    ev("(begin (coop-stop) (set! (-> *game-info* auto-save-count) 1) 0)")
+    time.sleep(1)
+    normal, coop = save()
+    check("saves: co-op off, the normal slot", normal and not coop and auto() == "0 #t", (normal, coop, auto()))
+    ev("(begin (coop-start) 0)")
+    time.sleep(2)
+    check("saves: co-op starts with auto-save off", auto() == "-1 #f", auto())
+    normal, coop = save("(auto-save-command 'auto-save 0 0 *default-pool* #f)")
+    check("saves: co-op start, the game's auto-save writes nothing", not normal and not coop, (normal, coop))
+    normal, coop = save()
+    check("saves: with co-op, only saves/coop", coop and not normal, (normal, coop))
+    ev("(begin (coop-stop) 0)")
+    time.sleep(1)
+    check("saves: co-op stops with auto-save off", auto() == "-1 #f", auto())
+    normal, coop = save()
+    check("saves: after co-op, only the normal slot", normal and not coop, (normal, coop))
+    ev("(begin (coop-start) 0)")
+    time.sleep(2)
+    ev("""(begin (start 'play (get-continue-by-name *game-info* "title-start")) 0)""")  # keep it the last step
+    time.sleep(8)
+    off = ev('(format #t "@A ~A~%" (coop-active?))')
+    check("saves: co-op ends at the title", "@A #f" in off, off)
+
+
 TESTS = {k[5:]: v for k, v in list(globals().items()) if k.startswith("test_")}
 
 
