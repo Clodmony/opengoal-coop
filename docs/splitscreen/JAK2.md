@@ -114,8 +114,12 @@ a non-debug build, other hardware, two people.
   `coop-player-attack` is the hit, `coop-blast-partner` the blasts (10 m). The players still walk through each other, vehicles drive
   through them. Option "Co-op: friendly fire", on by default, in the settings file. Test: `friendly_fire`.
 - **Save reminder**: `coop-save-hint` shows "Auto-save is off..." for 6 s of play after each switch, until a slot is picked. Test: `saves`.
-- **Races** are sections for one player (`coop-racing?`): whoever drives the bike the race manager made is
-  `coop-solo-player`, the partner is held and carried along. A restart puts player 1 on the bike. Test: `city_missions`.
+- **Races**: both players race. `*coop-race*` (`race-h.gc`) says which racer is whose; `coop-race-two?` is true while both
+  have one. Player 2's is added by `coop-race-add` behind those of `race-info` while the race is idle (the ninth in the
+  stadium, the third in the city). `coop-race-update` replaces the end of `active` for two racers: off-track death, who is
+  out, each player's counters, and the end. The first player across the line ends the race: won in first place, else lost.
+  A dead racer is held beside the partner; both out is a fail. In Errol's challenge each player has their own ring count.
+  The race files are level code: nothing in `splitscreen.gc` may call them. Tests: `races`, `city_missions`.
 - **City missions**: a goal that a mission measures itself uses `coop-target-near` / `coop-pos-near` (the nearest living player,
   optionally one in a vehicle) instead of `*target*` / `target-pos`. For a passenger use `coop-ride-vehicle` and
   `coop-abandoned?`: `pilot` is 0, not `#f`, for a player who was never in a vehicle. Test: `city_missions`.
