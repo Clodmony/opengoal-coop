@@ -2245,7 +2245,8 @@
                )
              )
             (*vis-actors*
-              (when (not (and (-> s4-1 vis-info 0) (-> s4-1 all-visible?)))
+              ;; og:preserve-this coop: visibility is off, all-visible? is always #t once the level is there
+              (when (not (and (-> s4-1 vis-info 0) (if (coop-active?) (= (-> s4-1 all-visible?) 'loading) (-> s4-1 all-visible?))))
                 (let* ((s3-4 (-> s4-1 entity))
                        (s2-3 (-> s3-4 length))
                        (s0-0 #f)
