@@ -4,7 +4,7 @@ The session note for Jak 2 co-op, on `jak2-coop`. Read it first when you work on
 every session. Jak 1, the release, the shared tools and the general lessons are in `HANDOFF.md` on `jak1-coop`; the
 copy of that file on this branch is old. Design, results and known gaps: `docs/splitscreen/JAK2.md`.
 
-Last updated 2026-12-29 (co-op from the main menu merged; next: a menu fix, the new package, then the owner plays it).
+Last updated 2026-12-29 (co-op from the main menu merged, new package; next: the owner plays it).
 
 ## State
 
@@ -19,8 +19,9 @@ Last updated 2026-12-29 (co-op from the main menu merged; next: a menu fix, the 
 - Nobody has played a mission by hand. Not tested: real controllers, the opening scenes watched in full, hero
   mode, a whole race ridden by hand, Errol's challenge to its finish, friendly fire during missions, Windows.
 - Two crashes of test games on 2026-12-29 (09:51, 09:56) are unexplained; none in the full test after them.
-- The package in the tools checkout, `builds/jak2-coop.tar.gz`, is from `cc63f2e2b`: without races for both, friendly
-  fire, the shared save folder and #229. `builds/jak2-city-save/` is a save in the city, to skip the prologue.
+- Menus are placed in player 1's view (#231); their frame was off to the side when player 2 stood nearer to the camera.
+- The package in the tools checkout, `builds/jak2-coop.tar.gz`, is a static build of `7017fc936` and has everything above.
+  It was installed as the launcher does and started; a new co-op game began from its menu. `builds/jak2-city-save/` is a save in the city, to skip the prologue.
 
 ## Owner decisions
 
@@ -34,11 +35,8 @@ Last updated 2026-12-29 (co-op from the main menu merged; next: a menu fix, the 
 
 ## Next
 
-1. Merge the fix from `coop/jak2-menu-view` (menus are placed in player 1's view; the auto-save message at the start of a
-   new co-op game was drawn off to the side), then make the package (static build in the container, installed and started
-   once), then the owner plays it. Fix what that finds.
-2. Open question to the owner: `saves/coop` of earlier test packages is not read any more and not copied (Jak 1 copies
-   its old co-op saves). None was found in the usual folders.
+1. The owner plays the package. Fix what that finds.
+2. The whole `jak2_test.py` list has not run since #229 and #231; run it once before a release.
 3. Later, small: the partner's Dark Jak skin colour (C++), a hint of who is player 1 and 2.
 
 ## Working on it
