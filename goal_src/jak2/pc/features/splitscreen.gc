@@ -276,9 +276,17 @@
 
 (define *coop-hold* (new 'static 'coop-hold-info :scene? #f :moved? #f :solo -1))
 
+(defun coop-racing? ((tgt target))
+  "Is this the driver of a race's one bike for a player? Its race manager has made it."
+  (let ((bike (if (and (focus-test? tgt pilot) (nonzero? (-> tgt pilot))) (handle->process (-> tgt pilot vehicle)))))
+    ;; race-manager is defined in a level
+    (and bike (-> bike parent) (= (-> (ppointer->process (-> bike parent)) type symbol) 'race-manager))
+    )
+  )
+
 (defun coop-solo-player ()
-  "The player in a mech, a turret, a tube or alone as Daxter: these sections are for one player. -1 without one, or
-   when both are in one."
+  "The player in a mech, a turret, a tube, a race or alone as Daxter: these sections are for one player. -1 without one,
+   or when both are in one."
   (let ((result -1))
     (dotimes (i 2)
       (let ((tgt (coop-player-target i)))
@@ -287,6 +295,7 @@
                          (= (-> *coop-hold* solo) i)
                          (or (focus-test? tgt mech indax tube)
                              (and (-> tgt state) (= (-> tgt state name) 'target-turret-stance))
+                             (coop-racing? tgt)
                              )
                          )
                  )
@@ -835,7 +844,7 @@
         )
     (cond
       ((or (-> hold scene?) (coop-mission-failing?) (>= (-> hold solo) 0))
-       (let* ((solo? (and (not (-> hold scene?)) (not (coop-mission-failing?))))
+       (let* ((solo? (and (not (-> hold scene?)) (>= (-> hold solo) 0)))
               (partner (coop-player-target (if (-> hold scene?) 1 (- 1 (coop-mission-player)))))
               (previous (the-as target (handle->process (-> hold player)))) ;; og:preserve-this coop
               )
@@ -859,6 +868,7 @@
                )
            (if solo?
                (coop-carry-partner partner (coop-player-target (-> hold solo)))
+               (coop-partner-collide! partner #t) ;; no longer carried: a scene or a failure followed the section
                )
            (set! (-> hold player) (process->handle partner))
            )
