@@ -59,6 +59,12 @@
 
 (define *fail-mission-control* (new 'static 'fail-mission-control :handle-init-hack #f))
 
+;; og:preserve-this coop
+(defun coop-mission-failing? ()
+  "Has a mission failed, until it starts again or is given up?"
+  (if (handle->process (-> *fail-mission-control* process)) #t #f)
+  )
+
 (defun game-task-node->string ((arg0 game-task-node))
   (-> *game-info* sub-task-list arg0 name)
   )
@@ -1607,7 +1613,7 @@
          (when (or (and (logtest? (-> self flags) (fail-mission-flags famflags-0))
                         (time-elapsed? (-> self grabbed-time) (the-as time-frame (-> self reset-delay)))
                         )
-                   (or (cpad-pressed? 0 confirm) (logtest? (-> self flags) (fail-mission-flags famflags-3)))
+                   (or (coop-cpad-pressed? confirm) (logtest? (-> self flags) (fail-mission-flags famflags-3))) ;; og:preserve-this coop
                    )
            (logclear! (-> *cpad-list* cpads 0 button0-abs 0) (pad-buttons confirm))
            (logclear! (-> *cpad-list* cpads 0 button0-rel 0) (pad-buttons confirm))
@@ -1621,7 +1627,7 @@
        )
       (((fail-mission-message fammsg-1))
        (until #f
-         (when (or (cpad-pressed? 0 confirm) (logtest? (-> self flags) (fail-mission-flags famflags-3)))
+         (when (or (coop-cpad-pressed? confirm) (logtest? (-> self flags) (fail-mission-flags famflags-3))) ;; og:preserve-this coop
            (logclear! (-> *cpad-list* cpads 0 button0-abs 0) (pad-buttons confirm))
            (logclear! (-> *cpad-list* cpads 0 button0-rel 0) (pad-buttons confirm))
            (set! (-> self retry) #t)
@@ -1632,7 +1638,7 @@
            (persist-with-delay *setting-control* 'fail (seconds 10) 'bg-a 'abs 1.0 0)
            (go-virtual resetting)
            )
-         (when (cpad-pressed? 0 triangle)
+         (when (coop-cpad-pressed? triangle) ;; og:preserve-this coop
            (logclear! (-> *cpad-list* cpads 0 button0-abs 0) (pad-buttons triangle))
            (logclear! (-> *cpad-list* cpads 0 button0-rel 0) (pad-buttons triangle))
            (set! (-> self retry) #f)
