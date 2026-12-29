@@ -43,6 +43,15 @@
      )
   )
 
+;; og:preserve-this coop: process-grab? and process-release? interpret #f as the current target.
+(defmacro coop-for-each-target (tgt &rest body)
+  `(dotimes (coop-i (if (coop-active?) 2 1))
+     (let ((,tgt (coop-player-target coop-i)))
+       (when ,tgt ,@body)
+       )
+     )
+  )
+
 (defmacro coop-attack-partner (mode)
   "An explosion that kills *target* because time is up kills the partner too, or they would play on without a goal."
   `(if (coop-active?)
