@@ -79,13 +79,12 @@ row (56-67). Tools README's campaign list names them all.
 
 ## Open pull requests
 
-- #230 (`coop/one-save-list`): one save list, the co-op mark (`*coop-played?*`, save `info-int32` 15, same as
-  Jak 2), "Local co-op" > "New game" / "Load game", co-op saves of older versions copied into empty slots at the
-  start (`mc_copy_coop_saves`). Merged only when the owner says so. 32 of 32 checks in 4 scenarios, goalc-test
-  1694, compat ok; not the whole suite. After the merge: its C++ differs from `tip/`, so copy the binaries from
-  `~/dev-scratch/jak-project/one-save-list/build` into `tip/build` and update `COMMIT`, then remove that folder
-  and the workspace. A copy of the owner's three co-op saves was tested; the real ones are copied when the
-  owner first starts a new package.
+- None open. #230 (`coop/one-save-list`) was merged on 2026-12-29: one save list, the co-op mark
+  (`*coop-played?*`, save `info-int32` 15, same as Jak 2), "Local co-op" > "New game" / "Load game", co-op saves
+  of older versions copied into empty slots at the start (`mc_copy_coop_saves`; with full slots only a log
+  line, the owner is fine with that). 32 of 32 checks in 4 scenarios, goalc-test 1694, compat ok; not the
+  whole suite. A copy of the owner's three co-op saves was tested; the real ones are copied when the owner
+  first starts a new package.
 - Building in the container with the worktree as working folder leaves a `.gitconfig` there: don't commit it.
 - #189 (#178: swing poles, yeti slaves) and #190 (#183: launcher doors) were merged on 2026-12-28, tested
   together; #192 (#175) and #194 (#191) later that day.
@@ -146,7 +145,7 @@ on a detached HEAD at `origin/jak1-coop`, then
 ## Next
 
 1. **The owner plays the package** (postponed) (`builds/jak1-coop.tar.gz` in the tools checkout, from
-   `3499fe723`, with #199 and #201; without #230: build a new one after its merge). One session can cover #163 (sky black? which view, time of day), #11 (non-debug
+   `3499fe723`, with #199 and #201; without #230: build a new one). One session can cover #163 (sky black? which view, time of day), #11 (non-debug
    build), #8 (two controllers: rumble, light, triggers), a player who gets stuck (place and time) and
    the #180 recording: Misc Options > "Co-op: record route" on, play Sentinel Beach from Sandover,
    alone is fine, then the game log.
