@@ -129,7 +129,11 @@
         ((handle->process (-> self slave 10))
          (let ((gp-1 (handle->process (-> self slave 10))))
            (when (and gp-1
-                      (< 40960.0 (vector-vector-xz-distance (-> (the-as process-drawable gp-1) root trans) (target-pos 0)))
+                      (< 40960.0 (vector-vector-xz-distance
+                                   (-> (the-as process-drawable gp-1) root trans)
+                                   (coop-pos-near (-> (the-as process-drawable gp-1) root trans)) ;; og:preserve-this coop: both are out
+                                   )
+                         )
                       )
              (send-event gp-1 'close)
              (go-virtual complete)

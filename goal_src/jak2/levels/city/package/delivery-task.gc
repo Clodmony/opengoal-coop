@@ -377,11 +377,15 @@
                )
              )
            (cond
-             ((and (< (vector-vector-distance-squared (-> (the-as process-drawable gp-0) root trans) (target-pos 0))
+             ;; og:preserve-this coop
+             ((and (< (vector-vector-distance-squared
+                        (-> (the-as process-drawable gp-0) root trans)
+                        (coop-pos-near (-> (the-as process-drawable gp-0) root trans))
+                        )
                       (square 12288.0)
                       )
                    *target*
-                   (focus-test? *target* pilot)
+                   (focus-test? (coop-target-near (-> (the-as process-drawable gp-0) root trans) #f) pilot)
                    )
               (when (nonzero? (-> self sub-state))
                 (send-event (handle->process (-> self arrow)) 'set-position (-> self end-pos))
@@ -509,9 +513,14 @@
     ()
     (send-event *traffic-manager* 'decrease-alert-level 0)
     (send-event *traffic-manager* 'set-alert-duration (seconds 30))
-    (if (and *target* (focus-test? *target* pilot))
-        (send-event *target* 'change-mode 'normal)
+    ;; og:preserve-this coop
+    (dotimes (i (if (coop-active?) 2 1))
+      (let ((tgt (coop-player-target i)))
+        (if (and tgt (focus-test? tgt pilot))
+            (send-event tgt 'change-mode 'normal)
+            )
         )
+      )
     (set-setting! 'pilot #f 0.0 0)
     (set-time! (-> self state-time))
     (while (not (time-elapsed? (-> self state-time) (seconds 2)))

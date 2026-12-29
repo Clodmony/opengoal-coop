@@ -197,6 +197,49 @@
     )
   )
 
+(defun coop-target-near ((pos vector) (pilot? symbol))
+  "The player a mission's check at pos is about: the nearest one in play, pilot? prefers those in a vehicle.
+   *target* without co-op, or while neither is in play. A task manager runs with one player's globals, but its goals are shared."
+  (let ((result *target*)
+        (best-dist 0.0)
+        (found? #f)
+        )
+    (when (coop-active?)
+      (dotimes (i 2)
+        (let ((tgt (coop-player-target i)))
+          (when (and tgt (not (focus-test? tgt dead teleporting)))
+            (let ((dist (vector-vector-distance pos (-> tgt control trans))))
+              (if (and pilot? (not (focus-test? tgt pilot)))
+                  (+! dist (meters 100000))
+                  )
+              (when (or (not found?) (< dist best-dist))
+                (set! result tgt)
+                (set! best-dist dist)
+                (set! found? #t)
+                )
+              )
+            )
+          )
+        )
+      )
+    result
+    )
+  )
+
+(defun coop-pos-near ((pos vector))
+  "Where the player nearest to pos is, target-pos without co-op."
+  (let ((tgt (coop-target-near pos #f)))
+    (if tgt (-> tgt control trans) (target-pos 0))
+    )
+  )
+
+(defun coop-piloting? ()
+  "Is a player in a vehicle?"
+  (let ((tgt (coop-target-near (target-pos 0) #t)))
+    (and tgt (focus-test? tgt pilot))
+    )
+  )
+
 (defun coop-player-for-process ((proc process))
   "The player whose globals proc runs with: the driver of a vehicle or the rider of a turret, else its
    owner, for a mission coop-mission-player, for a world process with a body the nearest."

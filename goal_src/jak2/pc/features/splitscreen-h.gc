@@ -36,6 +36,13 @@
   "Is one of these buttons pressed on pad 0, or with co-op on either pad? For menus and scenes both players see."
   `(or (cpad-pressed? 0 ,@buttons) (and (coop-active?) (cpad-pressed? 1 ,@buttons))))
 
+(defmacro coop-send-players (&rest args)
+  "send-event to *target*, with co-op to both players."
+  `(dotimes (coop-i (if (coop-active?) 2 1))
+     (send-event (coop-player-target coop-i) ,@args)
+     )
+  )
+
 (defmacro with-coop-view-camera (&rest body)
   "Camera updates inside body use the aspect ratio of one view (side by side) on split-screen frames,
    and the PC (non-vis) projection, which handles any aspect ratio."

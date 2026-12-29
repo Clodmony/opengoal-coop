@@ -1012,7 +1012,7 @@
        )
       (else
         (set-time! (-> arg0 start-time))
-        (when (< (vector-vector-xz-distance (target-pos 0) (-> arg0 begin-pos)) 102400.0)
+        (when (< (vector-vector-xz-distance (coop-pos-near (-> arg0 begin-pos)) (-> arg0 begin-pos)) 102400.0) ;; og:preserve-this coop
           (set-setting! 'airlock #f 0.0 0)
           (set! (-> arg0 data-int32 9) 1)
           )
@@ -1189,7 +1189,7 @@
                          (activate-by-handle *traffic-engine* s1-1)
                          )
                        )
-                     (let ((v1-230 *target*))
+                     (let ((v1-230 (coop-target-near (-> (the-as citizen-rebel s2-0) root trans) #t))) ;; og:preserve-this coop
                        (when (and v1-230 (focus-test? v1-230 pilot))
                          (let ((s4-2 (handle->process (-> v1-230 pilot vehicle))))
                            (when s4-2
@@ -1300,16 +1300,19 @@
            )
          )
         (else
-          (let ((s4-3 (handle->process (-> arg0 slave (+ s3-2 -1)))))
+          (let* ((s4-3 (handle->process (-> arg0 slave (+ s3-2 -1))))
+                 ;; og:preserve-this coop: who drives them
+                 (driver (if s4-3 (coop-target-near (-> (the-as process-drawable s4-3) root trans) #f) *target*))
+                 )
             (if (not s4-3)
                 (go (method-of-object arg0 fail))
                 )
-            (if (or (not *target*) (not (logtest? (focus-status pilot) (-> *target* focus-status))))
+            (if (or (not driver) (not (logtest? (focus-status pilot) (-> driver focus-status))))
                 (send-event s4-3 'exit-vehicle (-> (the-as process-drawable s4-3) root trans))
                 )
-            (when (-> *target* pilot)
+            (when (-> driver pilot)
               (let ((s5-1 (-> arg1 s3-2 pos))
-                    (s2-2 (handle->process (-> *target* pilot vehicle)))
+                    (s2-2 (handle->process (-> driver pilot vehicle)))
                     )
                 (cond
                   ((focus-test? (the-as process-focusable s4-3) pilot)

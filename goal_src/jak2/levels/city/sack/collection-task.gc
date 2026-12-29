@@ -323,7 +323,7 @@
   (lambda :behavior task-manager
     ()
     (local-vars (moved-beyond-start? symbol))
-    (until (or moved-beyond-start? (and *target* (focus-test? *target* pilot)))
+    (until (or moved-beyond-start? (coop-piloting?)) ;; og:preserve-this coop
       (suspend)
       (set! moved-beyond-start?
             (< (square 122880.0) (vector-vector-distance-squared (-> self begin-pos) (target-pos 0)))

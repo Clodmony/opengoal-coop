@@ -152,7 +152,7 @@
                   (the-as
                     (function asht-wait-spot ashelin symbol)
                     (lambda ((arg0 object) (arg1 ashelin-tanker))
-                      (let ((a0-1 *target*))
+                      (let ((a0-1 (coop-target-near (new 'static 'vector :x 1835008.0 :y 32768.0 :z 1865728.0 :w 1.0) #f))) ;; og:preserve-this coop: the middle of the box below
                         (when a0-1
                           (let ((v1-2 (get-trans a0-1 0)))
                             (if (and (>= (-> v1-2 x) 1638400.0)
