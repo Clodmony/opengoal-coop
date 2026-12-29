@@ -851,7 +851,6 @@
   (progress-local-coop #x134d) ;; og:preserve-this coop
   (progress-coop-swap-pads #x134e) ;; og:preserve-this coop
   (progress-coop-friendly-fire #x134f) ;; og:preserve-this coop
-  (coop-auto-save-off #x1350) ;; og:preserve-this coop
 )
 ;; ---text-id
 

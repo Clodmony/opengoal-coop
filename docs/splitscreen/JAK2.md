@@ -1,7 +1,7 @@
 # Jak 2 local co-op: proof of concept
 
 Branch `jak2-coop`. The question: does Jak 1's co-op design carry over, in a level and in the city?
-Written 2026-12-28 (AI-assisted). There is no menu entry: co-op starts with `(coop-start)` and stops with
+Written 2026-12-28 (AI-assisted). Co-op is switched in the options menu, or with `(coop-start)` and
 `(coop-stop)` in the REPL.
 
 ## How it works
@@ -40,9 +40,8 @@ The design is Jak 1's (see [ARCHITECTURE.md](ARCHITECTURE.md)); only the differe
 - **Menu**: Start > Game Options > Miscellaneous > Local co-op, in the game only. The last confirmed choice is
   carried out when the menu has closed. **Swap controllers** below it gives player 1's pad to player 2 and back;
   greyed out unless both players have one. It stays through unplugging while co-op is on, not across game starts.
-- **Saves**: with co-op on, saves are in `saves/coop` (`coop-set-save-folder`). Auto-save is off after co-op starts or
-  stops until a slot is picked again. Co-op ends at the title, so its slots are the normal ones. Needs a `gk` with
-  `pc-set-memcard-namespace!` for Jak 2; an older one keeps the normal folder.
+- **Saves**: playing alone and together use the same slots; co-op is not part of a save. Auto-save goes on in its slot
+  when co-op is switched. Co-op ends at the title: load a save, then switch it on. Player 1's ammo and dark eco are saved.
 
 ## What was tried
 
@@ -113,7 +112,6 @@ a non-debug build, other hardware, two people.
   the collide-spec bits 27 (player 1) and 28 (player 2) on their bodies; attack spheres and shots (`coop-shot-spec`) look for the partner's.
   `coop-player-attack` is the hit, `coop-blast-partner` the blasts (10 m). The players still walk through each other, vehicles drive
   through them. Option "Co-op: friendly fire", on by default, in the settings file. Test: `friendly_fire`.
-- **Save reminder**: `coop-save-hint` shows "Auto-save is off..." for 6 s of play after each switch, until a slot is picked. Test: `saves`.
 - **Races**: both players race. `*coop-race*` (`race-h.gc`) says which racer is whose; `coop-race-two?` is true while both
   have one. Player 2's is added by `coop-race-add` behind those of `race-info` while the race is idle (the ninth in the
   stadium, the third in the city). `coop-race-update` replaces the end of `active` for two racers: off-track death, who is
