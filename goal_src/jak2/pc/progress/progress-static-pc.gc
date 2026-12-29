@@ -517,6 +517,26 @@ This gives us more freedom to write code how we want.
           (set! (-> *pc-settings* fast-progress?) val)
           (pc-settings-save))))
 
+;; og:preserve-this coop: only the last confirmed choice applies when gameplay resumes.
+(define *coop-menu-enabled?* #f)
+
+(defmacro misc-options-pc-local-coop ()
+  `(new 'static 'menu-generic-boolean-option
+        :name (text-id progress-local-coop)
+        :truthy-text (text-id progress-on)
+        :falsey-text (text-id progress-off)
+        :get-value-fn (lambda ()
+          (if (process-by-name "coop-menu" *default-pool*) *coop-menu-enabled?* (coop-active?)))
+        :on-confirm (lambda ((val symbol))
+          (set! *coop-menu-enabled?* val)
+          (when (and (!= val (coop-active?)) (not (process-by-name "coop-menu" *default-pool*)))
+            (process-spawn-function process :name "coop-menu"
+              (lambda :behavior process ()
+                (until (and (= *master-mode* 'game) (not *progress-process*))
+                  (suspend))
+                (if *coop-menu-enabled?* (coop-start) (coop-stop)))))
+          (none))))
+
 (define *game-options-pc*
   (progress-new-generic-scrolling-page (text-id progress-root-game-options)
     (game-options-pc-input-options)
@@ -529,7 +549,8 @@ This gives us more freedom to write code how we want.
     (progress-new-generic-link-to-scrolling-page (text-id progress-misc-game-options)
       (misc-options-pc-discord-rpc)
       (misc-options-pc-speedrunner-mode)
-      (misc-options-pc-fast-progress))))
+      (misc-options-pc-fast-progress)
+      (misc-options-pc-local-coop)))) ;; og:preserve-this coop
 
 (define *game-options-title-pc*
   (progress-new-generic-scrolling-page (text-id progress-root-game-options)
