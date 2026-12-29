@@ -256,6 +256,12 @@
     )
   )
 
+(defun coop-ride-vehicle ((own handle))
+  "The vehicle a mission's passenger rides in: their own with co-op, else player 1's, as the missions ask.
+   Also their own when player 1 was never in one: co-op was turned off while they rode with player 2."
+  (handle->process (if (or (coop-active?) (not *target*) (zero? (-> *target* pilot))) own (-> *target* pilot vehicle)))
+  )
+
 (defun coop-abandoned? ((veh handle))
   "Is no player in this vehicle any more, so that its passenger has to get out? Not when it is gone.
    Without co-op: is the player in none, as the missions with passengers ask."
