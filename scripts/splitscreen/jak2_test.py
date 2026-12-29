@@ -708,13 +708,19 @@ def test_menu(pads):
 TESTS = {k[5:]: v for k, v in list(globals().items()) if k.startswith("test_")}
 
 
-def run_tests(names):
-    if unknown := set(names) - set(TESTS):
-        sys.exit(f"unknown: {', '.join(unknown)}; there are: {', '.join(TESTS)}")
+def open_pads():
+    """[player 1's pad, player 2's pad]"""
     pads = []
     for p in (2, 1):  # the pad connected last has port 0, and starting co-op leaves that one with player 1
         pads.insert(0, vpad.Pad(f"jak2-{N}-{p}", "jak2"))
         time.sleep(1.5)
+    return pads
+
+
+def run_tests(names):
+    if unknown := set(names) - set(TESTS):
+        sys.exit(f"unknown: {', '.join(unknown)}; there are: {', '.join(TESTS)}")
+    pads = open_pads()
     try:
         for n in names or TESTS:
             print(f"== {n}", flush=True)
