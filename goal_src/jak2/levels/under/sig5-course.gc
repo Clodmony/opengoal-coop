@@ -1464,8 +1464,7 @@
           (set! (-> arg0 root penetrated-by) (get-penetrate-info arg0))
           (logior! (-> arg0 waypoint-bits) (waypoint-bits wabits-0))
           (send-event arg0 'move-trans (-> arg0 sig5-course spots 21))
-          ;; og:preserve-this coop
-          (send-event (coop-player-target 0) 'continue (get-continue-by-name *game-info* "sig5-skip-to-cent2"))
+          (send-event *target* 'continue (get-continue-by-name *game-info* "sig5-skip-to-cent2"))
           (react-to-focus arg0)
           (none)
           )
