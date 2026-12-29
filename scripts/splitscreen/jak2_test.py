@@ -670,6 +670,210 @@ def test_hud(pads):
     check("co-op stops: player 2's pieces are gone", not h[2] and own | shared <= set(h[1]), h)
 
 
+def owned():
+    """{player: [yellow, red, blue, dark ammo, dark eco]}, each read in that player's context"""
+    text = ev("""(dotimes (i 2) (let ((prev (coop-switch-context i)) (g *game-info*))
+      (format #t "@A ~D ~f ~f ~f ~f ~f~%" (+ i 1) (-> g gun-ammo 0) (-> g gun-ammo 1) (-> g gun-ammo 2) (-> g gun-ammo 3) (-> g eco-pill-dark))
+      (coop-switch-context prev)))""")
+    return {int(m[1]): [float(v) for v in m.groups()[1:]] for m in re.finditer(r"@A (\d) " + " ".join([F] * 5), text)}
+
+
+def test_ammo(pads):
+    """Each player has their own ammo and dark eco; the save has player 1's, with a player 2 process around it too."""
+    go("atoll-start")
+    ev("""(begin (coop-stop) (logior! (-> *game-info* features) (game-feature gun gun-red gun-yellow gun-blue gun-dark))
+      (dotimes (i 4) (set! (-> *game-info* gun-ammo i) 10.0)) (set! (-> *game-info* gun-ammo 3) 1.0) (set! (-> *game-info* eco-pill-dark) 40.0) (coop-start) 0)""")
+    standing(5, 1, 2)
+    ev("(begin (target-timed-invulnerable (seconds 90) (coop-player-target 0) 1) (target-timed-invulnerable (seconds 90) (coop-player-target 1) 1) 0)")
+    a = owned()
+    check("player 2 starts with player 1's ammo and no dark eco", a == {1: [10.0] * 3 + [1.0, 40.0], 2: [10.0] * 3 + [1.0, 0.0]}, a)
+    for me in (2, 1):
+        a = owned()
+        ev(f"""(let ((p (coop-player-target {me - 1}))) (send-event p 'get-pickup (pickup-type ammo-yellow) {float(4 + me)})
+          (send-event p 'get-pickup (pickup-type ammo-dark) 3.0) (send-event p 'get-pickup (pickup-type eco-pill-dark) {float(5 * me)}) 0)""")
+        b = owned()
+        want = [x + y for x, y in zip(a[me], (4 + me, 0, 0, 3, 5 * me))]
+        check(f"player {me} picks up ammo and dark eco: only they get it", b[me] == want and b[3 - me] == a[3 - me], b)
+    h, b = huds(), owned()
+    for me in (2, 1):
+        a = owned()
+        ev(f"(begin (send-event (coop-player-target {me - 1}) 'change-mode 'gun #f (pickup-type gun-yellow)) 0)")
+        time.sleep(1.5)
+        press(pads[me - 1], "r1")
+        time.sleep(1)
+        b, h = owned(), huds()
+        check(f"player {me} shoots: only their ammo goes", b[me][0] < a[me][0] and b[3 - me] == a[3 - me], f"{a} -> {b}")
+        check(f"player {me}'s hud shows their own", h[me]["gun"][1][1] == int(b[me][0]) and h[me]["dark-eco-symbol"][1][2] == int(b[me][4]), h[me])
+    # the auto-save process is made in the target pool of the caller's context
+    out = ev("""(let ((prev (coop-switch-context 1)) (p (the-as (pointer process) #f))) (set! p (auto-save-command 'error 0 0 *default-pool* #f))
+      (format #t "@O ~D~%" (coop-owner-player (ppointer->process p))) (deactivate (ppointer->process p)) (coop-switch-context prev) 0)""")
+    check("a save made near player 2 is player 1's", "@O 0" in out, out[-200:])
+    # after many deaths the game gives a minimum of ammo with a new life, here a quarter of what a new game has
+    ev("""(begin (define *coop-test-scale* (method-of-type game-info you-suck-scale))
+      (method-set! game-info (method-id-of-type game-info you-suck-scale) (lambda ((this game-info) (arg0 object)) 0.25)) 0)""")
+    m = re.search("@M " + " ".join([F] * 4), ev("""(let ((b *FACT-bank*)) (format #t "@M ~f ~f ~f ~f~%" (-> b ammo-yellow-start)
+      (-> b ammo-red-start) (-> b ammo-blue-start) (-> b ammo-dark-start)))"""))
+    least = [0.25 * float(v) for v in m.groups()] + [0]
+    a = owned()
+    kill(2, "generic")
+    time.sleep(1)
+    standing(10, 1, 2)
+    b = owned()
+    check("player 2 dies: they keep theirs or get the minimum, player 1 none", b == {1: a[1], 2: list(map(max, a[2], least))}, f"{a} -> {b}")
+    kill(1, "generic")
+    time.sleep(1)
+    kill(2, "generic")
+    time.sleep(2)
+    standing(15, 1, 2)
+    b = owned()
+    check("both die: both keep theirs or get the minimum", b == {i: list(map(max, a[i], least)) for i in a}, f"{a} -> {b}")
+    ev("(begin (method-set! game-info (method-id-of-type game-info you-suck-scale) *coop-test-scale*) 0)")
+    a = owned()
+    ev("""(begin (define *coop-test-save* (new 'debug 'game-save #x20000)) (save-game *game-info* *coop-test-save* "test")
+      (initialize! *game-info* 'game *coop-test-save* (the-as string #f)) 0)""")
+    time.sleep(3)
+    standing(40, 1, 2)
+    b = owned()
+    check("a loaded game: player 1's from the save, player 2 a copy without dark eco", b == {1: a[1], 2: a[1][:4] + [0.0]}, f"{a} -> {b}")
+    ev("(begin (coop-stop) 0)")
+    a = {1: b[1]}
+    b = re.search(r"@G " + F + " " + F, ev('(format #t "@G ~f ~f~%" (-> *game-info* gun-ammo 0) (-> *game-info* eco-pill-dark))'))
+    check("co-op stops: player 1 keeps theirs", b and [float(b[1]), float(b[2])] == [a[1][0], a[1][4]], b and b[0])
+
+
+def test_moves(pads):
+    """Guns, Dark Jak and the hoverboard with each pad: they work, and the partner is left alone."""
+    def players():
+        """{player: (state, health, last attack taken, vulnerable, dark, board, rail, gun)}"""
+        text = ev("""(dotimes (i 2) (let ((p (coop-player-target i))) (when p
+          (format #t "@M ~D ~A ~f ~D" (+ i 1) (-> p state name) (-> p fact health) (-> p attack-info-rec id))
+          (format #t " ~D ~D ~D" (if (logtest? (-> p state-flags) (state-flags sf2 tinvul1 tinvul2 sf4)) 0 1) (if (focus-test? p dark) 1 0) (if (focus-test? p board) 1 0))
+          (format #t " ~D ~D~%" (if (focus-test? p rail) 1 0) (-> p gun gun-type)))))""")
+        return {int(m[0]): (m[1], float(m[2]), *map(int, m[3:])) for m in re.findall(r"@M (\d) (\S+) (\S+)" + r" (-?\d+)" * 6, text)}
+
+    def until(what, limit=3.0):
+        """The players as soon as what(players) is true, or after `limit` seconds"""
+        end = time.monotonic() + limit
+        while True:
+            p = players()
+            if (len(p) == 2 and what(p)) or time.monotonic() > end:
+                return p
+
+    def in_front(me, metres):
+        ev(f"""(let ((p (-> (coop-player-target {me - 1}) control)) (v (new 'stack 'vector)))
+          (vector-z-quaternion! v (-> p quat-for-control)) (set! (-> v y) 0.0) (vector-normalize! v (meters {metres})) (vector+! v v (-> p trans))
+          (+! (-> v y) (meters 0.2)) (move-to-point! (-> (coop-player-target {2 - me}) control) v) 0)""")
+        time.sleep(0.2)
+
+    def eco(me, amount):
+        ev(f"(let ((prev (coop-switch-context {me - 1}))) (set! (-> *game-info* eco-pill-dark) {amount}) (coop-switch-context prev) 0)")
+
+    alone = lambda a, b, p: a[p][1:3] == b[p][1:3]  # no damage, no attack taken  # noqa: E731
+    go("atoll-start")
+    ev("""(begin (coop-stop) (logior! (-> *game-info* features) (game-feature gun gun-red gun-yellow gun-blue gun-dark darkjak darkjak-bomb0))
+      (dotimes (i 4) (set! (-> *game-info* gun-ammo i) 5.0)) (coop-start) 0)""")
+    until(lambda p: all(v[0].startswith("target-stance") and v[3] for v in p.values()), 12)
+    for me in (1, 2):
+        other, pad = 3 - me, pads[me - 1]
+        for gun, (name, button) in enumerate((("yellow", "down"), ("red", "up"), ("blue", "left"), ("dark", "right"))):
+            press(pad, button)
+            until(lambda p: p[me][7] == gun + 1)
+            in_front(me, 3)
+            a, x = players(), owned()
+            pad.button("r1", True)
+            time.sleep(0.5 if name == "dark" else 0.1)
+            pad.button("r1", False)
+            time.sleep(0.7)
+            b, y = players(), owned()
+            fired = [i for i in range(4) if y[me][i] < x[me][i]]
+            check(f"player {me} fires the {name} gun: its ammo goes, the partner in front is not hit",
+                  fired == [gun] and y[other] == x[other] and a[other][3] and alone(a, b, other), f"{x[me]} -> {y[me]}, {b[other]}")
+        press(pad, "down")
+        until(lambda p: p[me][7] == 1)
+        ev(f"(let ((prev (coop-switch-context {me - 1}))) (set! (-> *game-info* gun-ammo 0) 1.0) (coop-switch-context prev) 0)")
+        press(pad, "r1")
+        time.sleep(0.6)
+        press(pad, "r1")  # the game changes the gun when an empty one is fired
+        p = until(lambda p: p[me][7] != 1)
+        check(f"player {me} fires an empty gun: another one comes", owned()[me][0] == 0 and p[me][7] in (2, 3, 4), p[me])
+
+    skin = lambda: float(re.search(r"@F (\S+)", ev('(format #t "@F ~f~%" (-> *darkjak-texture-anim-array* array-data 0 frame-time))'))[1])  # noqa: E731
+    for me in (1, 2):
+        other, pad = 3 - me, pads[me - 1]
+        eco(me, 100.0)
+        eco(other, 30.0)
+        in_front(me, 3)
+        a, fade = players(), []
+        pad.button("l2", True)
+        end = time.monotonic() + 1.2
+        while time.monotonic() < end:
+            fade.append(re.search(r"@D (\S+) (\S+) (\S+)", ev("""(format #t "@D ~f ~f ~f~%" (-> *setting-control* user-current bg-a)
+              (-> *coop-context-p1* dark-fade) (-> *coop-context-p2* dark-fade))""")).groups())
+        pad.button("l2", False)
+        b, y = until(lambda p: p[me][0].startswith("target-stance")), owned()
+        most = [max(float(f[i]) for f in fade) for i in range(3)]
+        check(f"player {me} turns into Dark Jak, the partner does not", b[me][4] and not b[other][4] and y[me][4] == 0 and y[other][4] == 30, f"{b} {y}")
+        check(f"player {me} turns: only their view darkens", most[0] == 0 and most[me] > 0.2 and most[other] == 0, most)
+        check(f"player {me} is dark: player 1's view draws {'dark' if me == 1 else 'normal'} skin", skin() == (me == 1), skin())
+        in_front(me, 1.5)
+        a = players()
+        press(pad, "square")
+        time.sleep(0.5)
+        for _ in range(3):  # the dive needs square at the right moment of the jump
+            until(lambda p: p[me][0].startswith("target-stance"))
+            in_front(me, 1.5)
+            pad.button("cross", True)
+            time.sleep(0.25)
+            pad.button("cross", False)
+            press(pad, "square")
+            p = until(lambda p: p[me][0] == "target-darkjak-bomb0", 1.5)
+            if p[me][0] == "target-darkjak-bomb0":
+                break
+        check(f"player {me}'s dark bomb goes off", p[me][0] == "target-darkjak-bomb0", p[me])
+        b = until(lambda p: not p[me][4], 8)
+        check(f"player {me}'s dark punch and bomb: the partner is not hit, the bomb ends it", a[other][3] and alone(a, b, other) and not b[me][4], b)
+        until(lambda p: p[me][0].startswith("target-stance"), 5)
+
+    ev("(begin (coop-stop) (dotimes (i 4) (set! (-> *game-info* gun-ammo i) 50.0)) 0)")  # the tests after this one need some
+    go("skatea-start")
+    ev("(begin (logior! (-> *game-info* features) (game-feature board)) 0)")
+    until(lambda p: all(v[0].startswith("target-stance") for v in p.values()), 8)
+    for me in (1, 2):
+        press(pads[me - 1], "r2")
+        p = until(lambda p: p[me][5] and p[me][0] == "target-board-stance")
+        check(f"player {me} gets on the board", p[me][5] and p[3 - me][5] == me - 1, p)
+    a = state()
+    for pad in pads:
+        pad.stick("l", 0.0, 1.0)
+    time.sleep(1)
+    for pad in pads:
+        pad.neutral()
+        pad.button("cross", True)
+    p = until(lambda p: all(v[0] == "target-board-jump" for v in p.values()), 1)
+    for pad in pads:
+        pad.button("cross", False)
+    b = state()
+    check("both ride and jump at once", dist(a, b, 1) > 3 and dist(a, b, 2) > 3 and all(v[0] == "target-board-jump" for v in p.values()), p)
+    # onto a rail, behind each other
+    for me, pad in enumerate(pads, 1):
+        pad.button("square", True)
+        pad.stick("l", 0.0, 1.0)
+    for me, z in ((1, -578), (2, -588)):
+        ev(f"""(let ((c (-> (coop-player-target {me - 1}) control))) (quaternion-identity! (-> c quat-for-control)) (quaternion-identity! (-> c quat))
+          (rot->dir-targ! c) (move-to-point! c (new 'static 'vector :x (meters 54.27) :y (meters -11.8) :z (meters {z}) :w 1.0))
+          (set-vector! (-> c transv) 0.0 0.0 (meters 10) 1.0) 0)""")
+    p = until(lambda p: all(v[6] for v in p.values()), 2)
+    check("both grind the same rail at once", all(v[6] for v in p.values()), p)
+    for pad in pads:
+        pad.neutral()
+    until(lambda p: not any(v[6] for v in p.values()), 5)
+    for me in (1, 2):
+        time.sleep(0.5)
+        press(pads[me - 1], "r2")
+        p = until(lambda p: not p[me][5], 4)
+        check(f"player {me} gets off the board", not p[me][5] and p[3 - me][5] == 2 - me, p)
+
+
 def test_menu(pads):
     """Options > Game Options > Miscellaneous > Local co-op: the last choice counts, once the menu is closed."""
     def tap(*buttons):

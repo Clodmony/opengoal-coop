@@ -194,7 +194,13 @@
       (set! (-> a3-7 w) 1.0)
       (t9-14 a0-43 (the-as vector a1-11) (the-as quaternion a2-8) a3-7)
       )
-    (set-darkjak-texture-morph! f30-0)
+    ;; og:preserve-this coop: each view draws the skin with its own player's value, see coop-finish-player2-view
+    (if (zero? *coop-player*)
+        (set-darkjak-texture-morph! f30-0)
+        )
+    (if (coop-active?)
+        (coop-darkjak-fade self)
+        )
     (cond
       ((and (= f30-0 0.0) (not (time-elapsed? (-> self teleport-time) (seconds 0.5))))
        (set! (-> self skel override 0) 0.00001)
@@ -344,7 +350,10 @@
          (ja-no-eval :group! jakb-darkjak-get-on-ja :num! (seek!) :frame-num 0.0)
          (until (ja-done? 0)
            (set! (-> self darkjak-interp) (lerp-scale 0.0 1.0 (ja-aframe-num 0) 10.0 25.0))
-           (set-setting! 'bg-a 'abs (* 0.45 (-> self darkjak-interp)) 0)
+           ;; og:preserve-this coop: with two views coop-darkjak-fade does this
+           (if (!= (-> *coop* views) 2)
+               (set-setting! 'bg-a 'abs (* 0.45 (-> self darkjak-interp)) 0)
+               )
            (suspend)
            (ja :num! (seek!))
            )
@@ -354,7 +363,10 @@
           (ja-no-eval :group! jakb-darkjak-get-on-fast-ja :num! (seek! (ja-aframe 17.0 0)) :frame-num 0.0)
           (until (ja-done? 0)
             (set! (-> self darkjak-interp) (lerp-scale 0.0 1.0 (ja-aframe-num 0) 5.0 15.0))
-            (set-setting! 'bg-a 'abs (* 0.45 (-> self darkjak-interp)) 0)
+            ;; og:preserve-this coop: with two views coop-darkjak-fade does this
+            (if (!= (-> *coop* views) 2)
+                (set-setting! 'bg-a 'abs (* 0.45 (-> self darkjak-interp)) 0)
+                )
             (when (and (or (not (cpad-hold? (-> self control cpad number) l2))
                            (and (= *cheat-mode* 'debug) (cpad-hold? (-> self control cpad number) r2))
                            )

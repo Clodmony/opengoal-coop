@@ -2253,7 +2253,13 @@ auto-save-post
 ;; WARN: Return type mismatch (pointer process) vs (pointer auto-save).
 (defun auto-save-command ((arg0 symbol) (arg1 int) (arg2 int) (arg3 process-tree) (arg4 symbol))
   (format #t "AUTO SAVE COMMAND ~S~%" arg0)
-  (process-spawn auto-save arg0 arg3 arg1 arg2 arg4 :to *target-pool* :stack *kernel-dram-stack*)
+  ;; og:preserve-this coop: runs with player 1's globals, the save file has player 1's ammo and dark eco
+  (let* ((coop-prev (coop-switch-context 0))
+         (proc (process-spawn auto-save arg0 arg3 arg1 arg2 arg4 :to *target-pool* :stack *kernel-dram-stack*))
+         )
+    (coop-switch-context coop-prev)
+    proc
+    )
   )
 
 (defun auto-save-check ()

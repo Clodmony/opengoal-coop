@@ -22,6 +22,10 @@
    (dead-pool-8k            dead-pool) ;; the gun and the hoverboard
    (run-attack-mods         surface)
    (target-shadow-control   shadow-control)
+   ;; the player's own part of *game-info*, everything else in there is shared
+   (gun-ammo                float 4)
+   (eco-pill-dark           float)
+   (dark-fade               float) ;; not swapped: how dark the player's view is
    )
   )
 
@@ -34,6 +38,15 @@
 ;; player 2's processes live in their own nodes, linked into *active-pool* right after player 1's.
 (define *coop-p2-target-pool* (new 'global 'process-tree "coop-p2-target-pool"))
 (define *coop-p2-camera-pool* (new 'global 'process-tree "coop-p2-camera-pool"))
+
+(defun coop-copy-ammo ()
+  "Player 2 begins with a copy of player 1's ammo and no dark eco. Runs with player 1's globals."
+  (dotimes (i 4)
+    (set! (-> *coop-context-p2* gun-ammo i) (-> *game-info* gun-ammo i))
+    )
+  (set! (-> *coop-context-p2* eco-pill-dark) 0.0)
+  (none)
+  )
 
 (defun coop-init-p2-context ()
   "Player 2's copies of the player globals: allocated by the first call, reset by every call."
@@ -62,6 +75,7 @@
     (set-zero! (-> ctx smush))
     (matrix-identity! (-> ctx save-camera-inv-rot))
     )
+  (coop-copy-ammo)
   (none)
   )
 
@@ -83,6 +97,10 @@
   (set! (-> ctx dead-pool-8k) *8k-dead-pool*)
   (set! (-> ctx run-attack-mods) *run-attack-mods*)
   (set! (-> ctx target-shadow-control) *target-shadow-control*)
+  (dotimes (i 4)
+    (set! (-> ctx gun-ammo i) (-> *game-info* gun-ammo i))
+    )
+  (set! (-> ctx eco-pill-dark) (-> *game-info* eco-pill-dark))
   (none)
   )
 
@@ -104,6 +122,10 @@
   (set! *8k-dead-pool* (-> ctx dead-pool-8k))
   (set! *run-attack-mods* (-> ctx run-attack-mods))
   (set! *target-shadow-control* (-> ctx target-shadow-control))
+  (dotimes (i 4)
+    (set! (-> *game-info* gun-ammo i) (-> ctx gun-ammo i))
+    )
+  (set! (-> *game-info* eco-pill-dark) (-> ctx eco-pill-dark))
   (none)
   )
 
@@ -117,6 +139,21 @@
       )
     prev
     )
+  )
+
+(defun coop-least-ammo ((idx int))
+  "The ammo initialize! leaves a player after a death, for player idx."
+  (let ((prev (coop-switch-context idx))
+        (scale (you-suck-scale *game-info* #f))
+        (ammo (-> *game-info* gun-ammo))
+        )
+    (set! (-> ammo 0) (fmax (-> ammo 0) (* scale (-> *FACT-bank* ammo-yellow-start))))
+    (set! (-> ammo 1) (fmax (-> ammo 1) (* scale (-> *FACT-bank* ammo-red-start))))
+    (set! (-> ammo 2) (fmax (-> ammo 2) (* scale (-> *FACT-bank* ammo-blue-start))))
+    (set! (-> ammo 3) (fmax (-> ammo 3) (* scale (-> *FACT-bank* ammo-dark-start))))
+    (coop-switch-context prev)
+    )
+  (none)
   )
 
 (defun coop-player-target ((idx int))
@@ -439,6 +476,7 @@
         (when tgt
           (set! (-> pos quad) (-> tgt control trans quad))
           (deactivate tgt)
+          (coop-least-ammo idx)
           (coop-spawn-player idx pos)
           )
         )
@@ -569,11 +607,17 @@
 (defun coop-finish-player2-view ()
   "The end of player 2's group of buckets. Called by display-frame-finish after player 1's texture
    uploads: the pool keeps track of what is in vram, so the uploads are made in the order they run."
-  (let ((frame (-> *display* frames (-> *display* on-screen))))
+  (let ((frame (-> *display* frames (-> *display* on-screen)))
+        (p1 (coop-player-target 0))
+        )
     (with-coop-player2-group frame
+      ;; shortcut: both players share the skin textures, so a view shows both with its own player's Dark Jak
+      ;; skin, until the renderer has a second set
+      (if *target* (set-darkjak-texture-morph! (-> *target* darkjak-interp)))
       (upload-textures *texture-pool*)
       (end-normal-buckets)
       )
+    (if p1 (set-darkjak-texture-morph! (-> p1 darkjak-interp)))
     )
   (none)
   )
@@ -594,6 +638,37 @@
       (with-coop-view-camera (update-camera))
       (set! *camera-look-through-other* look-through)
       (coop-draw-view-only)
+      )
+    )
+  (none)
+  )
+
+(defun coop-draw-dark ((amount float))
+  "Darken the current group of buckets, 1.0 is black."
+  (with-dma-buffer-add-bucket ((buf (-> *display* frames (-> *display* on-screen) global-buf))
+                               (bucket-id debug-no-zbuf2)
+                               )
+    ;; over the hud too: only player 1's group starts this bucket without depth test
+    (dma-buffer-add-gs-set buf (test-1 (new 'static 'gs-test :zte #x1 :ztst (gs-ztest always))))
+    (draw-sprite2d-xy-absolute buf 0 0 512 416 (new 'static 'rgba :a (the int (* 128.0 amount))))
+    )
+  (none)
+  )
+
+(defun coop-darkjak-fade ((tgt process))
+  "Runs once per frame for each player: turning into Dark Jak darkens their own view, as the setting bg-a does with the whole picture."
+  (let ((ctx (coop-context *coop-player*)))
+    (if (and (-> tgt state) (= (-> tgt state name) 'target-darkjak-get-on))
+        (set! (-> ctx dark-fade) (* 0.45 (-> (the-as target tgt) darkjak-interp)))
+        (seek! (-> ctx dark-fade) 0.0 (* 0.5 (-> tgt clock seconds-per-frame)))
+        )
+    (when (and (= (-> *coop* views) 2) (< 0.0 (-> ctx dark-fade)))
+      (if (zero? *coop-player*)
+          (coop-draw-dark (-> ctx dark-fade))
+          (let ((frame (-> *display* frames (-> *display* on-screen))))
+            (with-coop-player2-group frame (coop-draw-dark (-> ctx dark-fade)))
+            )
+          )
       )
     )
   (none)
