@@ -1866,7 +1866,7 @@
                                  (sig-plasma-method-9 (-> arg1 plasma))
                                  )
                              (when (and (sig-plasma-method-13 (-> arg1 plasma))
-                                        (and (>= (- (-> (target-pos 0) y) (-> arg1 sig-course spots 30 center y)) -8192.0)
+                                        (and (coop-either? (>= (- (-> (target-pos 0) y) (-> arg1 sig-course spots 30 center y)) -8192.0)) ;; og:preserve-this coop
                                              (scene-play arg1 "atoll-sniper-c" #f)
                                              )
                                         )
@@ -2328,7 +2328,7 @@
             (cond
               ((not (logtest? (-> arg0 bot-task-bits) (bot-task-bits botbits-2)))
                (when (and (time-elapsed? (-> arg0 waypoint-time0) (seconds 0.25))
-                          (< (-> arg0 sig-course spots 36 center x) (-> (target-pos 0) x))
+                          (coop-either? (< (-> arg0 sig-course spots 36 center x) (-> (target-pos 0) x))) ;; og:preserve-this coop
                           )
                  (logior! (-> arg0 bot-task-bits) (bot-task-bits botbits-2))
                  (let ((a1-0 (new 'stack-no-clear 'event-message-block)))

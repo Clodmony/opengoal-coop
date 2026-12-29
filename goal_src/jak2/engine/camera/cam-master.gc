@@ -544,7 +544,14 @@
   )
 
 (defun cam-master-activate-slave ((arg0 symbol))
-  (when (and *camera* (or arg0 (not (-> *camera* slave)) (-> *camera* settings entity-or-mode-changed)))
+  (when (and *camera*
+             (or arg0
+                 (not (-> *camera* slave))
+                 (and (-> *camera* settings entity-or-mode-changed)
+                      (not (and (coop-active?) (coop-camera-stays?))) ;; og:preserve-this coop
+                      )
+                 )
+             )
     (when (and arg0 (-> *camera* slave))
       (deactivate (-> *camera* slave 0))
       (set! (-> *camera* slave) (the-as (pointer camera-slave) #f))

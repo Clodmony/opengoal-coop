@@ -8,6 +8,9 @@
 ;; NOTE - for default-menu
 (declare-type scene-player process-drawable)
 (define-extern scene-player-init (function object symbol string none :behavior scene-player))
+;; og:preserve-this coop: script.gc asks whether a scene's data is there
+(declare-type scene art-group)
+(define-extern scene-lookup (function basic scene))
 
 ;; DECOMP BEGINS
 

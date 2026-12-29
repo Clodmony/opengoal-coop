@@ -495,7 +495,41 @@
     )
   )
 
+;; og:preserve-this coop
+(defun hal-follow-player ((this hal))
+  "Hal's own place is not where his companions are: he runs with the globals of the player who is nearest to one of them."
+  (let ((best-dist 0.0)
+        (best -1)
+        )
+    (dotimes (i 2)
+      (when (coop-in-play? i)
+        (countdown (s 3)
+          (let ((bot (handle->process (-> this slave-handle s))))
+            (when bot
+              (let ((dist (vector-vector-distance
+                            (-> (coop-player-target i) control trans)
+                            (-> (the-as process-drawable bot) root trans)
+                            )
+                          ))
+                (when (or (< best 0) (< dist best-dist))
+                  (set! best-dist dist)
+                  (set! best i)
+                  )
+                )
+              )
+            )
+          )
+        )
+      )
+    (if (>= best 0)
+        (coop-pin-to this best)
+        )
+    )
+  (none)
+  )
+
 (defbehavior hal-post hal ()
+  (if (coop-active?) (hal-follow-player self)) ;; og:preserve-this coop
   (when (not (logtest? (-> self bot-flags) (bot-flags bf09)))
     (let ((t9-0 (-> self waypoint on-update)))
       (if t9-0

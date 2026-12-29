@@ -2464,6 +2464,11 @@
                                     *target*
                                     (not *scene-player*)
                                     (not (logtest? (-> *target* focus-status) (focus-status dead)))
+                                    ;; og:preserve-this coop: only player 1 makes levels appear. Player 2 may be here first, then
+                                    ;; the scene's data is missing and it would hang: player 1 starts it when they come
+                                    (or (not *coop-region-partner?*)
+                                        (scene-lookup (the-as basic (if (pair? (-> arg0 param 1)) (car (the-as pair (-> arg0 param 1))) (-> arg0 param 1))))
+                                        )
                                     )
                                (process-spawn scene-player :init scene-player-init (-> arg0 param 1) #t #f)
                                )
