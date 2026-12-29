@@ -2844,6 +2844,8 @@
    (part-alert  sparticle-launch-control)
    (angle       degrees)
    (time        float)
+   (coop-user   handle) ;; og:preserve-this coop
+   (coop-camera handle) ;; og:preserve-this coop
    )
   (:state-methods
     idle
@@ -2857,6 +2859,17 @@
     )
   )
 
+
+;; og:preserve-this coop: the player who pressed triangle keeps the menu and the camera until release.
+(defun burning-bush-user ((this burning-bush))
+  (if (coop-active?) (the-as target (handle->process (-> this coop-user))) *target*)
+  )
+
+(defun burning-bush-camera ((this burning-bush))
+  (let ((cam (the-as camera-master (handle->process (-> this coop-camera)))))
+    (if (and (coop-active?) cam) cam *camera*)
+    )
+  )
 
 (defskelgroup skel-burning-bush burning-bush burning-bush-lod0-jg burning-bush-idle-ja
               ((burning-bush-lod0-mg (meters 999999)))
@@ -2933,6 +2946,8 @@
         (when (cpad-pressed? (coop-pad) triangle) ;; og:preserve-this coop
           (logclear! (-> (coop-player-cpad) button0-abs 0) (pad-buttons triangle)) ;; og:preserve-this coop
           (logclear! (-> (coop-player-cpad) button0-rel 0) (pad-buttons triangle)) ;; og:preserve-this coop
+          (set! (-> self coop-user) (process->handle *target*)) ;; og:preserve-this coop
+          (set! (-> self coop-camera) (process->handle *camera*)) ;; og:preserve-this coop
           (if (= (-> gp-0 action) (game-task-action menu))
               (go-virtual menu)
               (go-virtual talking)
@@ -2990,7 +3005,7 @@
     (remove-setting! 'minimap)
     (set! (-> *part-id-table* 832 init-specs 4 initial-valuef) 14336.0)
     (set! (-> *part-id-table* 833 init-specs 4 initial-valuef) 16384.0)
-    (send-event *camera* 'change-target *target*)
+    (send-event (burning-bush-camera self) 'change-target (burning-bush-user self)) ;; og:preserve-this coop
     (remove-setting! 'interp-time)
     (remove-setting! 'mode-name)
     )
@@ -3016,9 +3031,9 @@
                                                   )
                                                 )
                     )
-          (set! (-> *camera* slave 0 trans quad) (-> gp-0 quad))
+          (set! (-> (burning-bush-camera self) slave 0 trans quad) (-> gp-0 quad)) ;; og:preserve-this coop
           (let ((t9-3 forward-down->inv-matrix)
-                (a0-5 (-> *camera* slave 0 tracking))
+                (a0-5 (-> (burning-bush-camera self) slave 0 tracking)) ;; og:preserve-this coop
                 (a1-2 (new 'stack-no-clear 'vector))
                 (v1-17 (new 'stack-no-clear 'vector))
                 )
@@ -3035,7 +3050,7 @@
             (.mul.x.vf.xyz acc vf5 vf7)
             (.add.mul.w.vf.xyz vf6 vf4 vf0 acc)
             (.svf (&-> v1-17 quad) vf6)
-            (t9-3 (-> a0-5 inv-mat) (vector-! a1-2 v1-17 gp-0) (-> *camera* local-down))
+            (t9-3 (-> a0-5 inv-mat) (vector-! a1-2 v1-17 gp-0) (-> (burning-bush-camera self) local-down)) ;; og:preserve-this coop
             )
           )
         )
@@ -3073,12 +3088,14 @@
   :code (behavior ()
     (set-setting! 'mode-name 'cam-really-fixed 0.0 0)
     (suspend)
-    (until (process-grab? *target* #f)
+    ;; og:preserve-this coop
+    (until (and (burning-bush-user self) (process-grab? (burning-bush-user self) #f))
+      (when (and (coop-active?) (not (burning-bush-user self))) (go-virtual idle))
       (suspend)
       )
     (suspend)
-    (if *target*
-        (set! (-> *target* neck flex-blend) 1.0)
+    (if (burning-bush-user self) ;; og:preserve-this coop
+        (set! (-> (burning-bush-user self) neck flex-blend) 1.0) ;; og:preserve-this coop
         )
     (add-setting! 'music-volume 'rel (-> *setting-control* user-current music-volume-movie) 0)
     (add-setting! 'sfx-volume 'rel (-> *setting-control* user-current sfx-movie-volume) 0)
@@ -3099,7 +3116,7 @@
       (while (nonzero? (get-status *gui-control* gp-0))
         (set! (-> self time) (* 0.0033333334 (the float (- (current-time) (-> self state-time)))))
         (suspend)
-        (when (cpad-pressed? (coop-pad) triangle) ;; og:preserve-this coop
+        (when (or (cpad-pressed? 0 triangle) (and (coop-active?) (cpad-pressed? 1 triangle))) ;; og:preserve-this coop
           (set-action!
             *gui-control*
             (gui-action stop)
@@ -3110,13 +3127,13 @@
             (the-as (function gui-connection symbol) #f)
             (the-as process #f)
             )
-          (logclear! (-> (coop-player-cpad) button0-abs 0) (pad-buttons triangle)) ;; og:preserve-this coop
-          (logclear! (-> (coop-player-cpad) button0-rel 0) (pad-buttons triangle)) ;; og:preserve-this coop
+          (cpad-clear! 0 triangle) ;; og:preserve-this coop
+          (when (coop-active?) (cpad-clear! 1 triangle)) ;; og:preserve-this coop
           (sound-play "inter-burn-bush")
           )
         )
       )
-    (until (process-release? *target*)
+    (until (or (not (burning-bush-user self)) (process-release? (burning-bush-user self))) ;; og:preserve-this coop
       (suspend)
       )
     (task-node-close! (-> self task current-node))
@@ -3131,8 +3148,8 @@
            (vf7 :class vf)
            )
       (init-vf0-vector)
-      (when *target*
-        (let* ((a0-0 (-> *target* neck))
+      (when (burning-bush-user self) ;; og:preserve-this coop
+        (let* ((a0-0 (-> (burning-bush-user self) neck)) ;; og:preserve-this coop
                (t9-0 (method-of-object a0-0 look-at!))
                (a1-0 (new 'stack-no-clear 'vector))
                )
@@ -3165,7 +3182,7 @@
     )
   :exit (behavior ()
     (remove-setting! 'minimap)
-    (send-event *camera* 'change-target *target*)
+    (send-event (burning-bush-camera self) 'change-target (burning-bush-user self)) ;; og:preserve-this coop
     (remove-setting! 'interp-time)
     (remove-setting! 'mode-name)
     )
@@ -3238,7 +3255,7 @@
               (+! gp-0 1)
               )
             )
-          (when (cpad-pressed? 0 down l-analog-down)
+          (when (and (burning-bush-user self) (cpad-pressed? (-> (burning-bush-user self) control cpad number) down l-analog-down)) ;; og:preserve-this coop
             (+! s5-0 1)
             (cond
               ((< (+ gp-0 -1) s5-0)
@@ -3250,7 +3267,7 @@
                 )
               )
             )
-          (when (cpad-pressed? 0 up l-analog-up)
+          (when (and (burning-bush-user self) (cpad-pressed? (-> (burning-bush-user self) control cpad number) up l-analog-up)) ;; og:preserve-this coop
             (+! s5-0 -1)
             (cond
               ((< s5-0 0)
@@ -3389,9 +3406,9 @@
                                                 (-> self root quat)
                                                 )
                     )
-          (set! (-> *camera* slave 0 trans quad) (-> gp-1 quad))
+          (set! (-> (burning-bush-camera self) slave 0 trans quad) (-> gp-1 quad)) ;; og:preserve-this coop
           (let ((t9-66 forward-down->inv-matrix)
-                (a0-112 (-> *camera* slave 0 tracking))
+                (a0-112 (-> (burning-bush-camera self) slave 0 tracking)) ;; og:preserve-this coop
                 (a1-30 (new 'stack-no-clear 'vector))
                 (v1-96 (new 'stack-no-clear 'vector))
                 )
@@ -3408,7 +3425,7 @@
             (.mul.x.vf.xyz acc vf5 vf7)
             (.add.mul.w.vf.xyz vf6 vf4 vf0 acc)
             (.svf (&-> v1-96 quad) vf6)
-            (t9-66 (-> a0-112 inv-mat) (vector-! a1-30 v1-96 gp-1) (-> *camera* local-down))
+            (t9-66 (-> a0-112 inv-mat) (vector-! a1-30 v1-96 gp-1) (-> (burning-bush-camera self) local-down)) ;; og:preserve-this coop
             )
           )
         )
@@ -3439,7 +3456,9 @@
   :code (behavior ()
     (set-setting! 'mode-name 'cam-really-fixed 0.0 0)
     (suspend)
-    (until (process-grab? *target* #f)
+    ;; og:preserve-this coop
+    (until (and (burning-bush-user self) (process-grab? (burning-bush-user self) #f))
+      (when (and (coop-active?) (not (burning-bush-user self))) (go-virtual idle))
       (suspend)
       )
     (set! (-> self time) 0.0)
@@ -3447,9 +3466,10 @@
       (let ((gp-0 (add-process *gui-control* self (gui-channel bbush) (gui-action play) "cityv174" -99.0 0)))
         (while (nonzero? (get-status *gui-control* gp-0))
           (suspend)
-          (when (or (cpad-pressed? 0 triangle) (cpad-pressed? 0 confirm))
-            (logclear! (-> *cpad-list* cpads 0 button0-abs 0) (pad-buttons triangle circle x confirm))
-            (logclear! (-> *cpad-list* cpads 0 button0-rel 0) (pad-buttons triangle circle x confirm))
+          ;; og:preserve-this coop
+          (when (or (cpad-pressed? 0 triangle confirm) (and (coop-active?) (cpad-pressed? 1 triangle confirm)))
+            (cpad-clear! 0 triangle circle x confirm)
+            (when (coop-active?) (cpad-clear! 1 triangle circle x confirm))
             (set-action!
               *gui-control*
               (gui-action stop)
@@ -3467,9 +3487,10 @@
         )
       (when (not s5-0)
         (until #f
-          (when (or (cpad-pressed? 0 confirm) (cpad-pressed? 0 triangle))
-            (logclear! (-> *cpad-list* cpads 0 button0-abs 0) (pad-buttons triangle circle x confirm))
-            (logclear! (-> *cpad-list* cpads 0 button0-rel 0) (pad-buttons triangle circle x confirm))
+          ;; og:preserve-this coop
+          (when (or (cpad-pressed? 0 triangle confirm) (and (coop-active?) (cpad-pressed? 1 triangle confirm)))
+            (cpad-clear! 0 triangle circle x confirm)
+            (when (coop-active?) (cpad-clear! 1 triangle circle x confirm))
             (sound-play "menu-pick")
             #t
             (goto cfg-17)
@@ -3479,7 +3500,7 @@
         #f
         )
       )
-    (until (process-release? *target*)
+    (until (or (not (burning-bush-user self)) (process-release? (burning-bush-user self))) ;; og:preserve-this coop
       (label cfg-17)
       (suspend)
       )
@@ -3494,8 +3515,8 @@
            (vf7 :class vf)
            )
       (init-vf0-vector)
-      (when *target*
-        (let* ((a0-0 (-> *target* neck))
+      (when (burning-bush-user self) ;; og:preserve-this coop
+        (let* ((a0-0 (-> (burning-bush-user self) neck)) ;; og:preserve-this coop
                (t9-0 (method-of-object a0-0 look-at!))
                (a1-0 (new 'stack-no-clear 'vector))
                )

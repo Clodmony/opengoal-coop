@@ -2044,6 +2044,7 @@
    (current-bonus    float)
    (last-angle       float)
    (wave-start-miss  int32)
+   (coop-user        handle) ;; og:preserve-this coop
    )
   (:state-methods
     hide
@@ -2059,6 +2060,17 @@
     )
   )
 
+
+;; og:preserve-this coop: the player we grabbed keeps the controls even if the partner comes closer.
+(defun onin-game-user ((this onin-game))
+  (if (coop-active?) (the-as target (handle->process (-> this coop-user))) *target*)
+  )
+
+(defun onin-game-pad ((this onin-game))
+  (let ((user (onin-game-user this)))
+    (if (and (coop-active?) user) (-> user control cpad number) 0)
+    )
+  )
 
 ;; ERROR: Stack slot load at 96 mismatch: defined as size 4, got size 16
 ;; ERROR: Stack slot load at 112 mismatch: defined as size 4, got size 16
@@ -2283,6 +2295,7 @@
     (while (or (not *target*) (not (process-grab? *target* #f)))
       (suspend)
       )
+    (set! (-> self coop-user) (process->handle *target*)) ;; og:preserve-this coop
     (go-virtual active #t)
     )
   )
@@ -2354,7 +2367,7 @@
       (set! (-> self hud-goal) (ppointer->handle (process-spawn hud-goal :init hud-init-by-other :to self)))
       (set! (-> self hud-miss) (ppointer->handle (process-spawn hud-miss :init hud-init-by-other :to self)))
       (set-time! (-> self game-start-time))
-      (send-event *target* 'draw #f)
+      (send-event (onin-game-user self) 'draw #f) ;; og:preserve-this coop
       (set-setting! 'gun #f 0.0 0)
       (set-setting! 'calm #t 0.0 0)
       (set-setting! 'gem #f 0.0 0)
@@ -2401,9 +2414,11 @@
       (send-event (handle->process (-> self hud-miss)) 'hide-and-die)
       (send-event (handle->process (-> self hud-goal)) 'hide-and-die)
       (remove-setting! 'entity-name)
-      (if (and *target* (focus-test? *target* grabbed))
-          (process-release? *target*)
-          )
+      (let ((user (onin-game-user self))) ;; og:preserve-this coop
+        (if (and user (focus-test? user grabbed))
+            (process-release? user)
+            )
+        )
       (remove-setting! 'airlock)
       (remove-setting! 'borrow)
       (remove-setting! 'minimap)
@@ -2411,7 +2426,7 @@
       (remove-setting! 'calm)
       (remove-setting! 'gem)
       (persist-with-delay *setting-control* 'gun (seconds 0.5) 'gun #f 0.0 0)
-      (send-event *target* 'draw #t)
+      (send-event (onin-game-user self) 'draw #t) ;; og:preserve-this coop
       (let ((a0-39 (-> *part-id-table* 3429)))
         (when a0-39
           (let ((v1-64 (get-field-spec-by-id a0-39 (sp-field-id spt-num))))
@@ -2433,14 +2448,7 @@
           )
         )
       (game-info-method-28 *game-info* (game-score onin-game) (-> self score))
-      (logclear!
-        (-> *cpad-list* cpads 0 button0-abs 0)
-        (pad-buttons up right down left l1 r1 triangle circle x square)
-        )
-      (logclear!
-        (-> *cpad-list* cpads 0 button0-rel 0)
-        (pad-buttons up right down left l1 r1 triangle circle x square)
-        )
+      (cpad-clear! (onin-game-pad self) up right down left l1 r1 triangle circle x square) ;; og:preserve-this coop
       (let ((a1-29 (new 'stack-no-clear 'array 'pointer 3)))
         (set! (-> a1-29 2) (the-as pointer 'onin1))
         (set! (-> a1-29 1) (the-as pointer 'ctywide1))
@@ -2451,7 +2459,7 @@
     )
   :trans (behavior ()
     (cond
-      ((or (and *cheat-mode* (cpad-pressed? 0 r1))
+      ((or (and *cheat-mode* (cpad-pressed? (onin-game-pad self) r1)) ;; og:preserve-this coop
            (and (>= (-> self score) (-> self point-win))
                 (or (not (task-node-closed? (game-task-node city-play-onin-game-resolution)))
                     (>= (-> self miss-count) (-> self miss-max))
@@ -2460,41 +2468,34 @@
            )
        (go-virtual win)
        )
-      ((or (and *cheat-mode* (cpad-pressed? 0 l1)) (>= (-> self miss-count) (-> self miss-max)))
+      ((or (and *cheat-mode* (cpad-pressed? (onin-game-pad self) l1)) (>= (-> self miss-count) (-> self miss-max))) ;; og:preserve-this coop
        (go-virtual lose #t)
        )
-      ((and *cheat-mode* (cpad-pressed? 0 up))
+      ((and *cheat-mode* (cpad-pressed? (onin-game-pad self) up)) ;; og:preserve-this coop
        (sound-play-by-spec (static-sound-spec "beep" :fo-curve 1) (new-sound-id) (the-as vector #t))
        (set! (-> self wave-time) 0)
        0
        )
-      ((and *cheat-mode* (cpad-pressed? 0 down))
+      ((and *cheat-mode* (cpad-pressed? (onin-game-pad self) down)) ;; og:preserve-this coop
        (sound-play-by-spec (static-sound-spec "beep" :fo-curve 1) (new-sound-id) (the-as vector #t))
        (seekl! (-> self wave) 0 2)
        (set! (-> self wave-time) 0)
        0
        )
-      ((cpad-pressed? 0 triangle)
+      ((cpad-pressed? (onin-game-pad self) triangle) ;; og:preserve-this coop
        (onin-game-method-27 self 0)
        )
-      ((cpad-pressed? 0 circle)
+      ((cpad-pressed? (onin-game-pad self) circle) ;; og:preserve-this coop
        (onin-game-method-27 self 1)
        )
-      ((cpad-pressed? 0 x)
+      ((cpad-pressed? (onin-game-pad self) x) ;; og:preserve-this coop
        (onin-game-method-27 self 2)
        )
-      ((cpad-pressed? 0 square)
+      ((cpad-pressed? (onin-game-pad self) square) ;; og:preserve-this coop
        (onin-game-method-27 self 3)
        )
       )
-    (logclear!
-      (-> *cpad-list* cpads 0 button0-abs 0)
-      (pad-buttons up right down left l1 r1 triangle circle x square)
-      )
-    (logclear!
-      (-> *cpad-list* cpads 0 button0-rel 0)
-      (pad-buttons up right down left l1 r1 triangle circle x square)
-      )
+    (cpad-clear! (onin-game-pad self) up right down left l1 r1 triangle circle x square) ;; og:preserve-this coop
     )
   :code (behavior ((arg0 symbol))
     (ja-channel-set! 0)
@@ -2595,7 +2596,7 @@
         )
       ;; og:preserve-this give skill directly
       (#if PC_PORT
-          (send-event *target* 'get-pickup (pickup-type skill) (-> *FACT-bank* super-skill-inc))
+          (send-event (onin-game-user self) 'get-pickup (pickup-type skill) (-> *FACT-bank* super-skill-inc)) ;; og:preserve-this coop
           (script-eval '(birth-pickup ("pecker-npc-1" "head") skill FACT_SUPER_SKILL_INC flags (suck-in)))
           )
       (task-node-close! (game-task-node city-play-onin-game-skill))

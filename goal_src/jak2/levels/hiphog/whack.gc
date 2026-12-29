@@ -1659,6 +1659,7 @@
    (speech-time       time-frame)
    (speech-count      int32)
    (speech-last       int32                     4)
+   (coop-user        handle) ;; og:preserve-this coop
    )
   (:state-methods
     hide
@@ -1676,6 +1677,17 @@
     )
   )
 
+
+;; og:preserve-this coop: the player we grabbed keeps the controls even if the partner comes closer.
+(defun whack-a-metal-user ((this whack-a-metal))
+  (if (coop-active?) (the-as target (handle->process (-> this coop-user))) *target*)
+  )
+
+(defun whack-a-metal-pad ((this whack-a-metal))
+  (let ((user (whack-a-metal-user this)))
+    (if (and (coop-active?) user) (-> user control cpad number) 0)
+    )
+  )
 
 (defmethod deactivate ((this whack-a-metal))
   "Make a process dead, clean it up, remove it from the active pool, and return to dead pool."
@@ -1709,72 +1721,23 @@
   (if (or (-> this dizzy?) (>= (-> this miss-count) 20))
       (return (the-as integer -1))
       )
-  (let ((v0-0
-          (cond
-            ((logtest? (logior (logior (-> *cpad-list* cpads 0 button0-rel 0) (-> *cpad-list* cpads 0 button0-rel 1))
-                               (-> *cpad-list* cpads 0 button0-rel 2)
-                               )
-                       (pad-buttons up)
-                       )
-             0
-             )
-            ((logtest? (logior (logior (-> *cpad-list* cpads 0 button0-rel 0) (-> *cpad-list* cpads 0 button0-rel 1))
-                               (-> *cpad-list* cpads 0 button0-rel 2)
-                               )
-                       (pad-buttons right)
-                       )
-             1
-             )
-            ((logtest? (logior (logior (-> *cpad-list* cpads 0 button0-rel 0) (-> *cpad-list* cpads 0 button0-rel 1))
-                               (-> *cpad-list* cpads 0 button0-rel 2)
-                               )
-                       (pad-buttons down)
-                       )
-             2
-             )
-            ((logtest? (logior (logior (-> *cpad-list* cpads 0 button0-rel 0) (-> *cpad-list* cpads 0 button0-rel 1))
-                               (-> *cpad-list* cpads 0 button0-rel 2)
-                               )
-                       (pad-buttons left)
-                       )
-             3
-             )
-            ((logtest? (logior (logior (-> *cpad-list* cpads 0 button0-rel 0) (-> *cpad-list* cpads 0 button0-rel 1))
-                               (-> *cpad-list* cpads 0 button0-rel 2)
-                               )
-                       (pad-buttons triangle)
-                       )
-             4
-             )
-            ((logtest? (logior (logior (-> *cpad-list* cpads 0 button0-rel 0) (-> *cpad-list* cpads 0 button0-rel 1))
-                               (-> *cpad-list* cpads 0 button0-rel 2)
-                               )
-                       (pad-buttons circle)
-                       )
-             5
-             )
-            ((logtest? (logior (logior (-> *cpad-list* cpads 0 button0-rel 0) (-> *cpad-list* cpads 0 button0-rel 1))
-                               (-> *cpad-list* cpads 0 button0-rel 2)
-                               )
-                       (pad-buttons x)
-                       )
-             6
-             )
-            ((logtest? (logior (logior (-> *cpad-list* cpads 0 button0-rel 0) (-> *cpad-list* cpads 0 button0-rel 1))
-                               (-> *cpad-list* cpads 0 button0-rel 2)
-                               )
-                       (pad-buttons square)
-                       )
-             7
-             )
-            (else
-              -1
-              )
-            )
-          )
-        )
-    (logclear! (-> *cpad-list* cpads 0 button0-abs 0) (pad-buttons up right down left triangle circle x square))
-    (logclear! (-> *cpad-list* cpads 0 button0-rel 0) (pad-buttons up right down left triangle circle x square))
+  ;; og:preserve-this coop: all three frames of the button history belong to the same player.
+  (let* ((pad (whack-a-metal-pad this))
+         (cpad (-> *cpad-list* cpads pad))
+         (buttons (logior (logior (-> cpad button0-rel 0) (-> cpad button0-rel 1)) (-> cpad button0-rel 2)))
+         (v0-0 (cond
+                 ((logtest? buttons (pad-buttons up)) 0)
+                 ((logtest? buttons (pad-buttons right)) 1)
+                 ((logtest? buttons (pad-buttons down)) 2)
+                 ((logtest? buttons (pad-buttons left)) 3)
+                 ((logtest? buttons (pad-buttons triangle)) 4)
+                 ((logtest? buttons (pad-buttons circle)) 5)
+                 ((logtest? buttons (pad-buttons x)) 6)
+                 ((logtest? buttons (pad-buttons square)) 7)
+                 (else -1)
+                 ))
+         )
+    (cpad-clear! pad up right down left triangle circle x square)
     (dotimes (v1-57 4)
       (when (< (-> this slot-buffer v1-57) 0)
         (set! (-> this slot-buffer v1-57) v0-0)
@@ -2037,6 +2000,7 @@
     (while (or (not *target*) (not (process-grab? *target* #f)))
       (suspend)
       )
+    (set! (-> self coop-user) (process->handle *target*)) ;; og:preserve-this coop
     (send-event *target* 'draw #f)
     (go-virtual active #t)
     )
@@ -2098,10 +2062,12 @@
         )
       (send-event (handle->process (-> self hud-goal)) 'hide-and-die)
       (remove-setting! 'entity-name)
-      (if (and *target* (focus-test? *target* grabbed))
-          (process-release? *target*)
-          )
-      (send-event *target* 'draw #t)
+      (let ((user (whack-a-metal-user self))) ;; og:preserve-this coop
+        (if (and user (focus-test? user grabbed))
+            (process-release? user)
+            )
+        )
+      (send-event (whack-a-metal-user self) 'draw #t) ;; og:preserve-this coop
       (let ((v1-32 (-> self bopper)))
         (if v1-32
             (deactivate (-> v1-32 0))
@@ -2115,10 +2081,10 @@
     )
   :trans (behavior ()
     (cond
-      ((or (and *cheat-mode* (cpad-pressed? 0 l1)) (>= (-> self miss-count) 20))
+      ((or (and *cheat-mode* (cpad-pressed? (whack-a-metal-pad self) l1)) (>= (-> self miss-count) 20)) ;; og:preserve-this coop
        (go-virtual lose)
        )
-      ((or (and *cheat-mode* (cpad-pressed? 0 r1))
+      ((or (and *cheat-mode* (cpad-pressed? (whack-a-metal-pad self) r1)) ;; og:preserve-this coop
            (and (>= (-> self score) 1500.0) (not (task-node-closed? (game-task-node city-whack-resolution))))
            )
        (go-virtual win)
@@ -2129,14 +2095,7 @@
           (go-virtual attack (the-as int a0-10))
           )
       )
-    (logclear!
-      (-> *cpad-list* cpads 0 button0-abs 0)
-      (pad-buttons up right down left l1 r1 triangle circle x square)
-      )
-    (logclear!
-      (-> *cpad-list* cpads 0 button0-rel 0)
-      (pad-buttons up right down left l1 r1 triangle circle x square)
-      )
+    (cpad-clear! (whack-a-metal-pad self) up right down left l1 r1 triangle circle x square) ;; og:preserve-this coop
     )
   :code (behavior ((arg0 symbol))
     (let ((gp-0 (cond

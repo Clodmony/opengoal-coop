@@ -284,6 +284,8 @@
    (last-gun-hit-stage            int16)
    (gun-hits                      int16)
    (last-attack-id                uint32)
+   (coop-aim                       handle) ;; og:preserve-this coop
+   (coop-grab                      handle) ;; og:preserve-this coop
    )
   (:state-methods
     beaten

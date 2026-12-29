@@ -256,7 +256,7 @@
      )
     )
   (when (nonzero? (-> self neck))
-    (let ((a0-20 (the-as target (as-type *target* process-focusable))))
+    (let ((a0-20 (metalkor-aim self))) ;; og:preserve-this coop
       (if a0-20
           (target-set! (-> self neck) (get-trans a0-20 2))
           )
@@ -884,7 +884,7 @@
       )
     (set! (-> gp-0 timeout) (seconds 4))
     (vector<-cspace! (-> gp-0 pos) (joint-node metalkor-lod0-jg head))
-    (vector-! (-> gp-0 vel) (target-pos 0) (-> gp-0 pos))
+    (vector-! (-> gp-0 vel) (metalkor-aim-pos self) (-> gp-0 pos)) ;; og:preserve-this coop
     (vector-normalize! (-> gp-0 vel) 491520.0)
     (if (spawn-projectile metalkor-shot gp-0 self *default-dead-pool*)
         (+! (-> self shots-fired) 1)
@@ -1146,7 +1146,7 @@
         (s4-0 (new 'stack-no-clear 'vector))
         )
     (let ((s3-0 (new 'stack-no-clear 'vector)))
-      (set! (-> s3-0 quad) (-> (target-pos 0) quad))
+      (set! (-> s3-0 quad) (-> (metalkor-aim-pos self) quad)) ;; og:preserve-this coop
       (vector-! s4-0 s3-0 (-> self root trans))
       )
     (vector-flatten! s4-0 s4-0 (-> gp-0 vector 1))
@@ -1371,6 +1371,49 @@
   :code (the-as (function symbol object) sleep-code)
   )
 
+;; og:preserve-this coop: Kor flies past both players in the finale. Each view follows him,
+;; and we release exactly the players grabbed on entry to each of the three states.
+(defbehavior metalkor-finale-grab metalkor ((start symbol))
+  (cond
+    ((not (coop-active?))
+     (if start (process-grab? *target* #f) (process-release? *target*))
+     )
+    (else
+      (dotimes (i 2)
+        (cond
+          (start
+            (let ((user (coop-player-target i)))
+              (set! (-> self coop-grab i)
+                    (if (and user (not (focus-test? user dead teleporting)) (process-grab? user #f))
+                        (process->handle user)
+                        (the-as handle #f)
+                        )
+                    )
+              )
+            )
+          (else
+            (let ((user (handle->process (-> self coop-grab i))))
+              (when user (process-release? user))
+              )
+            )
+          )
+        )
+      )
+    )
+  (none)
+  )
+
+(defbehavior metalkor-finale-camera metalkor ((start symbol))
+  (send-event *camera* 'change-target (if start self #f))
+  (when (coop-active?)
+    (let ((prev (coop-switch-context (- 1 *coop-player*))))
+      (send-event *camera* 'change-target (if start self #f))
+      (coop-switch-context prev)
+      )
+    )
+  (none)
+  )
+
 (defstate explode (metalkor)
   :virtual #t
   :event (behavior ((proc process) (argc int) (message symbol) (block event-message-block))
@@ -1399,12 +1442,12 @@
       )
     )
   :enter (behavior ()
-    (process-grab? *target* #f)
+    (metalkor-finale-grab #t) ;; og:preserve-this coop
     (set-setting! 'entity-name "camera-271" 0.0 0)
-    (send-event *camera* 'change-target self)
+    (metalkor-finale-camera #t) ;; og:preserve-this coop
     )
   :exit (behavior ()
-    (process-release? *target*)
+    (metalkor-finale-grab #f) ;; og:preserve-this coop
     (let ((gp-0 (new 'stack-no-clear 'event-message-block)))
       (set! (-> gp-0 from) (process->ppointer self))
       (set! (-> gp-0 num-params) 1)
@@ -1429,7 +1472,7 @@
           )
       )
     (remove-setting! 'entity-name)
-    (send-event *camera* 'change-target #f)
+    (metalkor-finale-camera #f) ;; og:preserve-this coop
     )
   :trans (behavior ()
     (when (not (handle->process (-> self explode)))
@@ -1519,7 +1562,7 @@
 (defstate fly-to-ring (metalkor)
   :virtual #t
   :enter (behavior ()
-    (process-grab? *target* #f)
+    (metalkor-finale-grab #t) ;; og:preserve-this coop
     (set! (-> self been-to-entity) #f)
     (sound-play "nboss-hover" :id (-> self wing-sound) :position (-> self root trans))
     (set! (-> self wing-sound-playing) #t)
@@ -1542,7 +1585,7 @@
         )
       )
     (set-setting! 'entity-name "camera-272" 0.0 0)
-    (send-event *camera* 'change-target self)
+    (metalkor-finale-camera #t) ;; og:preserve-this coop
     (set! (-> self need-teleport) #f)
     (set-setting! 'teleport-on-entity-change 'abs #t 0)
     (if (nonzero? (-> self neck))
@@ -1553,7 +1596,7 @@
           )
     )
   :exit (behavior ()
-    (process-release? *target*)
+    (metalkor-finale-grab #f) ;; og:preserve-this coop
     (when (-> self wing-sound-playing)
       (sound-stop (-> self wing-sound))
       (set! (-> self wing-sound-playing) #f)
@@ -1561,7 +1604,7 @@
     (vector+float*! (-> self hit-ring-trans) (-> self hit-ring-trans) (-> self hit-ring-offset) 32768.0)
     (set! (-> self root trans quad) (-> self hit-ring-trans quad))
     (remove-setting! 'entity-name)
-    (send-event *camera* 'change-target #f)
+    (metalkor-finale-camera #f) ;; og:preserve-this coop
     (remove-setting! 'teleport-on-entity-change)
     (if (nonzero? (-> self neck))
         (set! (-> self neck flex-blend) 0.0)
@@ -1633,18 +1676,18 @@
     (#when PC_PORT
       (set! (-> *autosplit-info-jak2* kor-dead?) 1))
     (set-setting! 'music #f 0.0 0)
-    (process-grab? *target* #f)
+    (metalkor-finale-grab #t) ;; og:preserve-this coop
     (set-setting! 'entity-name "camera-272" 0.0 0)
     (remove-setting! 'point-of-interest)
-    (send-event *camera* 'change-target self)
+    (metalkor-finale-camera #t) ;; og:preserve-this coop
     (if (nonzero? (-> self neck))
         (set! (-> self neck flex-blend) 0.0)
         )
     )
   :exit (behavior ()
-    (process-release? *target*)
+    (metalkor-finale-grab #f) ;; og:preserve-this coop
     (remove-setting! 'entity-name)
-    (send-event *camera* 'change-target #f)
+    (metalkor-finale-camera #f) ;; og:preserve-this coop
     )
   :trans (behavior ()
     (cond
@@ -1859,7 +1902,7 @@
         )
     (let ((s5-0 (new 'stack-no-clear 'vector)))
       (set! (-> s5-0 quad) (-> self root trans quad))
-      (let ((sv-864 (target-pos 0)))
+      (let ((sv-864 (metalkor-aim-pos self))) ;; og:preserve-this coop
         (metalkor-face-to-vector sv-864 546.13336 0.005)
         (when (and (nonzero? (-> self previous-flat-travel-long-timer))
                    (>= (+ (current-time) (seconds -1.2)) (-> self previous-flat-travel-long-timer))
@@ -2108,6 +2151,7 @@
   :virtual #t
   :event metalkor-handler
   :enter (behavior ()
+    (set! (-> self coop-aim) (process->handle *target*)) ;; og:preserve-this coop
     (set-time! (-> self state-time))
     )
   :trans (behavior ()
@@ -2115,7 +2159,7 @@
       ((time-elapsed? (-> self state-time) (seconds 4))
        (go-virtual chase-target)
        )
-      ((< (square 57344.0) (vector-vector-xz-distance-squared (-> self root trans) (target-pos 0)))
+      ((< (square 57344.0) (vector-vector-xz-distance-squared (-> self root trans) (metalkor-aim-pos self))) ;; og:preserve-this coop
        )
       ((or (< (-> self last-close-attack) -1) (and (< (-> self last-close-attack) 2) (< (rand-float-gen) 0.5)))
        (set! (-> self last-close-attack) (max 1 (+ (-> self last-close-attack) 1)))
@@ -2140,6 +2184,7 @@
   :virtual #t
   :event metalkor-handler
   :enter (behavior ()
+    (set! (-> self coop-aim) (process->handle *target*)) ;; og:preserve-this coop
     (set-time! (-> self state-time))
     (set! (-> self shots-fired) 0)
     (set! (-> self current-nav-poly)
@@ -2200,6 +2245,7 @@
   :virtual #t
   :event metalkor-handler
   :enter (behavior ()
+    (set! (-> self coop-aim) (process->handle *target*)) ;; og:preserve-this coop
     (set-time! (-> self state-time))
     (set! (-> self current-nav-poly)
           (cloest-point-on-mesh (-> self nav) (-> self root trans) (-> self root trans) (-> self current-nav-poly))
@@ -2290,6 +2336,7 @@
   :virtual #t
   :event metalkor-handler
   :enter (behavior ()
+    (set! (-> self coop-aim) (the-as handle #f)) ;; og:preserve-this coop
     (set-time! (-> self shoot-timer))
     (set! (-> self shots-fired) 0)
     (set! (-> self wave-timer) 0)
@@ -2393,6 +2440,10 @@
        (set! (-> self launching-flitters) #t)
        )
       )
+    ;; og:preserve-this coop: acquire at wind-up, release only after the last shot of the volley.
+    (when (and (coop-active?) (= (-> self coop-aim) #f) (time-elapsed? (-> self shoot-timer) (seconds 3.75)))
+      (set! (-> self coop-aim) (process->handle *target*))
+      )
     (rotate-and-update-hang-anim)
     (if (and (< 10922.667 (-> self target-angle))
              (not (time-elapsed? (-> self shoot-timer) (seconds 3.75)))
@@ -2443,6 +2494,9 @@
                  )
          (set-time! (-> self shoot-timer))
          (metalkor-shoot-projectile)
+         (when (zero? (mod (-> self shots-fired) (-> self stage))) ;; og:preserve-this coop
+           (set! (-> self coop-aim) (the-as handle #f))
+           )
          (set-nestb-purple! (fmax 1.0 (get-nestb-purple)))
          (metalkor-ja-float-stop metalkor-hang-pre-shot-ja)
          (ja-channel-push! 1 (seconds 0.05))

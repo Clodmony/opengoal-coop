@@ -338,7 +338,14 @@
     )
   :trans (behavior ()
     (let ((v1-1 (squid-method-42 self (new 'stack-no-clear 'vector))))
-      (when (< 2560000.0 (-> v1-1 z))
+      ;; og:preserve-this coop: either player can round the corner first.
+      (when (or (< 2560000.0 (-> v1-1 z))
+                (and (coop-active?)
+                     (let ((other (coop-player-target (- 1 *coop-player*))))
+                       (and other (not (focus-test? other dead teleporting)) (< 2560000.0 (-> (get-trans other 3) z)))
+                       )
+                     )
+                )
         (vector-reset! (-> self residual-velocity))
         (set! (-> self stage-2-go-status) 2)
         (go-virtual fire-whirlwind)
@@ -474,6 +481,7 @@
   :virtual #t
   :event squid-handler
   :enter (behavior ()
+    (set! (-> self coop-grab) (the-as handle #f)) ;; og:preserve-this coop
     (set-time! (-> self state-time))
     (set! (-> self traj-timer) (+ (current-time) (the int (* 300.0 (rand-vu-float-range 0.25 0.5)))))
     (set! (-> self traj initial-position quad) (-> self trans quad))
@@ -487,7 +495,10 @@
          )
         (else
           (set-setting! 'music #f 0.0 0)
-          (process-grab? *target* #f)
+          ;; og:preserve-this coop: only the last flight grabs a player.
+          (let ((user (squid-aim self)))
+            (if (and user (process-grab? user #f)) (set! (-> self coop-grab) (process->handle user)))
+            )
           (get-point-at-percent-along-path! (-> self third-path) (-> self traj-dest) 0.0 'interp)
           (send-event (handle->process (-> self hud)) 'hide-and-die)
           )
@@ -498,7 +509,10 @@
     (ja :group! squid-damaged-ja :num! min)
     )
   :exit (behavior ()
-    (process-release? *target*)
+    ;; og:preserve-this coop
+    (let ((user (if (coop-active?) (handle->process (-> self coop-grab)) *target*)))
+      (when user (process-release? user))
+      )
     (set! (-> self tentacle-base-rotation-speed target) 0.0)
     (when (-> self spin-sound-playing)
       (sound-stop (-> self spin-sound))
@@ -585,7 +599,7 @@
     )
   :trans (behavior ()
     (if (and (zero? (-> self hit-points))
-             (or (not *target*) (not (logtest? (-> *target* focus-status) (focus-status dead))))
+             (or (not *target*) (not (focus-test? (squid-aim self) dead))) ;; og:preserve-this coop
              )
         (go-virtual pre-flee)
         )
@@ -755,7 +769,7 @@
     )
   :trans (behavior ()
     (if (and (zero? (-> self hit-points))
-             (or (not *target*) (not (logtest? (-> *target* focus-status) (focus-status dead))))
+             (or (not *target*) (not (focus-test? (squid-aim self) dead))) ;; og:preserve-this coop
              )
         (go-virtual pre-flee)
         )
@@ -779,6 +793,7 @@
   :virtual #t
   :event squid-handler
   :enter (behavior ()
+    (set! (-> self coop-aim) (process->handle *target*)) ;; og:preserve-this coop
     (squid-talker 'headbutting)
     (set-time! (-> self state-time))
     (set-time! (-> self traj-timer))
@@ -786,6 +801,7 @@
     (set! (-> self can-play-squid-boost) #t)
     )
   :exit (behavior ()
+    (set! (-> self coop-aim) (the-as handle #f)) ;; og:preserve-this coop
     (sound-play "squid-rush-end")
     (set-time! (-> self rush-end-time))
     (when (ja-group? squid-shields-idle-ja)
@@ -799,7 +815,7 @@
     )
   :trans (behavior ()
     (if (and (zero? (-> self hit-points))
-             (or (not *target*) (not (logtest? (-> *target* focus-status) (focus-status dead))))
+             (or (not *target*) (not (focus-test? (squid-aim self) dead))) ;; og:preserve-this coop
              )
         (go-virtual pre-flee)
         )
@@ -917,6 +933,7 @@
   :virtual #t
   :event squid-handler
   :enter (behavior ()
+    (set! (-> self coop-aim) (process->handle *target*)) ;; og:preserve-this coop
     (squid-talker 'shooting)
     (set-time! (-> self state-time))
     (set! (-> self stop-shooting) #f)
@@ -927,6 +944,7 @@
       )
     )
   :exit (behavior ()
+    (set! (-> self coop-aim) (the-as handle #f)) ;; og:preserve-this coop
     (set! (-> self tentacle-base-rotation-speed target) 0.0)
     (dotimes (gp-0 6)
       (send-event (handle->process (-> self tentacles gp-0)) 'set-stretch-vel 0.7)
@@ -934,7 +952,7 @@
     )
   :trans (behavior ()
     (if (and (zero? (-> self hit-points))
-             (or (not *target*) (not (logtest? (-> *target* focus-status) (focus-status dead))))
+             (or (not *target*) (not (focus-test? (squid-aim self) dead))) ;; og:preserve-this coop
              )
         (go-virtual pre-flee)
         )
@@ -1039,6 +1057,7 @@
   :virtual #t
   :event squid-handler
   :enter (behavior ()
+    (set! (-> self coop-aim) (process->handle *target*)) ;; og:preserve-this coop
     (squid-talker 'shooting)
     (set! (-> self state-time) 0)
     (set! (-> self stop-shooting) #f)
@@ -1048,13 +1067,14 @@
       )
     )
   :exit (behavior ()
+    (set! (-> self coop-aim) (the-as handle #f)) ;; og:preserve-this coop
     (dotimes (gp-0 6)
       (send-event (handle->process (-> self tentacles gp-0)) 'set-stretch-vel 0.7)
       )
     )
   :trans (behavior ()
     (if (and (zero? (-> self hit-points))
-             (or (not *target*) (not (logtest? (-> *target* focus-status) (focus-status dead))))
+             (or (not *target*) (not (focus-test? (squid-aim self) dead))) ;; og:preserve-this coop
              )
         (go-virtual pre-flee)
         )
@@ -1213,6 +1233,7 @@
   :virtual #t
   :event squid-handler
   :enter (behavior ()
+    (set! (-> self coop-aim) (process->handle *target*)) ;; og:preserve-this coop
     (squid-talker 'shooting)
     (set! (-> self state-time) 0)
     (set! (-> self stop-shooting) #f)
@@ -1236,13 +1257,14 @@
       )
     )
   :exit (behavior ()
+    (set! (-> self coop-aim) (the-as handle #f)) ;; og:preserve-this coop
     (dotimes (gp-0 6)
       (send-event (handle->process (-> self tentacles gp-0)) 'set-stretch-vel 0.7)
       )
     )
   :trans (behavior ()
     (if (and (zero? (-> self hit-points))
-             (or (not *target*) (not (logtest? (-> *target* focus-status) (focus-status dead))))
+             (or (not *target*) (not (focus-test? (squid-aim self) dead))) ;; og:preserve-this coop
              )
         (go-virtual pre-flee)
         )
@@ -1392,7 +1414,7 @@
     (squid-talker 'general)
     (cond
       ((and (zero? (-> self hit-points))
-            (or (not *target*) (not (logtest? (-> *target* focus-status) (focus-status dead))))
+            (or (not *target*) (not (focus-test? (squid-aim self) dead))) ;; og:preserve-this coop
             )
        (go-virtual pre-flee)
        )

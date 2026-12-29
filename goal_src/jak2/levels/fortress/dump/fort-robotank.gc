@@ -383,7 +383,7 @@
               )
           )
         (cpad-set-buzz!
-          (-> *cpad-list* cpads 0)
+          (coop-player-cpad) ;; og:preserve-this coop
           1
           (the int (* 255.0 (* 0.49 f26-0)))
           (the-as time-frame (max 45 (the int (/ f30-2 4))))

@@ -13,12 +13,13 @@
 ;; definition for method 25 of type pov-camera
 (defmethod abort? pov-camera ((obj pov-camera))
   (when (or (and (>= (- (-> self clock frame-counter) (-> obj debounce-start-time)) (seconds 0.2))
-                 (cpad-pressed? 0 triangle)
+                 (or (cpad-pressed? 0 triangle) (and (coop-active?) (cpad-pressed? 1 triangle))) ;; og:preserve-this coop
                  )
             (logtest? (-> obj flags) (pov-camera-flag allow-abort))
             )
     (logclear! (-> *cpad-list* cpads 0 button0-abs 0) (pad-buttons triangle))
     (logclear! (-> *cpad-list* cpads 0 button0-rel 0) (pad-buttons triangle))
+    (when (coop-active?) (cpad-clear! 1 triangle)) ;; og:preserve-this coop
     (when (logtest? (-> obj flags) (pov-camera-flag notify-of-abort))
       (send-event (handle->process (-> obj notify-handle)) 'notify 'abort-request)
       #t

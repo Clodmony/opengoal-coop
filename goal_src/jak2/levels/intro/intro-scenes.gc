@@ -2172,7 +2172,7 @@
                      ()
                      (talker-spawn-func (-> *talker-speech* 123) self (target-pos 0) (the-as region #f))
                      (suspend-for (seconds 5)
-                       (if (cpad-pressed? 0 square)
+                       (if (or (cpad-pressed? 0 square) (and (coop-active?) (cpad-pressed? 1 square))) ;; og:preserve-this coop
                            (return #f)
                            )
                        )

@@ -2226,7 +2226,7 @@
                       )
                     )
                   (when (< f30-0 122880.0)
-                    (cpad-set-buzz! (-> *cpad-list* cpads 0) 1 (the int (* 255.0 (- 1.0 (/ f30-0 (meters 30))))) (seconds 0.2))
+                    (cpad-set-buzz! (coop-player-cpad) 1 (the int (* 255.0 (- 1.0 (/ f30-0 (meters 30))))) (seconds 0.2)) ;; og:preserve-this coop
                     (activate!
                       *camera-smush-control*
                       (lerp-scale 1638.4 0.0 f30-0 0.0 122880.0)

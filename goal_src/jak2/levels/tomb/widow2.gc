@@ -12,7 +12,7 @@
   (let ((t9-0 (method-of-type projectile deal-damage!)))
     (when (t9-0 this arg0 arg1)
       (set! (-> this hit-actor?) #t)
-      (if (= arg0 *target*)
+      (if (or (= arg0 *target*) (and (coop-active?) arg0 (type? arg0 target))) ;; og:preserve-this coop
           (send-event (ppointer->process (-> this parent)) 'shot-hit-target)
           )
       #t
@@ -272,6 +272,7 @@
   (set! (-> this attack-from-high-deg) #f)
   (set! (-> this which-gun) 0)
   (set! (-> this which-pod) 0)
+  (set! (-> this coop-aim) (the-as handle #f)) ;; og:preserve-this coop
   (set! (-> this bomb-hits) 0)
   (set! (-> this flying) #f)
   (set! (-> this previous-anim) 0)

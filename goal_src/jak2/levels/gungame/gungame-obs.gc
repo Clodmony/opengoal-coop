@@ -49,6 +49,7 @@
    (egg-count               int32)
    (medal                   int32)
    (gui-id                  sound-id)
+   (coop-shooter            int32) ;; og:preserve-this coop
    )
   (:state-methods
     wait
@@ -265,7 +266,7 @@
     (while (nonzero? (get-status *gui-control* (-> self last-sound-id)))
       (suspend)
       )
-    (until (cpad-pressed? 0 r1)
+    (until (cpad-pressed? (coop-pad) r1) ;; og:preserve-this coop (the tutorial checks this player's gun)
       (render-text self (text-id gungame-tutorial-fire-button))
       (suspend)
       )
@@ -341,6 +342,42 @@
     )
   )
 
+;; og:preserve-this coop: the manager has no position. Test the door in the context
+;; of the player who pressed the button. A prompt or walk-in needs no button.
+(defbehavior training-at-door? training-manager ((door process-tree) (event event-message-block) (buttons pad-buttons))
+  (dotimes (i (if (coop-active?) 2 1))
+    (when (or (zero? buttons) (logtest? (cpad-pressed i) buttons))
+      (let* ((prev (if (coop-active?) (coop-switch-context i) -1))
+             (inside (and (or (not (coop-active?)) (and *target* (not (focus-test? *target* dead teleporting))))
+                          (send-event-function door event)))
+             )
+        (when (>= prev 0) (coop-switch-context prev))
+        (when inside
+          (when (zero? (-> self start-time)) (set! (-> self coop-shooter) i))
+          (return #t)
+          )
+        )
+      )
+    )
+  #f
+  )
+
+(defbehavior training-near-door? training-manager ((door process-tree) (event event-message-block))
+  (training-at-door? door event (pad-buttons))
+  )
+
+(defbehavior training-confirm-at-door? training-manager ((door process-tree) (event event-message-block))
+  (training-at-door? door event (pad-buttons confirm))
+  )
+
+(defbehavior training-square-at-door? training-manager ((door process-tree) (event event-message-block))
+  (training-at-door? door event (pad-buttons square))
+  )
+
+(defun training-shooter ((this training-manager))
+  (if (and (coop-active?) (= (-> this coop-shooter) 1) (coop-player-target 1)) (coop-player-target 1) *target*)
+  )
+
 (defstate red-training (training-manager)
   :virtual #t
   :enter (behavior ()
@@ -352,12 +389,12 @@
     )
   :trans (behavior ()
     (when (and (zero? (-> self start-time))
-               (or (and (cpad-pressed? 0 confirm) (let ((a1-0 (new 'stack-no-clear 'event-message-block)))
+               (or (and (or (cpad-pressed? 0 confirm) (and (coop-active?) (cpad-pressed? 1 confirm))) (let ((a1-0 (new 'stack-no-clear 'event-message-block))) ;; og:preserve-this coop
                                                     (set! (-> a1-0 from) (process->ppointer self))
                                                     (set! (-> a1-0 num-params) 1)
                                                     (set! (-> a1-0 message) 'player-in-open-area?)
                                                     (set! (-> a1-0 param 0) (the-as uint #f))
-                                                    (let ((t9-0 send-event-function)
+                                                    (let ((t9-0 training-confirm-at-door?) ;; og:preserve-this coop
                                                           (v1-11 (-> self actor-group 1 data 0 actor))
                                                           )
                                                       (t9-0
@@ -374,7 +411,7 @@
                      (set! (-> a1-1 num-params) 1)
                      (set! (-> a1-1 message) 'player-in-open-area?)
                      (set! (-> a1-1 param 0) (the-as uint #t))
-                     (let ((t9-1 send-event-function)
+                     (let ((t9-1 training-near-door?) ;; og:preserve-this coop
                            (v1-20 (-> self actor-group 1 data 0 actor))
                            )
                        (t9-1
@@ -403,14 +440,12 @@
             )
           )
         )
-      (logclear! (-> *cpad-list* cpads 0 button0-abs 0) (pad-buttons circle x confirm))
-      (logclear! (-> *cpad-list* cpads 0 button0-rel 0) (pad-buttons circle x confirm))
+      (cpad-clear! (-> self coop-shooter) circle x confirm) ;; og:preserve-this coop
       (set! (-> self end-door) (the-as uint 1))
       (set! (-> self course) *red-training-path-global-info*)
       (training-manager-method-24 self)
       (training-manager-method-23 self *gungame-red-crates-pos*)
-      (logclear! (-> *cpad-list* cpads 0 button0-abs 0) (pad-buttons circle x confirm))
-      (logclear! (-> *cpad-list* cpads 0 button0-rel 0) (pad-buttons circle x confirm))
+      (cpad-clear! (-> self coop-shooter) circle x confirm) ;; og:preserve-this coop
       (let ((a1-4 (new 'stack-no-clear 'event-message-block)))
         (set! (-> a1-4 from) (process->ppointer self))
         (set! (-> a1-4 num-params) 1)
@@ -461,7 +496,7 @@
            (set! (-> a1-1 num-params) 1)
            (set! (-> a1-1 message) 'player-in-open-area?)
            (set! (-> a1-1 param 0) (the-as uint #f))
-           (let ((t9-2 send-event-function)
+           (let ((t9-2 training-near-door?) ;; og:preserve-this coop
                  (v1-17 (-> self actor-group 1 data 0 actor))
                  )
              (if (t9-2
@@ -504,13 +539,13 @@
     '()
     )
   :trans (behavior ()
-    (when (and (zero? (-> self start-time)) (cpad-pressed? 0 confirm))
+    (when (and (zero? (-> self start-time)) (or (cpad-pressed? 0 confirm) (and (coop-active?) (cpad-pressed? 1 confirm)))) ;; og:preserve-this coop
       (let ((a1-3 (new 'stack-no-clear 'event-message-block)))
         (set! (-> a1-3 from) (process->ppointer self))
         (set! (-> a1-3 num-params) 1)
         (set! (-> a1-3 message) 'player-in-open-area?)
         (set! (-> a1-3 param 0) (the-as uint #f))
-        (let ((t9-0 send-event-function)
+        (let ((t9-0 training-confirm-at-door?) ;; og:preserve-this coop
               (v1-9 (-> self actor-group 1 data 1 actor))
               )
           (when (t9-0
@@ -519,8 +554,7 @@
                       )
                   a1-3
                   )
-            (logclear! (-> *cpad-list* cpads 0 button0-abs 0) (pad-buttons circle x confirm))
-            (logclear! (-> *cpad-list* cpads 0 button0-rel 0) (pad-buttons circle x confirm))
+            (cpad-clear! (-> self coop-shooter) circle x confirm) ;; og:preserve-this coop
             (set! (-> self end-door) (the-as uint 0))
             (set! (-> self course) *yellow-training-path-global-info*)
             (training-manager-method-24 self)
@@ -577,7 +611,7 @@
            (set! (-> a1-2 num-params) 1)
            (set! (-> a1-2 message) 'player-in-open-area?)
            (set! (-> a1-2 param 0) (the-as uint #f))
-           (let ((t9-4 send-event-function)
+           (let ((t9-4 training-near-door?) ;; og:preserve-this coop
                  (v1-21 (-> self actor-group 1 data 1 actor))
                  )
              (if (t9-4
@@ -624,13 +658,13 @@
     (if (task-node-open? (game-task-node city-yellow-gun-training-introduction))
         (go-virtual yellow-training-intro)
         )
-    (when (and (zero? (-> self start-time)) (cpad-pressed? 0 confirm))
+    (when (and (zero? (-> self start-time)) (or (cpad-pressed? 0 confirm) (and (coop-active?) (cpad-pressed? 1 confirm)))) ;; og:preserve-this coop
       (let ((a1-3 (new 'stack-no-clear 'event-message-block)))
         (set! (-> a1-3 from) (process->ppointer self))
         (set! (-> a1-3 num-params) 1)
         (set! (-> a1-3 message) 'player-in-open-area?)
         (set! (-> a1-3 param 0) (the-as uint #f))
-        (let ((t9-2 send-event-function)
+        (let ((t9-2 training-confirm-at-door?) ;; og:preserve-this coop
               (v1-14 (-> self actor-group 1 data 0 actor))
               )
           (cond
@@ -646,8 +680,7 @@
              (set! (-> self course) *red-training-path-global-info*)
              (training-manager-method-24 self)
              (training-manager-method-23 self *gungame-red-crates-pos*)
-             (logclear! (-> *cpad-list* cpads 0 button0-abs 0) (pad-buttons circle x confirm))
-             (logclear! (-> *cpad-list* cpads 0 button0-rel 0) (pad-buttons circle x confirm))
+             (cpad-clear! (-> self coop-shooter) circle x confirm) ;; og:preserve-this coop
              (let ((a1-5 (new 'stack-no-clear 'event-message-block)))
                (set! (-> a1-5 from) (process->ppointer self))
                (set! (-> a1-5 num-params) 1)
@@ -671,7 +704,7 @@
                (set! (-> a1-6 num-params) 1)
                (set! (-> a1-6 message) 'player-in-open-area?)
                (set! (-> a1-6 param 0) (the-as uint #f))
-               (let ((t9-7 send-event-function)
+               (let ((t9-7 training-confirm-at-door?) ;; og:preserve-this coop
                      (v1-47 (-> self actor-group 1 data 1 actor))
                      )
                  (and (t9-7
@@ -688,8 +721,7 @@
              (set! (-> self course) *yellow-training-path-global-info*)
              (training-manager-method-24 self)
              (training-manager-method-23 self *gungame-yellow-crates-pos*)
-             (logclear! (-> *cpad-list* cpads 0 button0-abs 0) (pad-buttons circle x confirm))
-             (logclear! (-> *cpad-list* cpads 0 button0-rel 0) (pad-buttons circle x confirm))
+             (cpad-clear! (-> self coop-shooter) circle x confirm) ;; og:preserve-this coop
              (let ((a1-8 (new 'stack-no-clear 'event-message-block)))
                (set! (-> a1-8 from) (process->ppointer self))
                (set! (-> a1-8 num-params) 1)
@@ -712,7 +744,7 @@
           )
         )
       )
-    (when (and (zero? (-> self start-time)) (cpad-pressed? 0 square))
+    (when (and (zero? (-> self start-time)) (or (cpad-pressed? 0 square) (and (coop-active?) (cpad-pressed? 1 square)))) ;; og:preserve-this coop
       (cond
         ((and (logtest? (-> *game-info* secrets) (game-secrets gungame-blue))
               (let ((a1-9 (new 'stack-no-clear 'event-message-block)))
@@ -720,7 +752,7 @@
                 (set! (-> a1-9 num-params) 1)
                 (set! (-> a1-9 message) 'player-in-open-area?)
                 (set! (-> a1-9 param 0) (the-as uint #f))
-                (let ((t9-12 send-event-function)
+                (let ((t9-12 training-square-at-door?) ;; og:preserve-this coop
                       (v1-86 (-> self actor-group 1 data 0 actor))
                       )
                   (t9-12
@@ -736,8 +768,7 @@
          (set! (-> self course) *blue-training-path-global-info*)
          (training-manager-method-24 self)
          (training-manager-method-23 self *gungame-blue-crates-pos*)
-         (logclear! (-> *cpad-list* cpads 0 button0-abs 0) (pad-buttons square))
-         (logclear! (-> *cpad-list* cpads 0 button0-rel 0) (pad-buttons square))
+         (cpad-clear! (-> self coop-shooter) square) ;; og:preserve-this coop
          (let ((a1-11 (new 'stack-no-clear 'event-message-block)))
            (set! (-> a1-11 from) (process->ppointer self))
            (set! (-> a1-11 num-params) 1)
@@ -762,7 +793,7 @@
                 (set! (-> a1-12 num-params) 1)
                 (set! (-> a1-12 message) 'player-in-open-area?)
                 (set! (-> a1-12 param 0) (the-as uint #f))
-                (let ((t9-16 send-event-function)
+                (let ((t9-16 training-square-at-door?) ;; og:preserve-this coop
                       (v1-120 (-> self actor-group 1 data 1 actor))
                       )
                   (t9-16
@@ -778,8 +809,7 @@
          (set! (-> self course) *peace-training-path-global-info*)
          (training-manager-method-24 self)
          (training-manager-method-23 self *gungame-peace-crates-pos*)
-         (logclear! (-> *cpad-list* cpads 0 button0-abs 0) (pad-buttons square))
-         (logclear! (-> *cpad-list* cpads 0 button0-rel 0) (pad-buttons square))
+         (cpad-clear! (-> self coop-shooter) square) ;; og:preserve-this coop
          (let ((a1-14 (new 'stack-no-clear 'event-message-block)))
            (set! (-> a1-14 from) (process->ppointer self))
            (set! (-> a1-14 num-params) 1)
@@ -827,7 +857,7 @@
         (set! (-> a1-1 num-params) 1)
         (set! (-> a1-1 message) 'player-in-open-area?)
         (set! (-> a1-1 param 0) (the-as uint #f))
-        (let ((t9-3 send-event-function))
+        (let ((t9-3 training-near-door?)) ;; og:preserve-this coop
           (let ((v1-17 (-> self actor-group 1 data 0 actor)))
             (b! (not v1-17) cfg-11 :delay (set! a0-3 #f))
             (set! a0-3 (-> v1-17 extra process))
@@ -854,7 +884,7 @@
         (set! (-> a1-4 num-params) 1)
         (set! (-> a1-4 message) 'player-in-open-area?)
         (set! (-> a1-4 param 0) (the-as uint #f))
-        (let ((t9-7 send-event-function))
+        (let ((t9-7 training-near-door?)) ;; og:preserve-this coop
           (let ((v1-35 (-> self actor-group 1 data 1 actor)))
             (b! (not v1-35) cfg-23 :delay (set! a0-7 #f))
             (set! a0-7 (-> v1-35 extra process))
@@ -1132,7 +1162,7 @@
          )
        (set-setting! 'features 'clear 0.0 (game-feature gun-red gun-blue gun-dark))
        (if (!= (-> *game-info* gun-type) (pickup-type eco-yellow))
-           (send-event *target* 'change-mode 'gun #f (pickup-type eco-yellow))
+           (send-event (training-shooter self) 'change-mode 'gun #f (pickup-type eco-yellow)) ;; og:preserve-this coop
            )
        )
       ((= (-> self course) *red-training-path-global-info*)
@@ -1148,7 +1178,7 @@
          )
        (set-setting! 'features 'clear 0.0 (game-feature gun-yellow gun-blue gun-dark))
        (if (!= (-> *game-info* gun-type) (pickup-type eco-red))
-           (send-event *target* 'change-mode 'gun #f (pickup-type eco-red))
+           (send-event (training-shooter self) 'change-mode 'gun #f (pickup-type eco-red)) ;; og:preserve-this coop
            )
        )
       ((= (-> self course) *blue-training-path-global-info*)
@@ -1159,7 +1189,7 @@
        (set! (-> *game-info* goal) 4000.0)
        (set-setting! 'features 'clear 0.0 (game-feature gun-yellow gun-red gun-dark))
        (if (!= (-> *game-info* gun-type) (pickup-type eco-blue))
-           (send-event *target* 'change-mode 'gun #f (pickup-type eco-blue))
+           (send-event (training-shooter self) 'change-mode 'gun #f (pickup-type eco-blue)) ;; og:preserve-this coop
            )
        )
       ((= (-> self course) *peace-training-path-global-info*)
@@ -1494,7 +1524,7 @@
                                        (set! (-> a1-37 num-params) 1)
                                        (set! (-> a1-37 message) 'player-in-open-area?)
                                        (set! (-> a1-37 param 0) (the-as uint #t))
-                                       (let ((t9-47 send-event-function)
+                                       (let ((t9-47 training-near-door?) ;; og:preserve-this coop
                                              (v1-176 (-> self actor-group 1 data (-> self end-door) actor))
                                              )
                                          (or (t9-47
@@ -1556,7 +1586,7 @@
           )
         ;; og:preserve-this give skill directly
         (#when PC_PORT
-          (send-event *target* 'get-pickup (pickup-type skill) (* (the float (-> self egg-count)) (-> *FACT-bank* super-skill-inc))))
+          (send-event (training-shooter self) 'get-pickup (pickup-type skill) (* (the float (-> self egg-count)) (-> *FACT-bank* super-skill-inc)))) ;; og:preserve-this coop
         (go-virtual end-course)
         )
       )

@@ -257,13 +257,34 @@
   arg0
   )
 
+;; og:preserve-this coop: keep one player through a burst. If they die, take the survivor.
+(defun widow-aim ((this widow))
+  (when (coop-active?)
+    (let ((aim (the-as target (handle->process (-> this coop-aim)))))
+      (when (and aim (not (focus-test? aim dead teleporting))) (return aim))
+      (set! aim *target*)
+      (when (or (not aim) (focus-test? aim dead teleporting))
+        (set! aim (coop-player-target (- 1 *coop-player*)))
+        )
+      (when (and aim (not (focus-test? aim dead teleporting)))
+        (if (!= (-> this coop-aim) #f) (set! (-> this coop-aim) (process->handle aim)))
+        (return aim)
+        )
+      )
+    )
+  *target*
+  )
+
 (defbehavior widow-calc-target-position widow ((arg0 vector))
-  (let ((s5-1 (vector-! (new 'stack-no-clear 'vector) (-> self circle-center) (target-pos 0))))
+  ;; og:preserve-this coop
+  (let* ((aim (widow-aim self))
+         (s5-1 (vector-! (new 'stack-no-clear 'vector) (-> self circle-center) (if aim (-> aim control trans) (target-pos 0))))
+         )
     (set! (-> arg0 x) 184320.0)
     (set! (-> arg0 y) 10240.0)
     (set! (-> s5-1 y) 0.0)
     (vector-normalize! s5-1 1.0)
-    (if (and *target* (< (cos 18204.445) (-> s5-1 z)))
+    (if (and aim (< (cos 18204.445) (-> s5-1 z))) ;; og:preserve-this coop
         (set! (-> arg0 z) (* 11.780972 (fmax -16438.613 (fmin 16438.613 (asin (-> s5-1 x))))))
         (set! (-> arg0 z) 0.0)
         )
@@ -899,7 +920,7 @@
 (defbehavior widow-kaboom-check widow ((arg0 symbol))
   (if (and arg0
            (>= (-> self bomb-hits) 4)
-           (or (not *target*) (not (logtest? (-> *target* focus-status) (focus-status dead))))
+           (or (not *target*) (not (focus-test? (widow-aim self) dead))) ;; og:preserve-this coop
            )
       (go-virtual kaboom)
       )
@@ -951,11 +972,19 @@
     (ja-channel-push! 1 (seconds 0.03))
     (ja :group! (-> self draw art-group data 38) :num! min)
     (setup-masks (-> self draw) 2 128)
-    (process-grab? *target* #f)
+    ;; og:preserve-this coop
+    (let ((user (widow-aim self)))
+      (set! (-> self coop-grab)
+            (if (and user (process-grab? user #f)) (process->handle user) (the-as handle #f))
+            )
+      )
     (none)
     )
   :exit (behavior ()
-    (process-release? *target*)
+    ;; og:preserve-this coop
+    (let ((user (if (coop-active?) (handle->process (-> self coop-grab)) *target*)))
+      (when user (process-release? user))
+      )
     (let ((v1-2 (-> self entity extra perm)))
       (logior! (-> v1-2 status) (entity-perm-status bit-5))
       (let ((v0-1 0))
@@ -994,6 +1023,7 @@
   :virtual #t
   :event widow-handler
   :enter (behavior ()
+    (set! (-> self coop-aim) (process->handle *target*)) ;; og:preserve-this coop
     (set! (-> self osc target y) -122880.0)
     (set! (-> self attack-from-high-deg) (not (-> self attack-from-high-deg)))
     (set! (-> self flying) #t)
@@ -1425,6 +1455,7 @@
 (defstate hover-seek-under-stage-3 (widow)
   :event widow-handler
   :enter (behavior ()
+    (set! (-> self coop-aim) (process->handle *target*)) ;; og:preserve-this coop
     (set! (-> self osc target x) 135168.0)
     (set! (-> self flying) #t)
     (set! (-> self state-time) (current-time))
@@ -1457,6 +1488,7 @@
   :virtual #t
   :event widow-handler
   :enter (behavior ()
+    (set! (-> self coop-aim) (process->handle *target*)) ;; og:preserve-this coop
     (widow-leave-perch-talker)
     (set! (-> self state-time) (current-time))
     (ja-channel-push! 1 (seconds 1.5))
@@ -1884,6 +1916,7 @@
   :virtual #t
   :event widow-handler
   :enter (behavior ()
+    (set! (-> self coop-aim) (process->handle *target*)) ;; og:preserve-this coop
     (set! (-> self osc target x) 135168.0)
     (set! (-> self flying) #t)
     (set! (-> self state-time) (current-time))
@@ -1920,6 +1953,7 @@
   :virtual #t
   :event widow-handler
   :enter (behavior ()
+    (set! (-> self coop-aim) (process->handle *target*)) ;; og:preserve-this coop
     (widow-leave-perch-talker)
     (set! (-> self state-time) (current-time))
     (set! (-> self drill-speed target) 0.0)
@@ -2200,7 +2234,15 @@
                   (not *scene-player*)
                   (not *progress-process*)
                   )
+         ;; og:preserve-this coop: the nearest to the boss may be farther from the arena center.
          (let ((f0-0 (vector-vector-xz-distance (-> self circle-center) (-> *target* control trans))))
+           (when (coop-active?)
+             (let ((other (coop-player-target (- 1 *coop-player*))))
+               (when (and other (not (focus-test? other dead teleporting)))
+                 (set! f0-0 (fmin f0-0 (vector-vector-xz-distance (-> self circle-center) (-> other control trans))))
+                 )
+               )
+             )
            (cond
              ((< f0-0 376832.0)
               (set! (-> self movie-handle)
