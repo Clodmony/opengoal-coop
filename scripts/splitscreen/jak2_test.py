@@ -1049,15 +1049,16 @@ def test_level_missions(pads):
         (or (coop-mission-failing?) (nonzero? (-> p started-warning-time))))))""")  # noqa: E731
     seen = []
     # the companions are 200 m from Hal's own place, waypoint 29 has the course's usual distance check
-    ev("""(begin (dotimes (i 3) (send-event (process-by-ename (cond ((= i 0) "jinx-sewer-1") ((= i 1) "mog-sewer-1") (else "grim-sewer-1")))
+    companions = """(dotimes (i 3) (send-event (process-by-ename (cond ((= i 0) "jinx-sewer-1") ((= i 1) "mog-sewer-1") (else "grim-sewer-1")))
         'move-trans (new 'static 'vector :x (meters 1361.0) :y (meters -88.5) :z (meters 601.0) :w 1.0)))
-        (go-to-waypoint! (the-as hal (process-by-ename "hal-sewer-1")) 29 #f) 0)""")
+        (go-to-waypoint! (the-as hal (process-by-ename "hal-sewer-1")) 29 #f)"""
     near, far = "1361.0 -88.0 606.0".split(), "1241.3 -88.8 597.0".split()
     for places in ((near, far), (far, near), (far, far)):
         ev("(begin " + " ".join(f"""(move-to-point! (-> (coop-player-target {i}) control) (new 'static 'vector :x (meters {x}) :y (meters {y})
-            :z (meters {z}) :w 1.0))""" for i, (x, y, z) in enumerate(places)) + " 0)")
+            :z (meters {z}) :w 1.0))""" for i, (x, y, z) in enumerate(places)) + companions + " 0)")
         time.sleep(0.6)
         seen.append(hal())
+        companions = ""
     check("an escort's companions are too far away only when both players are", seen == [False, False, True], seen)
 
 
