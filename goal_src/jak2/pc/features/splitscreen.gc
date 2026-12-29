@@ -1372,7 +1372,8 @@
          (holds (coop-holds-camera?))
          (switch? (!= holds (-> ctx cam-holds)))
          ;; it took a mode of a moment, such as the fixed camera of a bike that starts: it also needs the change back
-         (took? (and (nonzero? (-> ctx cam-mode)) (!= (-> ctx cam-mode) cam-string)))
+         ;; (not when it was for the partner)
+         (took? (and (-> ctx cam-holds) (nonzero? (-> ctx cam-mode)) (!= (-> ctx cam-mode) cam-string)))
          (changed? (or (!= (-> cam real-entity-name) (-> ctx cam-entity)) (!= (-> cam cam-mode) (-> ctx cam-mode))))
          )
     ;; the settings of a minigame end a moment after its pin

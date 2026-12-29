@@ -1479,6 +1479,7 @@ def test_hud(pads):
     own, shared = {"health", "dark-eco-symbol", "gun"}, {"map", "skullgem", "skill"}
     shown = lambda h, p: {k for k, v in h[p].items() if v[0]}  # noqa: E731
     go("atoll-start")
+    ev('(begin (kill-by-name "coop-save-hint" *default-pool*) 0)')  # a message hides player 1's pieces
     ev("(begin (target-timed-invulnerable (seconds 60) (coop-player-target 0) 1) (target-timed-invulnerable (seconds 60) (coop-player-target 1) 1) 0)")
     h = huds()
     check("player 1 has every piece", own | shared <= set(h[1]), sorted(h[1]))

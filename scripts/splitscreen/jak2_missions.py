@@ -261,7 +261,7 @@ def both_die(task, pads):
         problems.append(f"{restarts} restarts, {len(seen['fails'])} fail screens")
     if not seen["settled"]:
         problems.append(f"not both back in play: {describe(after)}")
-    elif gap > 10:
+    elif gap > (20 if "race" in task else 10):  # the first and the last row of the starting grid
         problems.append(f"they stand {gap:.0f} m apart")
     if running(before, task) and not any(m[0] in ("wait", "active") for m in running(after, task).values()):
         problems.append("the task manager does not run again")
