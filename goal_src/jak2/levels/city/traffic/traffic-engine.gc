@@ -1643,7 +1643,7 @@
                  )
                )
              )
-            (else
+            (else ;; og:preserve-this coop
               (set! (-> s5-0 quad) (-> a2-0 control trans quad))
               (set! (-> s5-0 w) 20480.0)
               (spatial-hash-method-39 (-> this object-hash) s5-0 (the-as hash-object-info a2-0))
@@ -2207,14 +2207,14 @@
               (logclear! (-> s1-1 flags) (traffic-target-flag visible-now updated))
               (logior! (-> s1-1 flags) (traffic-target-flag updated))
               (cond
-                ((or (logtest? (-> s1-1 flags) (traffic-target-flag force-visible)) (traffic-los-clear? los target-pos))
+                ((or (logtest? (-> s1-1 flags) (traffic-target-flag force-visible)) (traffic-los-clear? los target-pos)) ;; og:preserve-this coop
                  (logior! (-> s1-1 flags) (traffic-target-flag visible-now visible-recently visible-ever))
                  (set-time! (-> s1-1 last-seen-time))
                  (set! (-> s1-1 position quad) (-> target-pos quad))
                  (set! (-> s1-1 velocity quad) (-> (get-transv (the-as process-focusable target-proc)) quad))
                  )
                 (else
-                  (if (time-elapsed? (-> s1-1 last-seen-time) (seconds 2))
+                  (if (time-elapsed? (-> s1-1 last-seen-time) (seconds 2)) ;; og:preserve-this coop
                       (logclear! (-> s1-1 flags) (traffic-target-flag visible-recently))
                       )
                   )
