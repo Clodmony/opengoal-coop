@@ -139,8 +139,8 @@ players. 36 of them have no task manager at their continue point, so for these t
 
 **Playing alone:** `jak2_missions.py sweep --solo` runs the missions with co-op never started (into `missions-solo.md`; use a
 freshly booted game). The test `coop_off` switches co-op on and off again at the start of five missions and plays on with one
-player. Alone, `city-escort-kid`, `stadium-race-class2` and `fortress-save-friends` fail a check of the sweep; with two
-players the race passes.
+player. `city-escort-kid`, `stadium-race-class2` and `fortress-save-friends` fail a check of the sweep, also alone. The race only
+hangs when a player is killed in the first two seconds after a restart, before the countdown, which play can not do.
 
 **Test order:** `solo` first after a boot, `saves` last, `lift` before `mission_rules`. That one leaves missions open which
 load another version of the sewer shaft, so the lift is unloaded during the ride, also without co-op.
