@@ -37,7 +37,7 @@
       (set! s3-0 #f)
       )
     (cond
-      ((and (< (the-as uint 3895) (the-as uint s5-0)) (or (cpad-pressed? 0 triangle circle x) (and (coop-active?) (cpad-pressed? 1 triangle circle x)))) ;; og:preserve-this coop
+      ((and (< (the-as uint 3895) (the-as uint s5-0)) (coop-cpad-pressed? triangle circle x)) ;; og:preserve-this coop
        #t
        )
       ((and (= s5-0 4272) (< f30-0 (- f28-0)))

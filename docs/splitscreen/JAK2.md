@@ -69,6 +69,11 @@ a non-debug build, other hardware, two people.
 - **Ammo and dark eco** are each player's own: `gun-ammo` and `eco-pill-dark` of `*game-info*` are swapped with the
   player context, the rest is shared. Player 2 starts with a copy of player 1's ammo and no dark eco, also after
   loading. The save file has player 1's; `auto-save-command` always runs in player 1's context.
+- **Missions**: a mission's processes run with player 1's globals, or player 2's while player 1 is dead alone
+  (`coop-mission-player`). One dead: the mission goes on, its counters and timers move to the new target. Both dead, or
+  a failure for another reason: it fails once and starts again with both. A scene always runs with player 1's globals.
+  `coop-hold-update` holds the partner during a scene or a failure and gives them back; if the scene moved player 1,
+  player 2 follows. Either pad skips a scene and answers "Try again?".
 - **City traffic** updates once per frame. A cell stays active near either player or in either camera's normal range;
   new traffic appears outside both views only. More than 40 m apart, each street leaves part of each type to the
   other. Guards share the alarm and remember each player's last sighting (`traffic-guard-status`).
@@ -78,9 +83,9 @@ a non-debug build, other hardware, two people.
 
 ## Known gaps
 
-- An exploding vehicle still freezes the world and sets player 1's camera for about 2 seconds
-  (`target-pilot-death`). Deaths in the mech, the tube and as Daxter alone reset both players.
-- A mission that fails for another reason while player 1 is dying alone may miss its reset (found by reading).
+- Deaths in the mech, the tube and as Daxter alone reset both players.
+- A goal a mission measures itself (`target-pos` in update hooks, such as Keira's delivery point) counts only player 1's
+  position. Other grabs than scenes (doors, lifts, talks) hold only the player they grab.
 - No on-screen text for the passenger seat; the passenger sits like a driver.
 - Both players share the Dark Jak skin textures: a view shows both with its own player's skin. The dive bomb's slow
   motion also slows the partner; camera settings of the hoverboard and giant Dark Jak apply to both cameras.
@@ -89,4 +94,3 @@ a non-debug build, other hardware, two people.
 - Level loading follows player 1. Loading around player 2 too would take about 200 to 350 lines and is risky: the
   six `load-state` entries share a few heaps, and the traffic engine has room for two city grids.
 - Precomputed visibility is off with co-op, everything loaded is drawn twice.
-- Missions, minigames and scenes still read only pad 1 (about 110 lines).
