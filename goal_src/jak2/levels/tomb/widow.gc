@@ -994,6 +994,7 @@
   :virtual #t
   :event widow-handler
   :enter (behavior ()
+    (coop-pin self) ;; og:preserve-this coop
     (set! (-> self osc target y) -122880.0)
     (set! (-> self attack-from-high-deg) (not (-> self attack-from-high-deg)))
     (set! (-> self flying) #t)
@@ -1425,6 +1426,7 @@
 (defstate hover-seek-under-stage-3 (widow)
   :event widow-handler
   :enter (behavior ()
+    (coop-pin self) ;; og:preserve-this coop
     (set! (-> self osc target x) 135168.0)
     (set! (-> self flying) #t)
     (set! (-> self state-time) (current-time))
@@ -1457,6 +1459,7 @@
   :virtual #t
   :event widow-handler
   :enter (behavior ()
+    (coop-pin self) ;; og:preserve-this coop
     (widow-leave-perch-talker)
     (set! (-> self state-time) (current-time))
     (ja-channel-push! 1 (seconds 1.5))
@@ -1884,6 +1887,7 @@
   :virtual #t
   :event widow-handler
   :enter (behavior ()
+    (coop-pin self) ;; og:preserve-this coop
     (set! (-> self osc target x) 135168.0)
     (set! (-> self flying) #t)
     (set! (-> self state-time) (current-time))
@@ -1920,6 +1924,7 @@
   :virtual #t
   :event widow-handler
   :enter (behavior ()
+    (coop-pin self) ;; og:preserve-this coop
     (widow-leave-perch-talker)
     (set! (-> self state-time) (current-time))
     (set! (-> self drill-speed target) 0.0)

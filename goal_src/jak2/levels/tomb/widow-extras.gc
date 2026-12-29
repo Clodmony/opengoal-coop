@@ -783,15 +783,18 @@
 (defstate explode (widow-bomb)
   :virtual #t
   :enter (behavior ()
-    (let ((a0-1 (target-pos 0)))
-      (if (< (vector-vector-distance-squared a0-1 (-> self root trans)) (square 16384.0))
+    ;; og:preserve-this coop: the blast reaches both players
+    (dotimes (i 2)
+      (let ((tgt (coop-player-target i)))
+        (if (and tgt (< (vector-vector-distance-squared (-> tgt control trans) (-> self root trans)) (square 16384.0)))
           (send-event
-            *target*
+            tgt ;; og:preserve-this coop
             'attack
             #f
             (static-attack-info ((id (new-attack-id)) (mode 'explode) (shove-up (meters 4)) (shove-back (meters 2))))
             )
           )
+        ) ;; og:preserve-this coop
       )
     (activate! *camera-smush-control* 819.2 37 210 1.0 0.995 (-> self clock))
     (ja-channel-set! 0)

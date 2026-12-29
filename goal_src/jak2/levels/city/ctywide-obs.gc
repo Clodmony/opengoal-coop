@@ -2933,6 +2933,7 @@
         (when (cpad-pressed? (coop-pad) triangle) ;; og:preserve-this coop
           (logclear! (-> (coop-player-cpad) button0-abs 0) (pad-buttons triangle)) ;; og:preserve-this coop
           (logclear! (-> (coop-player-cpad) button0-rel 0) (pad-buttons triangle)) ;; og:preserve-this coop
+          (coop-pin-view self) ;; og:preserve-this coop: menu and camera are this player's
           (if (= (-> gp-0 action) (game-task-action menu))
               (go-virtual menu)
               (go-virtual talking)
@@ -2993,6 +2994,7 @@
     (send-event *camera* 'change-target *target*)
     (remove-setting! 'interp-time)
     (remove-setting! 'mode-name)
+    (coop-unpin) ;; og:preserve-this coop
     )
   :trans (behavior ()
     (rlet ((acc :class vf)
@@ -3168,6 +3170,7 @@
     (send-event *camera* 'change-target *target*)
     (remove-setting! 'interp-time)
     (remove-setting! 'mode-name)
+    (coop-unpin) ;; og:preserve-this coop
     )
   :trans (behavior ()
     (rlet ((acc :class vf)
@@ -3238,7 +3241,7 @@
               (+! gp-0 1)
               )
             )
-          (when (cpad-pressed? 0 down l-analog-down)
+          (when (cpad-pressed? (coop-pad) down l-analog-down) ;; og:preserve-this coop
             (+! s5-0 1)
             (cond
               ((< (+ gp-0 -1) s5-0)
@@ -3250,7 +3253,7 @@
                 )
               )
             )
-          (when (cpad-pressed? 0 up l-analog-up)
+          (when (cpad-pressed? (coop-pad) up l-analog-up) ;; og:preserve-this coop
             (+! s5-0 -1)
             (cond
               ((< s5-0 0)
@@ -3447,9 +3450,9 @@
       (let ((gp-0 (add-process *gui-control* self (gui-channel bbush) (gui-action play) "cityv174" -99.0 0)))
         (while (nonzero? (get-status *gui-control* gp-0))
           (suspend)
-          (when (or (cpad-pressed? 0 triangle) (cpad-pressed? 0 confirm))
-            (logclear! (-> *cpad-list* cpads 0 button0-abs 0) (pad-buttons triangle circle x confirm))
-            (logclear! (-> *cpad-list* cpads 0 button0-rel 0) (pad-buttons triangle circle x confirm))
+          (when (or (cpad-pressed? (coop-pad) triangle) (cpad-pressed? (coop-pad) confirm)) ;; og:preserve-this coop
+            (logclear! (-> (coop-player-cpad) button0-abs 0) (pad-buttons triangle circle x confirm)) ;; og:preserve-this coop
+            (logclear! (-> (coop-player-cpad) button0-rel 0) (pad-buttons triangle circle x confirm)) ;; og:preserve-this coop
             (set-action!
               *gui-control*
               (gui-action stop)
@@ -3467,9 +3470,9 @@
         )
       (when (not s5-0)
         (until #f
-          (when (or (cpad-pressed? 0 confirm) (cpad-pressed? 0 triangle))
-            (logclear! (-> *cpad-list* cpads 0 button0-abs 0) (pad-buttons triangle circle x confirm))
-            (logclear! (-> *cpad-list* cpads 0 button0-rel 0) (pad-buttons triangle circle x confirm))
+          (when (or (cpad-pressed? (coop-pad) confirm) (cpad-pressed? (coop-pad) triangle)) ;; og:preserve-this coop
+            (logclear! (-> (coop-player-cpad) button0-abs 0) (pad-buttons triangle circle x confirm)) ;; og:preserve-this coop
+            (logclear! (-> (coop-player-cpad) button0-rel 0) (pad-buttons triangle circle x confirm)) ;; og:preserve-this coop
             (sound-play "menu-pick")
             #t
             (goto cfg-17)

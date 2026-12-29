@@ -108,7 +108,8 @@ def protect():
 
 def watch(limit, at_least=0.0, pads=None):
     """Poll until both players have been in play for 2 s, `at_least` seconds from now or after `limit`. Scenes are
-    skipped, a retry prompt is answered with pad 1. Returns (status, what was seen)."""
+    skipped, a retry prompt is answered with pad 1, players made anew are protected again. Returns (status, what was
+    seen)."""
     seen = {"settled": False, "fails": set(), "pids": {1: [], 2: []}, "died": set()}
     begin, since, pressed = time.monotonic(), None, 0.0
     while True:
@@ -120,6 +121,8 @@ def watch(limit, at_least=0.0, pads=None):
                 pressed = now
         for i, p in s["players"].items():
             if p["pid"] not in seen["pids"][i]:
+                if seen["pids"][i]:
+                    protect()  # enemies would kill a player who stands still, a second time
                 seen["pids"][i].append(p["pid"])
             if "death" in p["state"]:
                 seen["died"].add(i)
@@ -258,8 +261,7 @@ def both_die(task, pads):
 
 
 def close(task, pads):
-    nodes = TASKS[task]["nodes"]
-    node = next((n[0] for n in nodes if "close-task" in n[2]), nodes[-1][0])
+    node = TASKS[task]["nodes"][-1][0]  # closes the ones before it too
     protect()
     before = status()
     t.ev(f"(begin (task-node-close! (game-task-node {node})) 0)")
@@ -267,8 +269,7 @@ def close(task, pads):
     problems = []
     if "@C #t" not in t.ev(f'(format #t "@C ~A~%" (task-node-closed? (game-task-node {node})))'):
         problems.append(f"{node} did not close")
-    # a manager that only starts now is the next part's (a level's way out)
-    if left := running(before, task).keys() & running(after, task).keys():
+    if left := running(after, task):
         problems.append(f"still a task manager: {', '.join(left)}")
     if not seen["settled"]:
         problems.append(f"not both in play: {describe(after)}")

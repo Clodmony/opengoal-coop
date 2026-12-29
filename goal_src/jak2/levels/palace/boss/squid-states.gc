@@ -334,6 +334,7 @@
   :virtual #t
   :event squid-handler
   :enter (behavior ()
+    (coop-unpin) ;; og:preserve-this coop: whoever is nearer rounds the corner first
     (remove-setting! 'point-of-interest)
     )
   :trans (behavior ()
@@ -779,6 +780,7 @@
   :virtual #t
   :event squid-handler
   :enter (behavior ()
+    (coop-pin self) ;; og:preserve-this coop
     (squid-talker 'headbutting)
     (set-time! (-> self state-time))
     (set-time! (-> self traj-timer))
@@ -917,6 +919,7 @@
   :virtual #t
   :event squid-handler
   :enter (behavior ()
+    (coop-pin self) ;; og:preserve-this coop
     (squid-talker 'shooting)
     (set-time! (-> self state-time))
     (set! (-> self stop-shooting) #f)
@@ -1039,6 +1042,7 @@
   :virtual #t
   :event squid-handler
   :enter (behavior ()
+    (coop-pin self) ;; og:preserve-this coop
     (squid-talker 'shooting)
     (set! (-> self state-time) 0)
     (set! (-> self stop-shooting) #f)
@@ -1213,6 +1217,7 @@
   :virtual #t
   :event squid-handler
   :enter (behavior ()
+    (coop-pin self) ;; og:preserve-this coop
     (squid-talker 'shooting)
     (set! (-> self state-time) 0)
     (set! (-> self stop-shooting) #f)
