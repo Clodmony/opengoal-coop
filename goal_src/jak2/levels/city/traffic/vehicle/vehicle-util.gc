@@ -222,29 +222,63 @@
     )
   )
 
+;; og:preserve-this coop: use the same prompt for either seat, in the view of the player getting in.
+(defun draw-vehicle-use-prompt ()
+  (let ((font (new 'stack 'font-context *font-default-matrix* 32 320 0.0 (font-color default) (font-flags shadow kerning))))
+    (set-width! font 340)
+    (set-height! font 80)
+    (set-scale! font 0.9)
+    (set! (-> font flags) (font-flags shadow kerning large))
+    (print-game-text (lookup-text! *common-text* (text-id press-triangle-to-use) #f) font #f 44 (bucket-id progress))
+    )
+  (none)
+  )
+
+;; og:preserve-this coop
+(defun vehicle-use-prompt ((idx int))
+  (cond
+    ((zero? idx)
+     (draw-vehicle-use-prompt)
+     )
+    ((= (-> *coop* views) 2)
+     (let ((frame (-> *display* frames (-> *display* on-screen))))
+       (with-coop-player2-group frame (draw-vehicle-use-prompt))
+       )
+     )
+    )
+  (none)
+  )
+
+;; og:preserve-this coop: the prompt and triangle share the seat, distance and mode checks.
 (defun coop-passenger-check ((veh vehicle))
   "In the driver's context: the partner's triangle gets them into a free passenger seat, and out again."
   (let ((tgt (if (coop-active?) (coop-player-target (- 1 *coop-player*)) (the-as target #f))))
     (when (and tgt
-               (cpad-pressed? (-> tgt control cpad number) triangle)
                (not (logtest? (-> veh info flags) 256))
                (!= (-> veh crash-level) 3)
                (not (focus-test? tgt dead hit grabbed))
                )
       (cond
-        ((= tgt (coop-passenger veh))
+        ((and (cpad-pressed? (-> tgt control cpad number) triangle) (= tgt (coop-passenger veh)))
          (if (-> *setting-control* user-current pilot-exit)
              (send-event tgt 'end-mode)
              )
          )
-        ((and (-> *setting-control* user-current pilot)
+        ((and (focus-test? *target* pilot-riding)
+              (= veh (handle->process (-> *target* pilot vehicle)))
+              (-> *setting-control* user-current pilot)
               (not (focus-test? tgt in-head under-water pole flut tube pilot dark edge-grab))
+              (coop-free-seat? tgt veh)
               (let ((mode (send-event tgt 'query 'mode)))
                 (or (= mode #f) (= mode 'board))
                 )
-              (coop-free-seat? tgt veh)
               )
-         (send-event tgt 'change-mode 'pilot veh 0 #f)
+         (if (cpad-pressed? (-> tgt control cpad number) triangle)
+             (send-event tgt 'change-mode 'pilot veh 0 #f)
+             (if (= (-> *coop* views) 2)
+                 (vehicle-use-prompt (- 1 *coop-player*))
+                 )
+             )
          )
         )
       )
@@ -385,25 +419,10 @@
             (when (and s3-0 (and (vehicle-hud-chooser-method-9 *vehicle-hud-chooser* (process->handle this) (-> s5-0 floats 3))
                                  (can-display-query? this (the-as string #f) (/ 1.0 (-> s5-0 floats 3)))
                                  )
+                       (not (coop-partner-offers-seat?)) ;; og:preserve-this coop: the partner's vehicle goes first
                        )
-              (let ((s3-1
-                      (new 'stack 'font-context *font-default-matrix* 32 320 0.0 (font-color default) (font-flags shadow kerning))
-                      )
-                    )
-                (set-width! s3-1 340)
-                (set-height! s3-1 80)
-                (set-scale! s3-1 0.9)
-                (set! (-> s3-1 flags) (font-flags shadow kerning large))
-                (print-game-text
-                  (lookup-text! *common-text* (text-id press-triangle-to-use) #f)
-                  s3-1
-                  #f
-                  44
-                  (bucket-id progress)
-                  )
-                )
-              ;; og:preserve-this coop: the partner's vehicle goes first
-              (when (and (cpad-pressed? (coop-pad) triangle) (not (coop-partner-offers-seat?)))
+              (vehicle-use-prompt *coop-player*) ;; og:preserve-this coop
+              (when (cpad-pressed? (coop-pad) triangle) ;; og:preserve-this coop
                 (cond
                   (s4-1
                     (when (send-event *target* 'change-mode 'pilot this 0 #f)

@@ -46,6 +46,8 @@
    (sound-post-close-stop  sound-spec)
    (spool-sound-time       time-frame)
    (door-radius            meters)
+   (coop-paired?           symbol) ;; og:preserve-this coop: the other door's level may not be loaded yet
+   (coop-from-back?        symbol) ;; og:preserve-this coop: which side the players approached from
    )
   (:state-methods
     (open symbol)
@@ -102,6 +104,10 @@
         )
   (set! (-> this y-height) (res-lump-data (-> this entity) 'height vector))
   (set! (-> this level-name) (res-lump-struct (-> this entity) 'on-notice pair))
+  ;; og:preserve-this coop: exclude single doors, including the Underport flood lock.
+  (set! (-> this coop-paired?)
+        (the-as symbol (and (-> this level-name) (> (entity-actor-count (-> this entity) 'next-actor) 0))))
+  (set! (-> this coop-from-back?) #f)
   (set! (-> this open-test)
         (the-as pair ((method-of-type res-lump get-property-struct)
                       (-> this entity)
@@ -131,6 +137,11 @@
   this
   )
 
+;; og:preserve-this coop: scenes and sections for one player already handle the partner.
+(defmacro coop-airlock? (door)
+  `(and (coop-active?) (-> ,door coop-paired?) (not *scene-player*) (< (-> *coop-hold* solo) 0))
+  )
+
 (defmethod check-crossing-distance ((this com-airlock) (arg0 vector) (arg1 symbol))
   (let ((s5-0 (vector-z-quaternion! (new 'stack-no-clear 'vector) (-> this root quat)))
         (s4-1 (vector-! (new 'stack-no-clear 'vector) arg0 (-> this root trans)))
@@ -143,7 +154,11 @@
         ((or (< (vector-vector-xz-distance (-> this root trans) arg0) 40960.0)
              (< 0.7 (fabs (vector-dot s5-0 (vector-normalize! s4-1 1.0))))
              )
-         (when (and (< f30-0 0.0) (< 0.0 (-> this last-distance)))
+         (when (and (< f30-0 0.0) (< 0.0 (-> this last-distance))
+                    ;; og:preserve-this coop: switching players at a shut door isn't a crossing.
+                    (or (not (coop-airlock? this))
+                        (= (-> this state name) 'open))
+                    )
            (let ((s5-1 (res-lump-struct (-> this entity) 'on-cross structure)))
              (if s5-1
                  (script-eval (the-as pair s5-1))
@@ -164,6 +179,79 @@
     )
   )
 
+;; og:preserve-this coop: use the same activation volume to pick a player without running the scripts.
+(defun airlock-in-range? ((door com-airlock) (pos vector))
+  (and (< (vector-vector-xz-distance (-> door root trans) pos) (-> door active-distance))
+       (or (not (-> door y-height))
+           (and (>= (-> pos y) (- (-> door root trans y) (-> door y-height y)))
+                (< (-> pos y) (+ (-> door root trans y) (-> door y-height x))))
+           )
+       )
+  )
+
+;; og:preserve-this coop
+(defbehavior coop-airlock-player com-airlock ((open? symbol))
+  "The nearer player normally runs the door. A pilot or a player outside its opening can't mask
+   the other player. Once through, follow the first player out, even with the partner still at the sill."
+  (when (coop-airlock? self)
+    (let ((other (coop-player-target (- 1 *coop-player*))))
+      (when (and other (not (focus-test? other dead inactive disable teleporting grabbed pilot))
+                 (airlock-in-range? self (-> other control trans)))
+        (let* ((pos (-> other control trans))
+               (dist (check-crossing-distance self pos #f))
+               (near (check-crossing-distance self (target-pos 0) #f))
+               )
+          (when (or (not *target*) (focus-test? *target* dead inactive disable teleporting grabbed pilot)
+                    (not (airlock-in-range? self (target-pos 0)))
+                    (and open? (if (-> self coop-from-back?)
+                                   (> dist (fmax 0.0 near))
+                                   (< dist (fmin 0.0 near))))
+                    (and (not open?) (< dist (-> self open-distance))
+                         (or (not (-> self were-behind?)) (< dist (meters 5)))
+                         (or (>= near (-> self open-distance))
+                             (and (-> self were-behind?) (>= near (meters 5)))
+                             (and (<= near (meters 0.1)) (< (meters 0.1) dist))))
+                    )
+            (return (- 1 *coop-player*))
+            )
+          )
+        )
+      )
+    )
+  *coop-player*
+  )
+
+;; og:preserve-this coop
+(defbehavior coop-airlock-together? com-airlock ((closing? symbol))
+  "Before changing levels or shutting the door, bring a trailing partner through. Wait for a grab
+   or a vehicle ride to end. A dead partner will respawn beside the survivor."
+  (let ((other (coop-player-target (- 1 *coop-player*))))
+    (cond
+      ((or (not other) (focus-test? other dead) (not *target*)) #t)
+      ;; Even a nearby partner can hold the door open from just inside its closing distance.
+      ((let ((dist (check-crossing-distance self (-> other control trans) #f)))
+         (and (= (< dist 0.0) (< (check-crossing-distance self (target-pos 0) #f) 0.0))
+              (if closing?
+                  (or (< dist (meters -0.5))
+                      (>= dist (if (-> self were-behind?) (meters 5) (-> self open-distance))))
+                  (< (vector-vector-distance (-> other control trans) (target-pos 0)) (meters 5)))
+              )
+         )
+       #t
+       )
+      ((or (focus-test? *target* dead inactive disable teleporting grabbed pilot)
+           (focus-test? other inactive disable teleporting grabbed hit edge-grab pole pilot pilot-riding
+                        mech tube rail carry indax on-water under-water))
+       #f
+       )
+      (else
+        (coop-move-player-to! (- 1 *coop-player*) (target-pos 0))
+        #t
+        )
+      )
+    )
+  )
+
 ;; WARN: Return type mismatch object vs symbol.
 (defmethod want-cross-airlock? ((this com-airlock))
   (local-vars (a0-12 entity-actor))
@@ -173,11 +261,7 @@
          )
     (the-as
       symbol
-      (and (or s5-0 (< (vector-vector-xz-distance (-> this root trans) tgt) (-> this active-distance)))
-           (or s5-0 (not (-> this y-height)) (and (>= (-> tgt y) (- (-> this root trans y) (-> this y-height y)))
-                                                  (< (-> tgt y) (+ (-> this root trans y) (-> this y-height x)))
-                                                  )
-               )
+      (and (or s5-0 (airlock-in-range? this tgt)) ;; og:preserve-this coop
            (begin
              (if (and (not (-> this were-behind?)) (and (< f30-0 0.0) (-> this inner?)))
                  (set! (-> this were-behind?) #t)
@@ -216,10 +300,9 @@
     )
   )
 
-(defmethod destination-loaded? ((this com-airlock) (display? symbol))
-  (let ((level-list (the-as pair (script-eval (-> this level-name))))
-        (borrow-lev-name #f)
-        )
+;; og:preserve-this coop: on-notice can itself run scripts. Reuse its result after activation.
+(defun airlock-levels-ready? ((level-list pair) (display? symbol))
+  (let ((borrow-lev-name #f))
     (cond
       ((not (the-as object level-list))
        (if display?
@@ -285,6 +368,32 @@
             )
           )
         #t
+        )
+      )
+    )
+  )
+
+;; og:preserve-this coop
+(defmethod destination-loaded? ((this com-airlock) (display? symbol))
+  (airlock-levels-ready? (the-as pair (script-eval (-> this level-name))) display?)
+  )
+
+;; og:preserve-this coop
+(defbehavior airlock-activate? com-airlock ()
+  "One activation for the pair. Check the mission gate before collecting anyone at a locked door."
+  (let ((activate (res-lump-struct (-> self entity) 'on-activate pair)))
+    (cond
+      ((and (coop-airlock? self) activate)
+       (let ((levels (the-as pair (script-eval (-> self level-name)))))
+         (when (and (the-as object levels) (coop-airlock-together? #f))
+           (script-eval activate)
+           (airlock-levels-ready? levels #f)
+           )
+         )
+       )
+      (else
+        (if activate (script-eval activate))
+        (destination-loaded? self #f)
         )
       )
     )
@@ -434,15 +543,13 @@
     (if (logtest? (-> self draw status) (draw-control-status on-screen))
         (set! (-> self visible-move?) #t)
         )
-    (when (and (want-cross-airlock? self) (begin
-                                            (let ((gp-0 (res-lump-struct (-> self entity) 'on-activate structure)))
-                                              (if gp-0
-                                                  (script-eval (the-as pair gp-0))
-                                                  )
-                                              )
-                                            (destination-loaded? self #f)
-                                            )
-               )
+    ;; og:preserve-this coop: restore the process context before changing state.
+    (when (let* ((prev (coop-switch-context (coop-airlock-player #f)))
+                 (open? (and (want-cross-airlock? self) (airlock-activate?)))
+                 )
+            (coop-switch-context prev)
+            open?
+            )
       (when (nonzero? (-> self sound-id))
         (let ((v1-17 (the-as sound-rpc-set-param (get-sound-buffer-entry))))
           (set! (-> v1-17 command) (sound-command set-param))
@@ -602,23 +709,39 @@
   :event (-> (method-of-type com-airlock close) event)
   :enter (behavior ((arg0 symbol))
     (set! (-> self visible-move?) #f)
+    (set! (-> self coop-from-back?) (< (-> self last-distance) 0.0)) ;; og:preserve-this coop
     )
   :exit (-> (method-of-type com-airlock close) exit)
   :trans (behavior ()
     (if (logtest? (-> self draw status) (draw-control-status on-screen))
         (set! (-> self visible-move?) #t)
         )
-    (if (not (want-cross-airlock? self))
-        (go-virtual close #f)
-        )
-    (when (logtest? (-> self mask) (process-mask sleep-code))
-      (let ((v1-14 (destination-loaded? self 'display)))
-        (when (or (not v1-14) (= v1-14 'unknown))
-          (if (and (not v1-14) (< (-> self open-frame) (ja-aframe-num 0)))
-              (ja :num-func num-func-identity :frame-num (ja-aframe (-> self open-frame) 0))
-              )
-          (go-virtual close #f)
+    ;; og:preserve-this coop: one crossing, one display check. The inner door's close runs
+    ;; on-exit and on-inside, which can remove the floor behind the players.
+    (let* ((prev (coop-switch-context (coop-airlock-player #t)))
+           ;; on-cross can start a scene. Player 1 must be through too when player 2 leads.
+           (waiting? (and (coop-airlock? self) (< 0.0 (-> self last-distance))
+                          (< (vector-vector-xz-distance (-> self root trans) (target-pos 0)) (meters 10))
+                          (< (check-crossing-distance self (target-pos 0) #f) 0.0)
+                          (not (coop-airlock-together? #f))))
+           (close? (and (not waiting?) (not (want-cross-airlock? self))))
+           (hidden? #f)
+           )
+      (when (and (not waiting?) (not close?) (logtest? (-> self mask) (process-mask sleep-code)))
+        (let ((loaded (destination-loaded? self 'display)))
+          (set! hidden? (not loaded))
+          (set! close? (or hidden? (= loaded 'unknown)))
           )
+        )
+      (when (and close? (coop-airlock? self) (not (coop-airlock-together? #t)))
+        (set! close? #f)
+        )
+      (coop-switch-context prev)
+      (when close?
+        (if (and hidden? (< (-> self open-frame) (ja-aframe-num 0)))
+            (ja :num-func num-func-identity :frame-num (ja-aframe (-> self open-frame) 0))
+            )
+        (go-virtual close #f)
         )
       )
     )
@@ -691,7 +814,14 @@
             (sound-play-by-spec (-> self sound-lock-stop) (new-sound-id) (the-as vector #t))
             )
         )
-      (while (not (destination-loaded? self #t))
+      ;; og:preserve-this coop: the Palace's on-notice rejects pilots. Use the same choice as :trans
+      ;; after each suspend, even if the partner on a bike is nearer now.
+      (while (not (let* ((prev (coop-switch-context (coop-airlock-player #t)))
+                         (loaded (destination-loaded? self #t))
+                         )
+                    (coop-switch-context prev)
+                    loaded
+                    ))
         (rotate-gear! self 65536.0)
         (suspend)
         (transform-post)
