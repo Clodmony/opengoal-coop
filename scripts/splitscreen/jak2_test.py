@@ -867,11 +867,12 @@ def test_level_missions(pads):
     time.sleep(2)
     ev(f'(begin (set-continue! *game-info* "{start}" #f) 0)')
     before = where()
-    for _ in range(6):  # in from the side, it has no roof; they fall and may pass below it
-        put(2, spot[0] + 25, spot[1], spot[2])
-        put(2, *spot)
-        if where() == name:
-            break
+    # through it within one frame: the region is a plane, and they fall
+    ev(f"""(begin (set! (-> *coop-region-pos* x) (meters {spot[0] + 25})) (set! (-> *coop-region-pos* y) (meters {spot[1]}))
+        (set! (-> *coop-region-pos* z) (meters {spot[2]})) (set! (-> *coop-region-pos* w) 1.0)
+        (move-to-point! (-> (coop-player-target 1) control)
+          (new 'static 'vector :x (meters {spot[0] - 2}) :y (meters {spot[1]}) :z (meters {spot[2]}) :w 1.0)) 0)""")
+    time.sleep(0.5)
     check("player 2 on foot sets the checkpoint of a region", before != name and where() == name, f"({before} -> {where()}, {name})")
 
 
