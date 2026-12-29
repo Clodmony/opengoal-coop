@@ -1403,13 +1403,13 @@
     (let ((user (drill-ship-player)))
       (when user
         (set! (-> this root trans x)
-              (+ (-> user control trans x)
+              (+ (-> user control trans x) ;; og:preserve-this coop
                  (* 4096.0 (+ (if (= (-> this pass) 1) 15.0 -35.0)
                               (* 40.0 (sin (* 182.04445 (-> this x-offset-angle))))))
                  )
               )
         )
-      )
+      ) ;; og:preserve-this coop
     0
     (none)
     )
