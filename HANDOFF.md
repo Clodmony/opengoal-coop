@@ -7,9 +7,32 @@ memory is not read by a session that starts in another worktree. State goes
 here; stable recipes go into `docs/splitscreen/`; personal data and hardware
 never.
 
-Last updated 2026-12-28 (whole suite run, playtest postponed; next: the Jak 2 proof of concept on `jak2-coop`).
+Last updated 2026-12-29 (Jak 2 co-op plays in free roam on `jak2-coop`; next: the owner tries it).
 
-## This session (2026-12-28, #184)
+## Jak 2 (2026-12-28/29, `jak2-coop`)
+
+The proof of concept worked (go). Free roam for two players is merged: `docs/splitscreen/JAK2.md` on that
+branch has the design, what was tried and the known gaps. Pull requests, each written by a worker session
+(Claude or Codex) and combined and tested by the coordinator:
+- #202 respawn, #203 drawing and pads, #204 vehicles and riding together
+- #205 distance limit (150 m), #206 player 2's health and gun hud, #207 the options menu entry
+
+Checks: `scripts/splitscreen/jak2_test.py` (its docstring says how; `JAK2_TEST_INSTANCE` 4-7): 99 of 99 on
+the merged version, no crash. One game with its compiler takes 4 GB and more, its compiler grows with every build: `quit`
+after each round. New estimate: 1.5 to 2.5 times the Jak 1 work.
+
+Codex runs in a sandbox without network, GPU or virtual pads: it writes code, Claude compiles, tests and
+commits. Two workers who both change `jak2_test.py` clash there: rerun every check on the combined version.
+Merges go to `jak2-coop` with `git push origin HEAD:jak2-coop`, only when the owner says so.
+
+Two small docs fixes for the next pull request: in the game the way is Start > Game Options > Miscellaneous
+(JAK2.md says Options first), and `package_mod.py` prints Jak 1's folder names for a Jak 2 package.
+
+Next for Jak 2: what the owner finds; ammo and dark eco per player; traffic behind player 1
+(`per-frame-cell-update`, about 10 lines, by reading); an exploding vehicle (`target-pilot-death`); then
+missions, one by one (the list of places that read only pad 1 is long, about 110 lines).
+
+## Upstream sync (2026-12-28, #184)
 
 - Upstream `b41d85cdb` (57 commits) merged on `coop/184-upstream-sync`; the fork's `master` pushed to
   the same commit. Conflicts as listed in the issue. One more fix: the split view resets its vis in
@@ -40,8 +63,8 @@ Owner decisions:
 - #178: fix all three checks in one small PR.
 - Players extracting their level data again and shipping the ffmpeg libraries are fine (#184).
 - #8: one controller worked as far as the owner remembers; the second controller is still open.
-- The playtest and with it v0.2.0 are postponed, no date. The Jak 2 proof of concept starts before the
-  release (was: after it), on `jak2-coop`; a Jak 1 problem found later goes first.
+- The playtest and with it v0.2.0 are postponed, no date. Jak 2 is worked on before the release, on
+  `jak2-coop`; a Jak 1 problem found later goes first.
 - Jak 2: in this repository on its own branch. Estimate: 2 to 3.5 times
   the Jak 1 work, low confidence until a proof of concept (two players and views in one level, then
   the city; 0.15-0.3x) with a go/no-go. Free roam before missions, with a distance limit at first;
@@ -134,8 +157,10 @@ on a detached HEAD at `origin/jak1-coop`, then
 
 ## Next
 
-1. **The Jak 2 proof of concept** on `jak2-coop`: two players and two views in one level, then the city,
-   then the owner's go/no-go.
+1. **The owner tries Jak 2** (`builds/jak2-coop.tar.gz` in the tools checkout, from `2da874936`, static;
+   `package_mod.py --name jak2-coop --games jak2` in a `jak2-coop` worktree). Checked as the launcher does it:
+   installed with the package's extractor (2685 targets), started without debug mode, save loaded, co-op
+   switched on in the menu, both pads. `builds/jak2-city-save/` is a save in the city, to skip the prologue.
 2. **The owner plays the package** (postponed) (`builds/jak1-coop.tar.gz` in the tools checkout, from
    `3499fe723`, with #199 and #201). One session can cover #163 (sky black? which view, time of day), #11 (non-debug
    build), #8 (two controllers: rumble, light, triggers), a player who gets stuck (place and time) and
