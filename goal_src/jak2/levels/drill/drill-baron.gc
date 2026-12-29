@@ -1140,9 +1140,12 @@
        (dotimes (gp-0 (length *ship-turrets-first-pass*))
          (set! (-> *barons-ship-turrets* (-> *ship-turrets-first-pass* gp-0) alive) #f)
          )
+       ;; og:preserve-this coop: the ship flies and shoots along the turret's rider, whose turret sends this
+       (coop-pin-to self *coop-player*)
        (go-virtual idle)
        )
       (('trigger)
+       (coop-pin-to self *coop-player*) ;; og:preserve-this coop
        (go-virtual idle)
        )
       (('pass-complete?)
@@ -1347,21 +1350,6 @@
     )
   )
 
-;; og:preserve-this coop: both passes are scripted by the solo turret ride.
-;; The hull, tracking joints and shot elevation all follow the seated player.
-(defun drill-ship-player ()
-  (when (coop-active?)
-    (dotimes (i 2)
-      (let ((user (coop-player-target i)))
-        (when (and user (-> user state) (= (-> user state name) 'target-turret-stance))
-          (return user)
-          )
-        )
-      )
-    )
-  *target*
-  )
-
 (defmethod drill-barons-ship-method-22 ((this drill-barons-ship))
   (with-pp
     (quaternion-rotate-local-x!
@@ -1399,17 +1387,18 @@
                                                                                     )
              )
           )
-    ;; og:preserve-this coop
-    (let ((user (drill-ship-player)))
-      (when user
+    (if *target*
         (set! (-> this root trans x)
-              (+ (-> user control trans x) ;; og:preserve-this coop
-                 (* 4096.0 (+ (if (= (-> this pass) 1) 15.0 -35.0)
-                              (* 40.0 (sin (* 182.04445 (-> this x-offset-angle))))))
+              (+ (-> *target* control trans x) (* 4096.0 (+ (if (= (-> this pass) 1)
+                                                                15.0
+                                                                -35.0
+                                                                )
+                                                            (* 40.0 (sin (* 182.04445 (-> this x-offset-angle))))
+                                                            )
+                                                  )
                  )
               )
         )
-      ) ;; og:preserve-this coop
     0
     (none)
     )
@@ -1424,11 +1413,9 @@
     (quaternion*! (-> this root quat) (-> (the-as drill-barons-ship (-> this parent 0)) root quat) a2-1)
     )
   (when (-> this jmod)
-    ;; og:preserve-this coop
-    (let* ((user (drill-ship-player))
-           (s5-1 (vector-! (new 'stack-no-clear 'vector) (if user (-> user control trans) (target-pos 0)) (-> this root trans)))
-           (s3-0 (quaternion->matrix (new-stack-matrix0) (-> this root quat)))
-           )
+    (let ((s5-1 (vector-! (new 'stack-no-clear 'vector) (target-pos 0) (-> this root trans)))
+          (s3-0 (quaternion->matrix (new-stack-matrix0) (-> this root quat)))
+          )
       (vector-normalize! s5-1 1.0)
       (let* ((s4-0 (vector-normalize-copy! (new 'stack-no-clear 'vector) (-> s3-0 vector 1) 1.0))
              (s3-1 (vector-normalize-copy! (new 'stack-no-clear 'vector) (-> s3-0 vector 2) 1.0))
@@ -1553,7 +1540,7 @@
   )
 
 (defun calculate-ship-projectile-velocity ((arg0 projectile-init-by-other-params) (arg1 float))
-  (let ((a0-2 (drill-ship-player))) ;; og:preserve-this coop
+  (let ((a0-2 (the-as target (as-type *target* process-focusable))))
     (cond
       (a0-2
         (let ((a0-3 (get-trans a0-2 0)))

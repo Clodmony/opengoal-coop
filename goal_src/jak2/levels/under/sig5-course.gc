@@ -20,7 +20,6 @@
    (next-chase-play-time  time-frame   :offset 1096)
    (grating-broken-time   time-frame   :overlay-at next-chase-play-time)
    (test-plane            plane        :inline)
-   (coop-grab                      handle) ;; og:preserve-this coop
    )
   (:state-methods
     intro-shooting
@@ -415,7 +414,6 @@
   (let ((t9-0 (method-of-type sig init!)))
     (t9-0 this)
     )
-  (set! (-> this coop-grab) (the-as handle #f)) ;; og:preserve-this coop
   (set! (-> this too-far-warn-dist-default) 245760.0)
   (set! (-> this too-far-fail-dist-delta-default) 163840.0)
   (countdown (v1-3 2)
@@ -448,20 +446,22 @@
     )
   )
 
-;; og:preserve-this coop: a player behind Sig can be nearer than the player past the plane.
+;; og:preserve-this coop: Sig's checks look at both players, he runs for the nearer one
 (defun sig5-past-plane? ((this sig-under) (near-spot symbol))
   (let ((pos (new 'stack-no-clear 'vector)))
-    (dotimes (i (if (coop-active?) 2 1))
-      (let ((user (if (coop-active?) (coop-player-target i) *target*)))
-        (when (or (not (coop-active?)) (and user (not (focus-test? user dead teleporting))))
-          (set! (-> pos quad) (-> (if user (-> user control trans) (target-pos 0)) quad))
+    (dotimes (i 2)
+      (let ((tgt (coop-player-target i)))
+        (when tgt
+          (vector-copy! pos (-> tgt control trans))
           (set! (-> pos y) 0.0)
-          (when near-spot (set! (-> pos w) 1.0))
-          (when (and (>= (vector4-dot (the-as vector (-> this test-plane)) pos) 0.0)
-                     (or (not near-spot)
-                         (>= (square 81920.0) (vector-vector-xz-distance-squared pos (-> this sig5-course spots 24 center)))))
-            (return #t)
-            )
+          (set! (-> pos w) 1.0)
+          (if (and (>= (vector4-dot (the-as vector (-> this test-plane)) pos) 0.0)
+                   (or (not near-spot)
+                       (>= (square 81920.0) (vector-vector-xz-distance-squared pos (-> this sig5-course spots 24 center)))
+                       )
+                   )
+              (return #t)
+              )
           )
         )
       )
@@ -470,14 +470,14 @@
   )
 
 (defun sig5-blocked? ((this sig-under) (wide symbol))
-  (or (sig-under-method-261 this (-> this test-plane) (target-pos 0) wide)
-      (and (coop-active?)
-           (let ((other (coop-player-target (- 1 *coop-player*))))
-             (and other (not (focus-test? other dead teleporting))
-                  (sig-under-method-261 this (-> this test-plane) (-> other control trans) wide))
-             )
-           )
+  (dotimes (i 2)
+    (let ((tgt (coop-player-target i)))
+      (if (and tgt (sig-under-method-261 this (-> this test-plane) (-> tgt control trans) wide))
+          (return #t)
+          )
       )
+    )
+  #f
   )
 
 (define *sig5-course*
@@ -1252,8 +1252,7 @@
                   (logior! (-> arg0 bot-flags) (bot-flags bf26))
                   (when (and (process-grab? arg0 #t) (process-grab? *target* #t))
                     (process-grab? arg0 #f)
-                    (set! (-> arg0 coop-grab) (process->handle *target*)) ;; og:preserve-this coop
-                    (process-grab? *target* #f)
+                    (dotimes (i 2) (process-grab? (coop-player-target i) #f)) ;; og:preserve-this coop
                     (set-setting! 'entity-name "camera-245" 0.0 0)
                     (let ((a1-6 (new 'stack-no-clear 'event-message-block)))
                       (set! (-> a1-6 from) (process->ppointer pp))
@@ -1338,10 +1337,7 @@
                          )
                         (else
                           (when (time-elapsed? (-> arg1 waypoint-time0) (seconds 2.5))
-                            ;; og:preserve-this coop: Sig moved to spot 20 after the grab.
-                            (let ((user (if (coop-active?) (handle->process (-> arg1 coop-grab)) *target*)))
-                              (when user (process-release? user))
-                              )
+                            (dotimes (i 2) (process-release? (coop-player-target i))) ;; og:preserve-this coop
                             (reset-warn-time! arg1)
                             (ai-task-control-method-12 (-> arg1 ai-ctrl) arg1)
                             (go-to-waypoint! arg1 22 #f)
@@ -1468,15 +1464,8 @@
           (set! (-> arg0 root penetrated-by) (get-penetrate-info arg0))
           (logior! (-> arg0 waypoint-bits) (waypoint-bits wabits-0))
           (send-event arg0 'move-trans (-> arg0 sig5-course spots 21))
-          ;; og:preserve-this coop: only one target-continue may change the load state.
-          (send-event (if (coop-active?) (coop-player-target 0) *target*) 'continue
-                      (get-continue-by-name *game-info* "sig5-skip-to-cent2"))
-          (when (coop-active?)
-            (let ((prev (coop-switch-context 1)))
-              (when (and *target* (not (focus-test? *target* dead teleporting))) (coop-respawn *target*))
-              (coop-switch-context prev)
-              )
-            )
+          ;; og:preserve-this coop
+          (send-event (coop-player-target 0) 'continue (get-continue-by-name *game-info* "sig5-skip-to-cent2"))
           (react-to-focus arg0)
           (none)
           )

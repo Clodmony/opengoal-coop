@@ -834,6 +834,28 @@
   (none)
   )
 
+(defun coop-on-turret? ()
+  "Does the current player ride a turret?"
+  (and *target*
+       (-> *target* next-state)
+       (or (= (-> *target* next-state name) 'target-turret-get-on) (= (-> *target* next-state name) 'target-turret-stance))
+       )
+  )
+
+(defun coop-check-turret-camera ()
+  "Runs once per frame for each player: the rider of a turret looks along it, whoever else rides one or gets off."
+  (when (and *camera* (-> *camera* slave))
+    (let ((cam-state (-> *camera* slave 0 next-state)))
+      (if (!= (and cam-state (= (-> cam-state name) 'cam-turret))
+              (and (= (-> *camera* settings cam-mode) cam-turret) (coop-on-turret?))
+              )
+          (cam-master-activate-slave #t)
+          )
+      )
+    )
+  (none)
+  )
+
 (defun coop-darkjak-fade ((tgt process))
   "Runs once per frame for each player: turning into Dark Jak darkens their own view, as the setting bg-a does with the whole picture."
   (let ((ctx (coop-context *coop-player*)))

@@ -556,6 +556,10 @@
       (if (not (the-as symbol s5-1))
           (set! s5-1 cam-free-floating)
           )
+      ;; og:preserve-this coop: the mode setting is shared, the partner on foot keeps the normal camera
+      (if (and (= s5-1 cam-turret) (coop-active?) (not (coop-on-turret?)))
+          (set! s5-1 cam-string)
+          )
       (send-event
         *camera*
         'set-slave
