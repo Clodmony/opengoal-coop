@@ -92,6 +92,11 @@ a non-debug build, other hardware, two people.
   `coop-darkjak-fade` darkens only the player's own view.
 - Tried with both pads: four guns, Dark Jak (punch, dive bomb), hoverboard (ride, jump, grind); the partner is not hit.
 
+**Testing a mission:** `scripts/splitscreen/jak2_missions.py` uses the game of `jak2_test.py`: `list` (tasks, nodes, levels,
+continue points), `start <task>` (the debug menu's "play task", then co-op), `check <task>` (each player dies, both die, the
+last node is closed by script), `sweep [task ...]` (none: all 64 main missions, about 35 s each). All 64 start with two
+players. 36 of them have no task manager at their continue point, so for these the deaths only show that both come back.
+
 ## Known gaps
 
 - A goal a mission measures itself (`target-pos` in update hooks, such as Keira's delivery point) counts only player 1's
