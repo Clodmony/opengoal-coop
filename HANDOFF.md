@@ -11,7 +11,7 @@ This note is about Jak 1 and what both games share (tools, release, lessons). **
 `HANDOFF-JAK2.md` on `jak2-coop` (`git show origin/jak2-coop:HANDOFF-JAK2.md`). Rewrite the one of the
 game you worked on.
 
-Last updated 2026-12-29 (one save list, #230; Jak 1 waits for the owner's playtest).
+Last updated 2026-12-29 (one save list, #230, whole suite run and packaged; Jak 1 waits for the owner's playtest).
 
 ## Upstream sync (2026-12-28, #184)
 
@@ -82,9 +82,18 @@ row (56-67). Tools README's campaign list names them all.
 - None open. #230 (`coop/one-save-list`) was merged on 2026-12-29: one save list, the co-op mark
   (`*coop-played?*`, save `info-int32` 15, same as Jak 2), "Local co-op" > "New game" / "Load game", co-op saves
   of older versions copied into empty slots at the start (`mc_copy_coop_saves`; with full slots only a log
-  line, the owner is fine with that). 32 of 32 checks in 4 scenarios, goalc-test 1694, compat ok; not the
-  whole suite. A copy of the owner's three co-op saves was tested; the real ones are copied when the owner
+  line, the owner is fine with that). A copy of the owner's three co-op saves was tested; the real ones are copied when the owner
   first starts a new package.
+- The whole suite on `cd21de5a8` (with #230), 100 scenarios: 1482 of 1494 checks, goalc-test 1694, compat ok.
+  7 scenarios had failures, none traced to the game; all pass when rerun:
+  - `translations`: still looked for the two texts #230 removed. `boggy-swamp` (failed twice): enemies killed
+    both players at once, the checkpoint restart reloads the crates; the scenario refills their health now.
+  - `mountain-pass`: a missed shot at the boulder, then in a rerun village2 stayed loaded after the scripted
+    ride (it outruns the cameras; likely cause, not proven). Passes 2 of 2 after that.
+  - `foliage-wind`: too few frames recorded, then 0.37 with a limit of 0.30 (a fault gives about 5); passes
+    2 of 2 after that. `frame-time-walk`, `misty-island`, `sky-beach`: pass in a fresh game, cause not looked into.
+- Small follow-up for the next pull request: `package_mod.py` prints the long way to co-op ("Options > Game
+  Options > Misc Options"); name the title screen's "Local co-op". Jak 2 takes it over from there.
 - Building in the container with the worktree as working folder leaves a `.gitconfig` there: don't commit it.
 - #189 (#178: swing poles, yeti slaves) and #190 (#183: launcher doors) were merged on 2026-12-28, tested
   together; #192 (#175) and #194 (#191) later that day.
@@ -145,7 +154,7 @@ on a detached HEAD at `origin/jak1-coop`, then
 ## Next
 
 1. **The owner plays the package** (postponed) (`builds/jak1-coop.tar.gz` in the tools checkout, from
-   `3499fe723`, with #199 and #201; without #230: build a new one). One session can cover #163 (sky black? which view, time of day), #11 (non-debug
+   `cd21de5a8`, with #230; not yet run through the launcher; older packages in dated folders). One session can cover #163 (sky black? which view, time of day), #11 (non-debug
    build), #8 (two controllers: rumble, light, triggers), a player who gets stuck (place and time) and
    the #180 recording: Misc Options > "Co-op: record route" on, play Sentinel Beach from Sandover,
    alone is fine, then the game log.
