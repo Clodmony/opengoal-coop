@@ -1366,7 +1366,17 @@
 (defun coop-stop ()
   "Stop local co-op: player 2 goes, player 1 plays on."
   (when (coop-active?)
-    (let ((prev (coop-switch-context 1)))
+    (let ((prev (coop-switch-context 1))
+          (host (handle->process (-> *coop-pin* proc)))
+          )
+      ;; og:preserve-this coop: player 2's minigame, talk or gun course ends with them. It would go on with player 1's
+      ;; buttons and settings, and the gun course would wait for ever for someone at its end door.
+      (when (and host (= (-> *coop-pin* player) 1))
+        (if (-> *coop-pin* view?)
+            (deactivate host) ;; its actor appears again
+            (send-event host 'coop-player-gone) ;; for the gun course, bosses play on with player 1
+            )
+        )
       (if *target* (deactivate *target*))
       (set! *target* #f)
       (coop-kill-camera-processes)
