@@ -1739,7 +1739,6 @@ s32 InitHeapAndSymbol() {
   make_function_symbol_from_c("mc-get-slot-info", (void*)MC_get_status);
   make_function_symbol_from_c("mc-makefile", (void*)MC_makefile);
   make_function_symbol_from_c("kset-language", (void*)MC_set_language);
-  make_function_symbol_from_c("pc-set-memcard-namespace!", (void*)MC_set_namespace);
   // og:preserve-this coop (#49): levels that share code
   make_function_symbol_from_c("pc-coop-relink-begin", (void*)coop_relink_begin);
   make_function_symbol_from_c("pc-coop-relink-addr", (void*)coop_relink_addr);

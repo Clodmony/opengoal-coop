@@ -1604,7 +1604,7 @@ def run_package(args):
     info("  4. In game: Options > Game Options > Misc Options > Local co-op.")
     info("Settings and saves: <launcher install folder>/features/jak1/mods/_local/_settings/{}/OpenGOAL/jak1/".format(
         mod_name))
-    info("(co-op saves in saves/coop/). Re-adding a newer archive with the same name keeps them.")
+    info("Re-adding a newer archive with the same name keeps them.")
     return 0
 
 

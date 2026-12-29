@@ -59,7 +59,7 @@ Consequences, by design:
   A player who dies while the other plays on comes back next to the other player, or at the last
   checkpoint when that is nearer to where they died (`target-coop-respawn`; since #110, four level
   slots: the players can be levels apart).
-- Title screen (all builds): "Local co-op" > "New co-op game" / "Load co-op game" (`*coop-title-options*`,
+- Title screen (all builds): "Local co-op" > "New game" / "Load game" (`*coop-title-options*`,
   screen `coop-title`, `progress-pc.gc`). Choosing one opens the join screen; its "Start" starts co-op,
   then the normal new game slot choice or load screen follows, so their slots are the co-op ones.
 - Join screen (`coop-join`, `*coop-join-options*`): shown before co-op starts, from the title menu and
@@ -466,11 +466,14 @@ the same behaviour as the existing PC "force actors" option, without changing th
 
 ## Saves and settings
 
-- Co-op saves live in their own folder, `saves/coop/` (`mc_set_namespace`, `kmemcard.cpp`;
-  GOAL `pc-set-memcard-namespace!`). `coop-start` switches to it and `coop-stop` back. A save or load
-  that is running at the switch finishes in the old folder first. Any auto-save process is stopped
-  and auto-save stays off until the player picks a slot, because the remembered slot belongs to the
-  other folder.
+- One save list for playing alone and together: switching co-op on or off changes neither the slot nor
+  auto-save. A game that was played in co-op at some point (`*coop-played?*`: set while co-op runs,
+  taken over from a loaded save, cleared by a new game) has 1 in its save's `info-int32` 15 (0 in the
+  original game), and the save list shows "Co-op" for it (`blind-data` 15). It blocks nothing.
+- Older versions kept co-op saves in `saves/coop/`. `mc_copy_coop_saves` (`kmemcard.cpp`) copies them at
+  the start of the game into empty slots, with the mark. The originals stay, with a `.copied` file next
+  to each. Without an empty slot the save stays where it is, a line in the game log says so, and it is
+  tried again at the next start.
 - `coop-start` saves `*ACTOR-bank*` and `coop-stop` restores it, so single player doesn't keep the
   co-op actor distances.
 - Nothing is added to `pc-settings.gc` (other builds sharing the folder would reject unknown keys).
@@ -566,7 +569,7 @@ same (TESTING.md, test 49):
 | `game/main.cpp`, `game/runtime.cpp`, `game/common/game_common_types.h` | `gk --port` sets the listener port | All games. Upstream declared `--port` as a flag and the listener used a fixed port; without `--port` the port is the same as before. The local test tools use it to run several games | Bug fix, always on |
 | `common/util/FileUtil.cpp/.h` | the repository is also found under another folder name: the closest folder above the program with `goal_src/` and `decompiler/config/` | All games and tools, only where upstream found no path (installed games use their data folder before this). This fork's clones and CI checkouts are named `opengoal-coop` | Bug fix, always on |
 | `game/kernel/common/kmachine.cpp` | `pc-coop-*` and `pc-set-splitscreen-layout!` | Defined for every game, called only by Jak 1's co-op code | Opt-in |
-| `game/kernel/common/kmemcard.cpp/.h`, `game/kernel/jak1/kscheme.cpp` | save subfolder (`pc-set-memcard-namespace!`, defined for Jak 1) | Empty by default, so saves go where upstream puts them; `MC_run` tests one flag | Opt-in |
+| `game/kernel/common/kmemcard.cpp/.h`, `game/kernel/jak1/kmachine.cpp` | co-op saves of older versions copied into the save list at the start (`mc_copy_coop_saves`, Jak 1) | Does nothing without a `saves/coop` folder | Always |
 | `game/graphics/gfx.h`, `game/graphics/pipelines/opengl.cpp`, `SplitscreenLayout.h` | split layout setting handed to the renderer | Only read for frames with more than one view | Opt-in |
 | `game/system/hid/input_manager.cpp/.h`, `coop_slots.cpp/.h`, `devices/keyboard.cpp/.h`, `game/CMakeLists.txt` | device to player slot assignment | Two atomic flag tests per SDL event; a controller hotplug also copies the controller list for co-op (under its lock). Keyboard/mouse events go to the same port as before (port 0 always exists), `set_controller_for_port` and `is_keyboard_enabled` are unchanged | Opt-in |
 | `game/sce/libpad.cpp` | in co-op a port without a device reads as a disconnected pad | Every port reads as a connected pad, as upstream (scenario `solo-runtime`) | Opt-in |

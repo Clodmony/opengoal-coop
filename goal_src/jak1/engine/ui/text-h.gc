@@ -803,8 +803,6 @@
   (local-coop-every-ring #x1703) ;; og:preserve-this coop
   (local-coop-friendly-fire #x1704) ;; og:preserve-this coop
   (local-coop-tougher-bosses #x1705) ;; og:preserve-this coop
-  (local-coop-new-game #x1706) ;; og:preserve-this coop
-  (local-coop-load-game #x1707) ;; og:preserve-this coop
   (local-coop-player-1 #x1708) ;; og:preserve-this coop
   (local-coop-player-2 #x1709) ;; og:preserve-this coop
   (local-coop-press-to-join #x1710) ;; og:preserve-this coop
@@ -818,6 +816,7 @@
   (local-coop-press-start #x1718) ;; og:preserve-this coop
   (local-coop-camera-speed #x1719) ;; og:preserve-this coop
   (local-coop-record-route #x1720) ;; og:preserve-this coop
+  (local-coop-mark #x1721) ;; og:preserve-this coop
   ;; GAME-TEXT-ID ENUM ENDS
   )
 

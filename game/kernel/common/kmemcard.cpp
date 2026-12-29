@@ -11,12 +11,13 @@
 #include <array>
 #include <cstdio>
 #include <cstring>
+#include <vector>
 
+#include "common/log/log.h"
 #include "common/util/Assert.h"
 #include "common/util/FileUtil.h"
 #include "common/util/Timer.h"
 
-#include "game/kernel/common/kscheme.h"
 #include "game/sce/sif_ee.h"
 #include "game/sce/sif_ee_memcard.h"
 
@@ -110,19 +111,8 @@ const char* mc_get_filename_no_dir(GameVersion version, int ndx) {
   return filenames[ndx];
 }
 
-// PC port: optional subfolder of the save directory. Empty (the default) is the normal save
-// location. Jak 1 local co-op uses "coop", so co-op saves never touch single-player saves.
-static std::string mc_namespace;
-// a namespace change requested while a memory card operation was running, applied after it.
-static std::string mc_pending_namespace;
-static bool mc_namespace_pending = false;
-
 inline fs::path mc_get_filename(GameVersion version, int ndx) {
-  auto dir = file_util::get_user_memcard_dir(version);
-  if (!mc_namespace.empty()) {
-    dir /= mc_namespace;
-  }
-  return dir / mc_get_filename_no_dir(version, ndx);
+  return file_util::get_user_memcard_dir(version) / mc_get_filename_no_dir(version, ndx);
 }
 
 int mc_get_total_bank_size(GameVersion) {
@@ -146,21 +136,18 @@ void kmemcard_init_globals() {
   p4 = 0;
   // memset(&dirent, 0, sizeof(sceMcTblGetDir));
   memset(&header, 0, sizeof(McHeader));
-  mc_namespace.clear();
-  mc_pending_namespace.clear();
-  mc_namespace_pending = false;
 }
 
 /*!
  * A questionable checksum used on memory card data.
  */
-u32 mc_checksum(Ptr<u8> data, s32 size) {
+u32 mc_checksum(const u8* data, s32 size) {
   if (size < 0) {
     size += 3;
   }
 
   u32 result = 0;
-  u32* data_u32 = (u32*)data.c();
+  const u32* data_u32 = (const u32*)data;
   for (s32 i = 0; i < size / 4; i++) {
     result = result << 1 ^ (s32)result >> 0x1f ^ data_u32[i] ^ MEM_CARD_MAGIC;
   }
@@ -205,6 +192,75 @@ bool pc_game_has_save(GameVersion version) {
     }
   }
   return false;
+}
+
+/*!
+ * Jak 1 co-op (AI-assisted): older versions kept co-op saves apart, in saves/coop. Copy them into
+ * empty slots of the one save list, marked as played in co-op. The originals stay; a ".copied" file
+ * next to one says it is done. A save that finds no empty slot is tried again at the next start.
+ */
+void mc_copy_coop_saves(GameVersion version) {
+  const auto saves = file_util::get_user_memcard_dir(version);
+  const size_t bank_size = BANK_SIZE[version];
+  auto bank_path = [&](const fs::path& dir, int slot, int bank) {
+    return dir / mc_get_filename_no_dir(version, 4 + slot * 2 + bank);
+  };
+
+  for (int from = 0; from < 4; from++) {
+    std::vector<fs::path> written;
+    try {
+      const auto first = bank_path(saves / "coop", from, 0);
+      const fs::path marker = first.string() + ".copied";
+      if (!fs::exists(first) || fs::exists(marker)) {
+        continue;
+      }
+      int to = 0;
+      while (to < 4 &&
+             (fs::exists(bank_path(saves, to, 0)) || fs::exists(bank_path(saves, to, 1)))) {
+        to++;
+      }
+      if (to == 4) {
+        lg::warn("co-op save {} not copied: all 4 save slots are in use. It is still in {}",
+                 from + 1, first.string());
+        continue;
+      }
+      for (int bank = 0; bank < 2; bank++) {
+        const auto source = bank_path(saves / "coop", from, bank);
+        if (!fs::exists(source)) {
+          continue;
+        }
+        auto data = file_util::read_binary_file(source);
+        if (data.size() == bank_size + 2 * sizeof(McHeader)) {
+          auto* head = (McHeader*)data.data();
+          auto* foot = (McHeader*)(data.data() + sizeof(McHeader) + bank_size);
+          u8* save = data.data() + sizeof(McHeader);
+          // a broken bank is copied as it is: a new checksum would make it look fine
+          if (head->checksum == mc_checksum(save, bank_size) && foot->checksum == head->checksum) {
+            // game-save's info-int32 15, in the save and in the headers' copy for the save list
+            const u32 played_in_coop = 1;
+            memcpy(save + 16 + 15 * 4, &played_in_coop, 4);
+            for (auto* header : {head, foot}) {
+              memcpy(header->preview_data + 15 * 4, &played_in_coop, 4);
+              header->checksum = mc_checksum(save, bank_size);
+            }
+          }
+        }
+        const auto dest = bank_path(saves, to, bank);
+        file_util::create_dir_if_needed_for_file(dest);
+        written.push_back(dest);
+        file_util::write_binary_file(dest, data.data(), data.size());
+      }
+      written.push_back(marker);
+      file_util::write_binary_file(marker, nullptr, 0);
+      lg::info("co-op save {} copied to save slot {}", from + 1, to + 1);
+    } catch (const std::exception& e) {
+      lg::error("co-op save {} not copied: {}", from + 1, e.what());
+      for (const auto& path : written) {
+        std::error_code ec;
+        fs::remove(path, ec);
+      }
+    }
+  }
 }
 
 /*!
@@ -288,7 +344,7 @@ void pc_game_save_synch() {
     mc_print("save file opened, writing header...");
     memset(&header, 0, sizeof(McHeader));
     header.save_count = p2;
-    header.checksum = mc_checksum(op.data_ptr, BANK_SIZE[g_game_version]);
+    header.checksum = mc_checksum(op.data_ptr.c(), BANK_SIZE[g_game_version]);
     header.magic = MEM_CARD_MAGIC;
     header.save_count2 = p2;
     memcpy(header.preview_data, op.data_ptr2.c(), 64);
@@ -382,7 +438,7 @@ void pc_game_load_open_file(FILE* fd) {
                 if (headers[idx]->checksum == footers[idx]->checksum) {
                   // checksum
                   auto expected_checksum = headers[idx]->checksum;
-                  if (mc_checksum(make_u8_ptr(headers[idx] + 1), BANK_SIZE[g_game_version]) !=
+                  if (mc_checksum((const u8*)(headers[idx] + 1), BANK_SIZE[g_game_version]) !=
                       expected_checksum) {
                     mc_print("failed checksum");
                     ok[idx] = false;
@@ -555,12 +611,6 @@ void MC_run() {
       }
     }
   }
-
-  // a save/load that was running when the namespace changed finishes in the old namespace.
-  if (mc_namespace_pending && op.operation == MemoryCardOperationKind::NO_OP && !callback) {
-    mc_namespace = mc_pending_namespace;
-    mc_namespace_pending = false;
-  }
 }
 
 /////////////////////////
@@ -576,36 +626,6 @@ void MC_run() {
 void MC_set_language(s32 l) {
   printf("Language set to %d\n", l);
   language = l;
-}
-
-/*!
- * PC port: store saves in a subfolder of the save directory ("" for the normal location).
- * Only letters, digits, '-' and '_' are allowed. If a save or load is running, the change is
- * applied once it finishes, so a save never ends up split between two folders. Returns 1 if
- * applied, 0 if deferred, -1 if the name is invalid.
- */
-s32 mc_set_namespace(const std::string& name) {
-  if (name.size() > 32) {
-    return -1;
-  }
-  for (char c : name) {
-    if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' ||
-          c == '_')) {
-      return -1;
-    }
-  }
-  if (op.operation != MemoryCardOperationKind::NO_OP || callback) {
-    mc_pending_namespace = name;
-    mc_namespace_pending = true;
-    return 0;
-  }
-  mc_namespace = name;
-  mc_namespace_pending = false;
-  return 1;
-}
-
-s32 MC_set_namespace(u32 name) {
-  return mc_set_namespace(name ? std::string(Ptr<String>(name).c()->data()) : std::string());
 }
 
 /*!

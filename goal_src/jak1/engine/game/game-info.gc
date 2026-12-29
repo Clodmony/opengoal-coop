@@ -180,6 +180,7 @@
                       (*debug-segment* "village1-hut")
                       (else "title-start")))
      (set! (-> this auto-save-count) 0)
+     (set! *coop-played?* #f) ;; og:preserve-this coop
      (set! (-> *setting-control* default auto-save) #f)
      (set! (-> this money) 0.0)
      (set! (-> this fuel) 0.0)

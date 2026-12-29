@@ -300,6 +300,7 @@
   (set! (-> arg0 money-count) (-> this money-total))
   (set! (-> arg0 buzzer-count) (-> this buzzer-total))
   (set! (-> arg0 completion-percentage) (calculate-completion (the-as progress #f)))
+  (set! (-> arg0 info-int32 15) (if *coop-played?* 1 0)) ;; og:preserve-this coop: "co-op" in the save list
   (when (string= (-> this current-continue name) "title-start")
     (set! (-> arg0 new-game) 1)
     (set! (-> arg0 level-index) (-> (lookup-level-info 'training) index))
@@ -605,6 +606,7 @@
   ;; og:preserve-this make sure loading a save doesn't reset speedrun state
   (when (and (-> *pc-settings* speedrunner-mode?) (zero? (-> save new-game)))
     (mark-speedrun-started))
+  (set! *coop-played?* (nonzero? (-> save info-int32 15))) ;; og:preserve-this coop
   ;; if we're a new game, set our checkpoint.
   (when (nonzero? (-> save new-game))
     (set-continue! this "game-start")
