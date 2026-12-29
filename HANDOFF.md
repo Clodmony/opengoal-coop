@@ -79,7 +79,7 @@ row (56-67). Tools README's campaign list names them all.
 
 ## Open pull requests
 
-- `coop/180-autopilot-routes` (#180: the whole beach, players apart): docs only, no game code.
+- None open. #233 (`coop/180-autopilot-routes`, merged 2026-12-29; #180: the whole beach, players apart): docs only, no game code.
 - #232 (`coop/180-autopilot-fights`, #180 part 2) was merged on 2026-12-29: docs, and `package_mod.py` names the title screen's "Local co-op"
   after packaging (Jak 2 takes that over). No game code; the package from `cd21de5a8` stays current.
 - #230 (`coop/one-save-list`) was merged on 2026-12-29: one save list, the co-op mark
