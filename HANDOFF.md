@@ -79,7 +79,7 @@ row (56-67). Tools README's campaign list names them all.
 
 ## Open pull requests
 
-- `coop/180-autopilot-areas` (#180: the autopilot on Misty Island and Geyser Rock; #163 checked again): docs only, no game code.
+- None open. #235 (`coop/180-autopilot-areas`, merged 2026-12-29; #180: the autopilot on Misty Island and Geyser Rock; #163 checked again): docs only, no game code.
 - #234 (`coop/180-autopilot-jungle`, merged 2026-12-29; #180: the autopilot walks Forbidden Jungle): docs only, no game code.
 - #233 (`coop/180-autopilot-routes`, merged 2026-12-29; #180: the whole beach, players apart): docs only, no game code.
 - #232 (`coop/180-autopilot-fights`, #180 part 2) was merged on 2026-12-29: docs, and `package_mod.py` names the title screen's "Local co-op"
