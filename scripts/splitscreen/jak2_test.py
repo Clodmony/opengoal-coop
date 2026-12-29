@@ -776,7 +776,7 @@ MANAGER = "(the-as task-manager (-> (the-as connection (-> *task-manager-engine*
 
 
 def test_city_missions(_pads):
-    """Player 2 reaches the goals the city's missions measure: a delivery, a passenger, a place. Player 1 only stands by."""
+    """Player 2 reaches the goals the city's missions measure: two deliveries and a passenger. Player 1 only stands by."""
     import jak2_missions as missions
 
     def sub_state():
@@ -824,14 +824,16 @@ def test_city_missions(_pads):
     check("shuttle: they stay in it, player 1 beside them", sub_state() == 1, f"(sub-state {sub_state()})")
     move((1, "(-> *city-shuttle-info* 1 pos)", 0, 1, 6), (2, "(-> *city-shuttle-info* 1 pos)", 2, 1.5, 0))
     check("shuttle: player 2 brings them to their stop", *reaches(15, 2))
-    missions.start("city-protect-water-slums")
-    # as the mission asks: within 30 m of this point and past it
-    gate = "(new 'static 'vector :x 1666621.9 :y 32766.771 :z -1103984.6 :w 1.0)"
-    for _ in range(8):  # held there until the ground is loaded
-        move((1, gate, -19, 3, -42), (2, gate, 4, 3, 9))
-        time.sleep(0.4)
-    check("water slums: over when player 2 is through", *reaches(12, -1))
-    s = standing(10, 1)
+    missions.start("city-keira-delivery")
+    drive(f"(handle->process (-> {MANAGER} slave 0))")
+    time.sleep(2)
+    check("timed delivery: the clock starts when player 2 drives", "@T #t" in ev(f'(format #t "@T ~A~%" (nonzero? (-> {MANAGER} start-time)))'))
+    # the finish 11 m from player 2, away from player 1: its radius is 12 m
+    ev(f"""(let ((d (new 'stack-no-clear 'vector)) (p (-> (coop-player-target 1) control trans)))
+      (vector-! d p (-> (coop-player-target 0) control trans)) (set! (-> d y) 0.0) (vector-normalize! d (meters 11))
+      (vector+! (-> {MANAGER} end-pos) p d) 0)""")
+    check("timed delivery: done when only player 2 is there", *reaches(5, -1))
+    s = state()
     check("both are still there", len(s) == 2, f"({s.get(1, ('gone',))[0]}, {s.get(2, ('gone',))[0]})")
 
 
