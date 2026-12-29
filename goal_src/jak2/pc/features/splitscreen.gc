@@ -271,7 +271,6 @@
    (moved?    symbol) ;; player 1 was somewhere else after the scene: player 2 follows
    (start-pos vector :inline) ;; player 1's before the scene
    (solo      int32)  ;; the player in a section for one, or -1
-   (carried   handle) ;; their partner, while out of the world's way
    )
   )
 
@@ -443,8 +442,10 @@
              (p2 (coop-player-target 1))
              (pos (-> (the-as process-drawable proc) root trans))
              )
-         (if (and p1 p2 (< (vector-vector-distance-squared pos (-> p2 control trans))
-                           (vector-vector-distance-squared pos (-> p1 control trans))))
+         ;; og:preserve-this coop: a world process may run before player 1 is back.
+         (if (and p2 (or (not p1)
+                         (< (vector-vector-distance-squared pos (-> p2 control trans))
+                            (vector-vector-distance-squared pos (-> p1 control trans)))))
              1
              0
              )
@@ -470,8 +471,10 @@
 
 (defun coop-pin ((proc process))
   "coop-pin-to the player who is nearest to proc now."
-  (coop-unpin)
-  (coop-pin-to proc (coop-player-for-process proc))
+  (when (coop-active?) ;; og:preserve-this coop: don't run the process selector in single player
+    (coop-unpin)
+    (coop-pin-to proc (coop-player-for-process proc))
+    )
   (none)
   )
 
@@ -531,10 +534,12 @@
 (define *coop-continue* (new 'global 'continue-point))
 
 (defun coop-dies-alone? ((tgt process) (mode symbol))
-  "Does the other player play on after tgt's death? Not after a failed mission ('bot) or in a section for one player,
-   where the other one is held: both start again."
-  (let ((other (coop-player-target (if (= tgt (coop-player-target 0)) 1 0))))
-    (and (coop-active?) (!= mode 'bot) (< (-> *coop-hold* solo) 0) other (not (logtest? (-> other focus-status) (focus-status dead))))
+  "Does the other player play on after tgt's death? Not after a failed mission ('bot): both start again."
+  ;; og:preserve-this coop: a turret rider's hidden partner cannot play on or provide a respawn spot.
+  (let* ((idx (if (= tgt (coop-player-target 0)) 0 1))
+         (other (coop-player-target (- 1 idx)))
+         )
+    (and (coop-active?) (!= mode 'bot) (!= idx (-> *coop-hold* solo)) other (not (focus-test? other dead)))
     )
   )
 
@@ -784,7 +789,6 @@
 
 (defun coop-carry-partner ((partner target) (solo target))
   "Once per frame: the held partner of a player in a section for one is where the player is."
-  (set! (-> *coop-hold* carried) (process->handle partner))
   (coop-partner-collide! partner #f)
   (let ((prev (coop-switch-context (- 1 (-> *coop-hold* solo)))))
     (vector-reset! (-> partner control transv))
@@ -795,24 +799,12 @@
   (none)
   )
 
-(defun coop-end-carry ()
-  "The section for one is over, maybe because a scene or a failure follows, which holds someone else."
-  (let ((partner (the-as target (handle->process (-> *coop-hold* carried)))))
-    (when partner
-      (send-event partner 'draw #t)
-      (coop-partner-collide! partner #t)
-      )
-    )
-  (set! (-> *coop-hold* carried) (the-as handle #f))
-  (none)
-  )
-
 ;; og:preserve-this coop: a hold also ends if co-op stops during player 2's slide.
 (defun coop-release-partner ((hold coop-hold-info))
-  (coop-end-carry)
   (let ((partner (the-as target (handle->process (-> hold player)))))
     (when partner
       (send-event partner 'draw #t)
+      (coop-partner-collide! partner #t)
       (if (focus-test? partner grabbed)
           (send-event partner 'end-mode)
           )
@@ -854,14 +846,19 @@
       ((or (-> hold scene?) (coop-mission-failing?) (>= (-> hold solo) 0))
        (let* ((solo? (and (not (-> hold scene?)) (>= (-> hold solo) 0)))
               (partner (coop-player-target (if (-> hold scene?) 1 (- 1 (coop-mission-player)))))
+              (previous (the-as target (handle->process (-> hold player)))) ;; og:preserve-this coop
               )
-         (if (not solo?)
-             (coop-end-carry)
-             )
-         ;; e.g. a race's countdown scene held player 2, who drives in it. A scene's own player is not ours to free
-         (if (and (not (-> hold scene?)) (!= (handle->process (-> hold player)) partner))
-             (coop-release-partner hold)
-             )
+         ;; og:preserve-this coop: on a handover, undo the old hold before replacing its handle.
+         ;; A scene takes over player 1's grab and drawing, but never restores their collision.
+         (when (and previous (!= previous partner) (not (focus-test? previous dead)))
+           (if (and (-> hold scene?) (= previous p1))
+               (begin
+                 (coop-partner-collide! previous #t)
+                 (set! (-> hold player) (the-as handle #f))
+                 )
+               (coop-release-partner hold)
+               )
+           )
          (when (and partner (not (focus-test? partner dead)))
            (if (not (focus-test? partner grabbed))
                (send-event partner 'change-mode 'grab #t)
@@ -871,6 +868,7 @@
                )
            (if solo?
                (coop-carry-partner partner (coop-player-target (-> hold solo)))
+               (coop-partner-collide! partner #t) ;; no longer carried: a scene or a failure followed the section
                )
            (set! (-> hold player) (process->handle partner))
            )
@@ -917,6 +915,8 @@
                  other
                  (not (focus-test? other dead teleporting))
                  (< (-> *coop-hold* solo) 0)
+                 ;; og:preserve-this coop: only the first pass can run load, display and sound scripts.
+                 (not (coop-script-loads? script))
                  (point-in-region-debug! exit-region (-> other control trans))
                  )
             )
@@ -965,6 +965,10 @@
       (let ((p1 (coop-player-target 0))
             (p2 (coop-player-target 1))
             )
+        ;; og:preserve-this coop: inspect the old target before deactivating it.
+        (if (or (not p2) (focus-test? p2 dead))
+            (set! (-> *coop-hold* moved?) #f)
+            )
         (when (and p1
                    (not (movie?))
                    (not (focus-test? p1 dead teleporting grabbed))
@@ -983,11 +987,9 @@
               (coop-switch-context prev)
               )
             )
+          (set! (-> *coop-hold* moved?) #f) ;; og:preserve-this coop: consume the move before the new target runs
           (coop-spawn-player 1 (-> p1 control trans))
           )
-        (if (or (not p2) (focus-test? p2 dead))
-            (set! (-> *coop-hold* moved?) #f)
-            )
         )
       (suspend)
       )
@@ -1271,12 +1273,14 @@
     (set! *player-context-for-event* coop-context-for-event)
     (set! *player-context-for-process* coop-context-for-process)
     (set! (-> *coop-hold* player) (the-as handle #f))
-    (set! (-> *coop-hold* carried) (the-as handle #f))
     (set! (-> *coop-hold* scene?) #f)
     (set! (-> *coop-hold* moved?) #f)
     (set! (-> *coop-hold* solo) -1)
     (coop-spawn-player 1 (-> *target* control trans))
-    (process-spawn-function process coop-leash-loop :name "coop-leash")
+    ;; og:preserve-this coop: a stop and start in one tick leave the old loop asleep until the next tick.
+    (if (not (process-by-name "coop-leash" *default-pool*))
+        (process-spawn-function process coop-leash-loop :name "coop-leash")
+        )
     )
   (none)
   )
@@ -1293,9 +1297,10 @@
       (coop-switch-context 0)
       )
     ;; og:preserve-this coop: the leash loop won't run another hold update after this.
-    (when (and (= (-> *coop-hold* solo) 1) (= *target* (handle->process (-> *coop-hold* player))))
+    (when (and *target* (= *target* (handle->process (-> *coop-hold* player))))
       (coop-release-partner *coop-hold*)
       )
+    (coop-unpin) ;; og:preserve-this coop: a still-live boss or host cannot keep the departing player's pin
     (set! (-> *coop-hold* solo) -1)
     (set! *player-context-for-process* (the-as (function process int) #f))
     (set! *player-context-for-event* (the-as (function process process symbol int) #f))

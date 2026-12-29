@@ -83,6 +83,7 @@ a non-debug build, other hardware, two people.
   player. Dying in such a section starts both again.
 - **Regions** run for both players (`coop-region-partner`). Player 2's pass skips scripts that load levels; an exit script
   waits while the other player is inside.
+- **Region exits** that load, display or change sounds run in the first pass; other exits wait for the last player.
 - **Fixed cameras of regions** are for player 1's view only: player 2's pass ignores `setting-pers entity-name`. Exit scripts
   wait for the last player only in regions with an inside (spheres, volumes); a region of planes is left by the first one.
 - **Actors**: with co-op all actors of a level exist; the PC port's list of exceptions needs a player within 60 m. Player 2

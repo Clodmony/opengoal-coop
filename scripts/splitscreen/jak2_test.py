@@ -158,6 +158,8 @@ def check(name, ok, detail=""):
 def go(place):
     """Both players fresh at a continue point."""
     # guards called by the test before would fill the memory for actors
+    # a finished mission's scene would hold the player and set its own continue point
+    ev("(begin (if *scene-player* (send-event (ppointer->process *scene-player*) 'abort)) 0)")
     ev("(begin (coop-stop) (set-master-mode 'game) (send-event *traffic-manager* 'set-alert-level 0) 0)")
     time.sleep(0.5)
     ev(f"""(begin (start 'play (get-continue-by-name *game-info* "{place}")) 0)""")

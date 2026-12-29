@@ -449,12 +449,13 @@
 ;; og:preserve-this coop: Sig's checks look at both players, he runs for the nearer one
 (defun sig5-past-plane? ((this sig-under) (near-spot symbol))
   (let ((pos (new 'stack-no-clear 'vector)))
-    (dotimes (i 2)
+    ;; og:preserve-this coop: a player waiting to respawn cannot cross. Keep target-pos's fallback in solo play.
+    (dotimes (i (if (coop-active?) 2 1))
       (let ((tgt (coop-player-target i)))
-        (when tgt
-          (vector-copy! pos (-> tgt control trans))
+        (when (or (not (coop-active?)) (coop-in-play? i))
+          (set! (-> pos quad) (if (coop-active?) (-> tgt control trans quad) (-> (target-pos 0) quad)))
           (set! (-> pos y) 0.0)
-          (set! (-> pos w) 1.0)
+          (if (or near-spot (coop-active?)) (set! (-> pos w) 1.0))
           (if (and (>= (vector4-dot (the-as vector (-> this test-plane)) pos) 0.0)
                    (or (not near-spot)
                        (>= (square 81920.0) (vector-vector-xz-distance-squared pos (-> this sig5-course spots 24 center)))
@@ -470,9 +471,11 @@
   )
 
 (defun sig5-blocked? ((this sig-under) (wide symbol))
+  ;; og:preserve-this coop: use the same players as the crossing test.
+  (if (not (coop-active?)) (return (sig-under-method-261 this (-> this test-plane) (target-pos 0) wide)))
   (dotimes (i 2)
     (let ((tgt (coop-player-target i)))
-      (if (and tgt (sig-under-method-261 this (-> this test-plane) (-> tgt control trans) wide))
+      (if (and (coop-in-play? i) (sig-under-method-261 this (-> this test-plane) (-> tgt control trans) wide))
           (return #t)
           )
       )
@@ -1252,7 +1255,7 @@
                   (logior! (-> arg0 bot-flags) (bot-flags bf26))
                   (when (and (process-grab? arg0 #t) (process-grab? *target* #t))
                     (process-grab? arg0 #f)
-                    (dotimes (i 2) (process-grab? (coop-player-target i) #f)) ;; og:preserve-this coop
+                    (coop-for-each-target tgt (process-grab? tgt #f)) ;; og:preserve-this coop
                     (set-setting! 'entity-name "camera-245" 0.0 0)
                     (let ((a1-6 (new 'stack-no-clear 'event-message-block)))
                       (set! (-> a1-6 from) (process->ppointer pp))
@@ -1337,7 +1340,7 @@
                          )
                         (else
                           (when (time-elapsed? (-> arg1 waypoint-time0) (seconds 2.5))
-                            (dotimes (i 2) (process-release? (coop-player-target i))) ;; og:preserve-this coop
+                            (coop-for-each-target tgt (process-release? tgt)) ;; og:preserve-this coop
                             (reset-warn-time! arg1)
                             (ai-task-control-method-12 (-> arg1 ai-ctrl) arg1)
                             (go-to-waypoint! arg1 22 #f)
