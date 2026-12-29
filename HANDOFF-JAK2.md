@@ -4,21 +4,23 @@ The session note for Jak 2 co-op, on `jak2-coop`. Read it first when you work on
 every session. Jak 1, the release, the shared tools and the general lessons are in `HANDOFF.md` on `jak1-coop`; the
 copy of that file on this branch is old. Design, results and known gaps: `docs/splitscreen/JAK2.md`.
 
-Last updated 2026-12-29 (missions, races and friendly fire merged; next: the owner plays it).
+Last updated 2026-12-29 (co-op from the main menu merged; next: a menu fix, the new package, then the owner plays it).
 
 ## State
 
 - Free roam (#202 to #207) and the night run (#224, which holds #208 to #223, #225 and #226) are merged: own gun,
   hoverboard, ammo and dark eco, traffic around both players, mission rules, bosses, lifts and air locks, races for
   both players, friendly fire, controller swap.
+- Co-op from the main menu and the "Co-op" mark in the save list are merged (#229). Jak 1 uses the same header number (15)
+  and texts. A new game was started from the menu up to the first free moment in the prison, both can move.
 - Checks on the merged version: the whole `jak2_test.py` list (one mistake found and fixed, the parts that use that code
   run again), all 64 story missions start with two players. `city-escort-kid` restarts as a whole and
   `fortress-save-friends` has no task manager at its start point, both as with one player.
-- Nobody has played a mission by hand. Not tested: real controllers, a whole race ridden by hand, Errol's challenge to
-  its finish, friendly fire during missions, Windows.
+- Nobody has played a mission by hand. Not tested: real controllers, the opening scenes watched in full, hero
+  mode, a whole race ridden by hand, Errol's challenge to its finish, friendly fire during missions, Windows.
 - Two crashes of test games on 2026-12-29 (09:51, 09:56) are unexplained; none in the full test after them.
 - The package in the tools checkout, `builds/jak2-coop.tar.gz`, is from `cc63f2e2b`: without races for both, friendly
-  fire and the shared save folder. `builds/jak2-city-save/` is a save in the city, to skip the prologue.
+  fire, the shared save folder and #229. `builds/jak2-city-save/` is a save in the city, to skip the prologue.
 
 ## Owner decisions
 
@@ -32,15 +34,17 @@ Last updated 2026-12-29 (missions, races and friendly fire merged; next: the own
 
 ## Next
 
-1. "Local co-op" in the main menu (new game, load game) and the co-op mark in the save list, one pull request. Player 2
-   joins as soon as player 1 exists; scenes are full screen. Try a new game from the menu to the first free moment.
-2. A new package, then the owner plays it. Fix what that finds.
+1. Merge the fix from `coop/jak2-menu-view` (menus are placed in player 1's view; the auto-save message at the start of a
+   new co-op game was drawn off to the side), then make the package (static build in the container, installed and started
+   once), then the owner plays it. Fix what that finds.
+2. Open question to the owner: `saves/coop` of earlier test packages is not read any more and not copied (Jak 1 copies
+   its old co-op saves). None was found in the usual folders.
 3. Later, small: the partner's Dark Jak skin colour (C++), a hint of who is player 1 and 2.
 
 ## Working on it
 
 - `scripts/splitscreen/jak2_test.py` (its docstring says how), `JAK2_TEST_INSTANCE` 4 to 7, one game per folder.
-  `solo` first after a boot, `saves` last, `lift` before `mission_rules`. `jak2_missions.py sweep` for the missions.
+  `solo` first after a boot, `title` and `saves` last, `lift` before `mission_rules`. `jak2_missions.py sweep` for the missions.
 - Per change only the tests that belong to it; the whole list once, on the combined version.
 - A game with its compiler takes 4 GB and more, and the compiler grows with every build: `quit` after each round. After
   a change to a level file boot fresh: a swapped traffic file broke driving in a running game.
