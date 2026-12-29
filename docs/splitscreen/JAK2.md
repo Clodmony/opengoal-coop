@@ -74,6 +74,10 @@ a non-debug build, other hardware, two people.
   a failure for another reason: it fails once and starts again with both. A scene always runs with player 1's globals.
   `coop-hold-update` holds the partner during a scene or a failure and gives them back; if the scene moved player 1,
   player 2 follows. Either pad skips a scene and answers "Try again?".
+- **Lifts and grabs**: an elevator checks the player who stands on it (`coop-elevator-committed?`). On a gated or
+  level-changing ride a free partner on the same landing comes aboard at departure. A world object that grabs a player
+  runs with their globals until it lets go (`coop-note-grab`). Paired air locks, tubes, solo mech and Daxter sections
+  and the flooded lock in the underport still need tests.
 - **City traffic** updates once per frame. A cell stays active near either player or in either camera's normal range;
   new traffic appears outside both views only. More than 40 m apart, each street leaves part of each type to the
   other. Guards share the alarm and remember each player's last sighting (`traffic-guard-status`).
