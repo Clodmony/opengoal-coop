@@ -601,7 +601,7 @@
                      )
                  )
            )
-      (if (and a0-1 (>= (vector-vector-xz-distance (get-trans (the-as process-focusable a0-1) 0) (coop-pos-near (get-trans (the-as process-focusable a0-1) 0))) ;; og:preserve-this coop
+      (if (and a0-1 (>= (vector-vector-xz-distance (get-trans (the-as process-focusable a0-1) 0) (coop-pos-near-xz (get-trans (the-as process-focusable a0-1) 0))) ;; og:preserve-this coop
                         (-> arg0 too-far-warn-dist)
                         )
                )

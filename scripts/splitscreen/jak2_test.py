@@ -1618,6 +1618,15 @@ def test_saves(pads):
     check("saves: co-op start, the game's auto-save writes nothing", not normal and not coop, (normal, coop))
     normal, coop = save()
     check("saves: with co-op, only saves/coop", coop and not normal, (normal, coop))
+    gems = lambda v="": ev(f'(begin {v} (format #t "@K ~f~%" (-> *game-info* gem)))')  # noqa: E731
+    gems("(set! (-> *game-info* gem) 77.0)")
+    save()
+    gems("(set! (-> *game-info* gem) 5.0)")
+    ev("(begin (auto-save-command 'restore 0 0 *default-pool* #f) 0)")
+    time.sleep(6)
+    back = [standing(20, 1, 2).get(p, ("",))[0] for p in (1, 2)] == ["target-stance"] * 2
+    k = gems()
+    check("saves: a co-op save loads with both players", back and "@K 77" in k and "@A #t" in ev('(format #t "@A ~A~%" (coop-active?))'), (k[:12], state()))
     ev("(begin (coop-stop) 0)")
     time.sleep(1)
     check("saves: co-op stops with auto-save off", auto() == "-1 #f", auto())

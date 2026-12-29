@@ -121,6 +121,7 @@
 (define-extern coop-unpin (function none))
 (define-extern coop-switch-context (function int int))
 (define-extern coop-pos-near (function vector vector))
+(define-extern coop-pos-near-xz (function vector vector))
 (declare-type region structure)
 (define-extern region-tree-execute (function symbol vector vector none))
 (define-extern coop-region-player (function int))

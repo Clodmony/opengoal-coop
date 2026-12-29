@@ -366,6 +366,22 @@
     )
   )
 
+(defun coop-pos-near-xz ((pos vector))
+  "coop-pos-near for a check that ignores the height: another flight level must not hide a player beside pos."
+  (let ((mine (target-pos 0))
+        (other (if (and (coop-active?) (coop-in-play? (- 1 *coop-player*))) (coop-player-target (- 1 *coop-player*))))
+        )
+    (if (and other
+             (or (not (coop-in-play? *coop-player*))
+                 (< (vector-vector-xz-distance pos (-> other control trans)) (vector-vector-xz-distance pos mine))
+                 )
+             )
+        (-> other control trans)
+        mine
+        )
+    )
+  )
+
 (defun coop-piloting? ()
   "Is a player in a vehicle?"
   (let ((tgt (coop-target-near (target-pos 0) #t)))

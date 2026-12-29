@@ -104,6 +104,8 @@ a non-debug build, other hardware, two people.
 - **Camera settings** (`mode-name`, `entity-name`) are shared, but only reach the camera of the player who is current when
   they change. `coop-check-camera` runs every frame for each camera: the rider of a turret or the player of a minigame gets
   the camera that was set, the partner the normal one.
+- **Races** are sections for one player (`coop-racing?`): whoever drives the bike the race manager made is
+  `coop-solo-player`, the partner is held and carried along. A restart puts player 1 on the bike. Test: `city_missions`.
 - **City missions**: a goal that a mission measures itself uses `coop-target-near` / `coop-pos-near` (the nearest living player,
   optionally one in a vehicle) instead of `*target*` / `target-pos`. For a passenger use `coop-ride-vehicle` and
   `coop-abandoned?`: `pilot` is 0, not `#f`, for a player who was never in a vehicle. Test: `city_missions`.
