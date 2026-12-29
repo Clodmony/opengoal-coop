@@ -2933,7 +2933,7 @@
         (when (cpad-pressed? (coop-pad) triangle) ;; og:preserve-this coop
           (logclear! (-> (coop-player-cpad) button0-abs 0) (pad-buttons triangle)) ;; og:preserve-this coop
           (logclear! (-> (coop-player-cpad) button0-rel 0) (pad-buttons triangle)) ;; og:preserve-this coop
-          (coop-pin self) ;; og:preserve-this coop: menu and camera are this player's
+          (coop-pin-view self) ;; og:preserve-this coop: menu and camera are this player's
           (if (= (-> gp-0 action) (game-task-action menu))
               (go-virtual menu)
               (go-virtual talking)

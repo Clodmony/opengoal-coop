@@ -2037,7 +2037,7 @@
     (while (or (not *target*) (not (process-grab? *target* #f)))
       (suspend)
       )
-    (coop-pin self) ;; og:preserve-this coop: the game is this player's until its end
+    (coop-pin-view self) ;; og:preserve-this coop: the game is this player's until its end
     (send-event *target* 'draw #f)
     (go-virtual active #t)
     )

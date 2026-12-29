@@ -26,6 +26,9 @@
    (gun-ammo                float 4)
    (eco-pill-dark           float)
    (dark-fade               float) ;; not swapped: how dark the player's view is
+   (cam-holds               object) ;; not swapped: the coop-holds-camera? its camera was last set for
+   (cam-entity              string) ;; not swapped: and the settings' camera then
+   (cam-mode                symbol)
    )
   )
 
@@ -34,6 +37,8 @@
 ;; nobody, also before the first coop-start
 (set! (-> *coop-context-p2* target-handle) (the-as handle #f))
 (set! (-> *coop-context-p2* camera-handle) (the-as handle #f))
+(set! (-> *coop-context-p1* cam-holds) 'both)
+(set! (-> *coop-context-p2* cam-holds) 'both)
 
 (defmacro coop-context (idx)
   `(if (zero? ,idx) *coop-context-p1* *coop-context-p2*))
@@ -196,11 +201,13 @@
   "A boss stays with the player it attacks, a minigame with the one who plays it (Jak 1's coop-pin-to-player)."
   ((proc   handle)
    (player int32)
+   (view?  symbol) ;; the process sets the camera for its player only
    )
   )
 
 (define *coop-pin* (new 'global 'coop-pin-info))
 (set! (-> *coop-pin* proc) (the-as handle #f))
+(set! (-> *coop-pin* view?) #f)
 
 (defun coop-in-play? ((idx int))
   (let ((tgt (coop-player-target idx)))
@@ -294,6 +301,7 @@
 (defun coop-pin-to ((proc process) (player int))
   "From its next run on, proc and its children run with this player's globals, until coop-unpin."
   (set! (-> *coop-pin* player) player)
+  (set! (-> *coop-pin* view?) #f)
   (set! (-> *coop-pin* proc) (if (coop-active?) (process->handle proc) (the-as handle #f)))
   (none)
   )
@@ -302,6 +310,13 @@
   "coop-pin-to the player who is nearest to proc now."
   (coop-unpin)
   (coop-pin-to proc (coop-player-for-process proc))
+  (none)
+  )
+
+(defun coop-pin-view ((proc process))
+  "coop-pin for a minigame: its camera is for its player only."
+  (coop-pin proc)
+  (set! (-> *coop-pin* view?) #t)
   (none)
   )
 
@@ -834,23 +849,40 @@
   (none)
   )
 
-(defun coop-on-turret? ()
-  "Does the current player ride a turret?"
-  (and *target*
-       (-> *target* next-state)
-       (or (= (-> *target* next-state name) 'target-turret-get-on) (= (-> *target* next-state name) 'target-turret-stance))
-       )
+(defun coop-holds-camera? ()
+  "Camera settings are shared. Are they for the current player: #t for the rider of a turret or the one who plays a
+   minigame, #f for their partner, who keeps the normal camera, 'both when they are for nobody in particular."
+  (cond
+    ((= (-> *setting-control* cam-current cam-mode) cam-turret)
+     (and *target*
+          (-> *target* next-state)
+          (or (= (-> *target* next-state name) 'target-turret-get-on) (= (-> *target* next-state name) 'target-turret-stance))
+          )
+     )
+    ((and (handle->process (-> *coop-pin* proc)) (-> *coop-pin* view?))
+     (= *coop-player* (-> *coop-pin* player))
+     )
+    (else 'both)
+    )
   )
 
-(defun coop-check-turret-camera ()
-  "Runs once per frame for each player: the rider of a turret looks along it, whoever else rides one or gets off."
-  (when (and *camera* (-> *camera* slave))
-    (let ((cam-state (-> *camera* slave 0 next-state)))
-      (if (!= (and cam-state (= (-> cam-state name) 'cam-turret))
-              (and (= (-> *camera* settings cam-mode) cam-turret) (coop-on-turret?))
-              )
-          (cam-master-activate-slave #t)
-          )
+(defun coop-check-camera ()
+  "Runs once per frame for each player: a change of the camera settings only reaches the current player's camera."
+  (let ((ctx (coop-context *coop-player*))
+        (cam (-> *setting-control* cam-current))
+        (holds (coop-holds-camera?))
+        )
+    (when (and *camera*
+               (or (!= holds (-> ctx cam-holds))
+                   (and (= holds #t)
+                        (or (!= (-> cam real-entity-name) (-> ctx cam-entity)) (!= (-> cam cam-mode) (-> ctx cam-mode)))
+                        )
+                   )
+               )
+      (set! (-> ctx cam-holds) holds)
+      (set! (-> ctx cam-entity) (-> cam real-entity-name))
+      (set! (-> ctx cam-mode) (-> cam cam-mode))
+      (cam-master-activate-slave #t)
       )
     )
   (none)

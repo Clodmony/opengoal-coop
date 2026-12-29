@@ -200,7 +200,6 @@
         )
     (if (coop-active?)
         (coop-darkjak-fade self)
-        (coop-check-turret-camera)
         )
     (cond
       ((and (= f30-0 0.0) (not (time-elapsed? (-> self teleport-time) (seconds 0.5))))
