@@ -79,7 +79,8 @@ row (56-67). Tools README's campaign list names them all.
 
 ## Open pull requests
 
-- None open. #234 (`coop/180-autopilot-jungle`, merged 2026-12-29; #180: the autopilot walks Forbidden Jungle): docs only, no game code.
+- `coop/180-autopilot-areas` (#180: the autopilot on Misty Island and Geyser Rock; #163 checked again): docs only, no game code.
+- #234 (`coop/180-autopilot-jungle`, merged 2026-12-29; #180: the autopilot walks Forbidden Jungle): docs only, no game code.
 - #233 (`coop/180-autopilot-routes`, merged 2026-12-29; #180: the whole beach, players apart): docs only, no game code.
 - #232 (`coop/180-autopilot-fights`, #180 part 2) was merged on 2026-12-29: docs, and `package_mod.py` names the title screen's "Local co-op"
   after packaging (Jak 2 takes that over). No game code; the package from `cd21de5a8` stays current.
@@ -164,11 +165,15 @@ on a detached HEAD at `origin/jak1-coop`, then
 3. **A new public release** after the playtest, with the owner's OK (proposed: v0.2.0, bump `minor`).
    The notes should name the Visual C++ Redistributable for Windows.
 4. #180: walking, following, fighting common enemies and players apart are done in the harness's `autopilot.gc`,
-   on Sentinel Beach and in Forbidden Jungle (scenarios `autopilot-beach`, `-fights`, `-west`, `-apart`, `-jungle`;
+   on Sentinel Beach, in Forbidden Jungle, on Misty Island and Geyser Rock (scenarios `autopilot-beach`, `-fights`,
+   `-west`, `-apart`, `-jungle`, `-misty`, `-geyser`;
    the harness README says how it works). Next: routes in other areas (the owner's recording, or
    `demo/ground_route.py`: it measures the ground and finds a walk), then part 3, per-area rules. A recording goes through
    `demo/route.py <log> -o ...`. Develop with a scratch copy of `autopilot.gc`; after a change to its types
    `restart_compiler`, or the old code keeps running without a clear error.
+   Boggy Swamp: no route yet. On foot from `swamp-start` only the west side is reachable, to about (283, -1923); rat
+   nests never stop spawning, so a route stays 20 m away from them, and the mud hurts. From `village2-start` and
+   `snow-start` only short walks are possible on foot.
 
 Needs a person: #3 (Windows), #8. Not filed: player 2 counts as in Sandover (`enters village1`) for under a
 second when wading on the beach near (-243, -1, -488), where the two levels' boxes overlap; it only picks their
