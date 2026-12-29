@@ -91,6 +91,11 @@ a non-debug build, other hardware, two people.
 - **Camera settings** (`mode-name`, `entity-name`) are shared, but only reach the camera of the player who is current when
   they change. `coop-check-camera` runs every frame for each camera: the rider of a turret or the player of a minigame gets
   the camera that was set, the partner the normal one.
+- **City missions**: a goal that a mission measures itself uses `coop-target-near` / `coop-pos-near` (the nearest living player,
+  optionally one in a vehicle) instead of `*target*` / `target-pos`. For a passenger use `coop-ride-vehicle` and
+  `coop-abandoned?`: `pilot` is 0, not `#f`, for a player who was never in a vehicle. Test: `city_missions`.
+- **Double doors** (air locks) follow whoever leads; the partner is brought through before levels change. Test: `airlock`.
+- **Passenger's seat**: the hint and the button share `coop-passenger-check`; the text is in the view of the one getting in.
 - **City traffic** updates once per frame. A cell stays active near either player or in either camera's normal range;
   new traffic appears outside both views only. More than 40 m apart, each street leaves part of each type to the
   other. Guards share the alarm and remember each player's last sighting (`traffic-guard-status`).
