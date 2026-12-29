@@ -804,6 +804,78 @@ def hidden(*players):
     return False
 
 
+def test_level_missions(pads):
+    """Missions outside the city: actors appear, regions count both players, one player drives a mech and the other is held."""
+    import jak2_missions as m
+
+    def actor(name):
+        got = re.search(r"@A " + " ".join([F] * 3), ev(f"""(let ((p (process-by-ename "{name}"))) (if p (format #t "@A ~M ~M ~M~%"
+            (-> (the-as process-drawable p) root trans x) (-> (the-as process-drawable p) root trans y) (-> (the-as process-drawable p) root trans z))))"""))
+        return got and [float(v) for v in got.groups()]
+
+    def put(player, x, y, z):
+        ev(f"""(let ((p (coop-player-target {player - 1}))) (if p (move-to-point! (-> p control)
+            (new 'static 'vector :x (meters {x}) :y (meters {y}) :z (meters {z}) :w 1.0))) 0)""")
+
+    def region(script):
+        """The middle of the region whose enter script contains this, and the script"""
+        text = ev("""(dotimes (i (-> *level* length)) (let ((l (-> *level* level i))) (when (= (-> l status) 'active)
+            (let ((tr (-> l bsp region-trees))) (when (nonzero? tr) (dotimes (k (-> tr length)) (when (= (-> tr k name) 'target)
+            (let ((d (the-as drawable-inline-array-region-prim (-> tr k data2 (+ (-> tr k length) -1)))))
+            (dotimes (j (-> d length)) (let* ((q (-> d data j)) (r (-> q region))) (when (and r (-> r on-enter))
+            (format #t "@R ~M ~M ~M ~A~%" (-> q bsphere x) (-> q bsphere y) (-> q bsphere z) (-> r on-enter)))))))))))))""", 30)
+        return next(([float(v) for v in r[:3]], r[3]) for r in re.findall(r"@R " + " ".join([F] * 3) + r" (.*)", text) if script in r[3])
+
+    goal = "ruins-mech-move-block-1"
+    done = lambda: "@C #t" in ev(f'(format #t "@C ~A~%" (task-node-closed? (game-task-node {goal})))')  # noqa: E731
+    for me in (1, 2):
+        other = 3 - me
+        m.start("ruins-mech")
+        mech, (spot, _) = actor("mech-2"), region(goal)
+        check("a mech is there while co-op runs", mech)
+        if not mech:
+            return
+        put(me, mech[0] + 1.5, mech[1] + 0.5, mech[2])
+        time.sleep(1.5)
+        for _ in range(3):  # a prompt or a landing can swallow the button
+            press(pads[me - 1], "triangle")
+            time.sleep(0.5)
+            if "mech" in state().get(me, ("",))[0]:
+                break
+        time.sleep(3)
+        s = state()
+        check(f"player {me} drives the mech, the other is held beside them", s.get(me, ("",))[0] == "target-mech-stance" and
+              s.get(other, ("",))[0] == "target-grab" and dist({1: s[me]}, {1: s[other]}, 1) < 1, f"({s.get(me)} {s.get(other)})")
+        ev("(begin (task-node-close! (game-task-node ruins-mech-break-wall-1)) 0)")
+        time.sleep(1)
+        before = done()
+        put(me, *spot)
+        time.sleep(1)
+        check(f"player {me} reaches the mission's goal in the mech", done() and not before)
+        kill(me, "generic")
+        time.sleep(3)
+        s = standing(10, 1, 2)
+        time.sleep(1)
+        check(f"player {me} dies in the mech: both start again, a mech is there", all(s.get(p, ("",))[0] == "target-stance"
+              for p in (1, 2)) and actor("mech-2"), f"({s.get(1)} {s.get(2)})")
+    m.start("fortress-dump")
+    spot, script = region('(want-continue "')
+    name = re.search(r'want-continue "([^"]+)', script)[1]
+    where = lambda: re.search(r'@N "?([^"\s]*)', ev('(format #t "@N ~A~%" (-> *game-info* current-continue name))'))[1]  # noqa: E731
+    start = where()
+    put(1, *spot)  # 250 m away: player 2 would be brought back
+    time.sleep(2)
+    ev(f'(begin (set-continue! *game-info* "{start}" #f) 0)')
+    before = where()
+    # through it within one frame: the region is a plane, and they fall
+    ev(f"""(begin (set! (-> *coop-region-pos* x) (meters {spot[0] + 25})) (set! (-> *coop-region-pos* y) (meters {spot[1]}))
+        (set! (-> *coop-region-pos* z) (meters {spot[2]})) (set! (-> *coop-region-pos* w) 1.0)
+        (move-to-point! (-> (coop-player-target 1) control)
+          (new 'static 'vector :x (meters {spot[0] - 2}) :y (meters {spot[1]}) :z (meters {spot[2]}) :w 1.0)) 0)""")
+    time.sleep(0.5)
+    check("player 2 on foot sets the checkpoint of a region", before != name and where() == name, f"({before} -> {where()}, {name})")
+
+
 def test_hud(pads):
     """Player 2's half shows their own health and gun; what is shared is in player 1's half only."""
     own, shared = {"health", "dark-eco-symbol", "gun"}, {"map", "skullgem", "skill"}
@@ -1104,13 +1176,19 @@ def test_menu(pads):
 TESTS = {k[5:]: v for k, v in list(globals().items()) if k.startswith("test_")}
 
 
-def run_tests(names):
-    if unknown := set(names) - set(TESTS):
-        sys.exit(f"unknown: {', '.join(unknown)}; there are: {', '.join(TESTS)}")
+def open_pads():
+    """[player 1's pad, player 2's pad]"""
     pads = []
     for p in (2, 1):  # the pad connected last has port 0, and starting co-op leaves that one with player 1
         pads.insert(0, vpad.Pad(f"jak2-{N}-{p}", "jak2"))
         time.sleep(1.5)
+    return pads
+
+
+def run_tests(names):
+    if unknown := set(names) - set(TESTS):
+        sys.exit(f"unknown: {', '.join(unknown)}; there are: {', '.join(TESTS)}")
+    pads = open_pads()
     try:
         for n in names or TESTS:
             print(f"== {n}", flush=True)

@@ -726,6 +726,7 @@
                   )
         (suspend)
         )
+      (coop-attack-partner 'big-explosion) ;; og:preserve-this coop
       (setup
         *screen-filter*
         (new 'static 'vector :x 255.0 :y 255.0 :z 255.0)
