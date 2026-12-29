@@ -1596,14 +1596,16 @@ def run_package(args):
     info("          that game.gp builds present; extracted cleanly into a temporary folder.")
     info("")
     info("Add it in the OpenGOAL Launcher:")
-    info("  1. Install the official Jak 1 in the launcher first (the mod reuses its extracted disc files).")
-    info("  2. Select Jak 1, then Features > Mods > Add from File, and pick")
+    title = games[0].replace("jak", "Jak ")
+    info("  1. Install the official {} in the launcher first (the mod reuses its extracted disc files).".format(title))
+    info("  2. Select {}, then Features > Mods > Add from File, and pick".format(title))
     info("     {}".format(archive))
     info("  3. The launcher names the mod '{}' and decompiles and compiles the game for it (this".format(mod_name))
     info("     takes a while). Then open the mod in the Mods list and press Play.")
-    info("  4. In game: Options > Game Options > Misc Options > Local co-op.")
-    info("Settings and saves: <launcher install folder>/features/jak1/mods/_local/_settings/{}/OpenGOAL/jak1/".format(
-        mod_name))
+    info("  4. In game: {} > Local co-op.".format(
+        "Options > Game Options > Misc Options" if games[0] == "jak1" else "Start > Game Options > Miscellaneous"))
+    info("Settings and saves: <launcher install folder>/features/{0}/mods/_local/_settings/{1}/OpenGOAL/{0}/".format(
+        games[0], mod_name))
     info("(co-op saves in saves/coop/). Re-adding a newer archive with the same name keeps them.")
     return 0
 
