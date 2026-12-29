@@ -20,6 +20,7 @@
    (camera-dead-pool        dead-pool)
    (camera-master-dead-pool dead-pool)
    (dead-pool-8k            dead-pool) ;; the gun and the hoverboard
+   (dead-pool-16k           dead-pool) ;; Daxter and the mech
    (run-attack-mods         surface)
    (target-shadow-control   shadow-control)
    ;; the player's own part of *game-info*, everything else in there is shared
@@ -74,6 +75,7 @@
       (set! (-> ctx camera-dead-pool) (new 'global 'dead-pool 7 4096 "*coop-p2-camera-dead-pool*"))
       (set! (-> ctx camera-master-dead-pool) (new 'global 'dead-pool 1 8192 "*coop-p2-camera-master-dead-pool*"))
       (set! (-> ctx dead-pool-8k) (new 'global 'dead-pool 2 8192 "*coop-p2-8k-dead-pool*"))
+      (set! (-> ctx dead-pool-16k) (new 'global 'dead-pool 2 #x4000 "*coop-p2-16k-dead-pool*"))
       (set! (-> ctx run-attack-mods) (the-as surface (copy *run-attack-mods* 'global)))
       (set! (-> ctx target-shadow-control) (the-as shadow-control (copy *target-shadow-control* 'global)))
       )
@@ -106,6 +108,7 @@
   (set! (-> ctx camera-dead-pool) *camera-dead-pool*)
   (set! (-> ctx camera-master-dead-pool) *camera-master-dead-pool*)
   (set! (-> ctx dead-pool-8k) *8k-dead-pool*)
+  (set! (-> ctx dead-pool-16k) *16k-dead-pool*)
   (set! (-> ctx run-attack-mods) *run-attack-mods*)
   (set! (-> ctx target-shadow-control) *target-shadow-control*)
   (dotimes (i 4)
@@ -131,6 +134,7 @@
   (set! *camera-dead-pool* (-> ctx camera-dead-pool))
   (set! *camera-master-dead-pool* (-> ctx camera-master-dead-pool))
   (set! *8k-dead-pool* (-> ctx dead-pool-8k))
+  (set! *16k-dead-pool* (-> ctx dead-pool-16k))
   (set! *run-attack-mods* (-> ctx run-attack-mods))
   (set! *target-shadow-control* (-> ctx target-shadow-control))
   (dotimes (i 4)
@@ -245,19 +249,104 @@
   (none)
   )
 
+(deftype coop-hold-info (structure)
+  "The player held because a scene has the other one, because the mission has failed or because the other one is in a
+   section for one player."
+  ((player    handle)
+   (scene?    symbol)
+   (moved?    symbol) ;; player 1 was somewhere else after the scene: player 2 follows
+   (start-pos vector :inline) ;; player 1's before the scene
+   (solo      int32)  ;; the player in a section for one, or -1
+   )
+  )
+
+(define *coop-hold* (new 'static 'coop-hold-info :scene? #f :moved? #f :solo -1))
+
+(defun coop-solo-player ()
+  "The player in a mech, a turret, a tube or alone as Daxter: these sections are for one player. -1 without one, or
+   when both are in one."
+  (let ((result -1))
+    (dotimes (i 2)
+      (let ((tgt (coop-player-target i)))
+        ;; it lasts through their death, which starts both players again
+        (if (and tgt (if (focus-test? tgt dead teleporting)
+                         (= (-> *coop-hold* solo) i)
+                         (or (focus-test? tgt mech indax tube)
+                             (and (-> tgt state) (= (-> tgt state name) 'target-turret-stance))
+                             )
+                         )
+                 )
+            (set! result (if (< result 0) i 2))
+            )
+        )
+      )
+    (if (= result 2) -1 result)
+    )
+  )
+
 (defun coop-mission-player ()
-  "The player a mission counts on: player 1, or player 2 while player 1 is dead alone or gone. A mission that
-   fails kills its player ('bot) and stays with them."
+  "The player a mission counts on: the one in a section for one, else player 1, or player 2 while player 1 is dead
+   alone or gone. A mission that fails kills its player ('bot) and stays with them."
   (let ((p1 (coop-player-target 0))
         (p2 (coop-player-target 1))
         )
-    (if (and (or (not p1) (and (focus-test? p1 dead) (!= (-> p1 attack-info mode) 'bot)))
-             p2
-             (not (focus-test? p2 dead))
-             )
-        1
+    (cond
+      ((>= (-> *coop-hold* solo) 0)
+       (-> *coop-hold* solo)
+       )
+      ((or (not p1) (and (focus-test? p1 dead) (!= (-> p1 attack-info mode) 'bot)))
+       (if (and p2 (not (focus-test? p2 dead))) 1 0)
+       )
+      ((and p2 (not (focus-test? p1 dead)) (focus-test? p2 dead) (= (-> p2 attack-info mode) 'bot))
+       1
+       )
+      (else
         0
         )
+      )
+    )
+  )
+
+(defun coop-target-near ((pos vector) (pilot? symbol))
+  "The player a mission's check at pos is about: the nearest one in play, pilot? prefers those in a vehicle.
+   *target* without co-op, or while neither is in play. A task manager runs with one player's globals, but its goals are shared."
+  (let ((result *target*)
+        (best-dist 0.0)
+        (found? #f)
+        )
+    (when (coop-active?)
+      (dotimes (i 2)
+        (let ((tgt (coop-player-target i)))
+          (when (and tgt (not (focus-test? tgt dead teleporting)))
+            (let ((dist (vector-vector-distance pos (-> tgt control trans))))
+              (if (and pilot? (not (focus-test? tgt pilot)))
+                  (+! dist (meters 100000))
+                  )
+              (when (or (not found?) (< dist best-dist))
+                (set! result tgt)
+                (set! best-dist dist)
+                (set! found? #t)
+                )
+              )
+            )
+          )
+        )
+      )
+    result
+    )
+  )
+
+(defun coop-pos-near ((pos vector))
+  "Where the player nearest to pos is, target-pos without co-op."
+  (let ((tgt (coop-target-near pos #f)))
+    (if tgt (-> tgt control trans) (target-pos 0))
+    )
+  )
+
+(defun coop-piloting? ()
+  "Is a player in a vehicle?"
+  (let ((tgt (coop-target-near (target-pos 0) #t)))
+    (and tgt (focus-test? tgt pilot))
     )
   )
 
@@ -297,6 +386,8 @@
       ;; fail-mission is defined in task-control.gc
       ((or (type? proc task-manager) (= (-> proc type symbol) 'fail-mission)) (coop-mission-player))
       ((coop-pinned? proc) (-> *coop-pin* player))
+      ;; the partner of a player in a section for one is held at the same place
+      ((>= (-> *coop-hold* solo) 0) (-> *coop-hold* solo))
       ((and (type? proc process-drawable) (nonzero? (-> (the-as process-drawable proc) root)))
        (let ((p1 (coop-player-target 0))
              (p2 (coop-player-target 1))
@@ -631,20 +722,31 @@
   (none)
   )
 
-(deftype coop-hold-info (structure)
-  "The player held because a scene has the other one, or because the mission has failed."
-  ((player    handle)
-   (scene?    symbol)
-   (moved?    symbol) ;; player 1 was somewhere else after the scene: player 2 follows
-   (start-pos vector :inline) ;; player 1's before the scene
-   )
+(defun coop-partner-collide! ((partner target) (solid? symbol))
+  "Take a held partner out of the world's way, or put them back."
+  (let ((prim (-> partner control root-prim)))
+    (set! (-> prim prim-core collide-as) (if solid? (-> partner control backup-collide-as) (collide-spec)))
+    (set! (-> prim prim-core collide-with) (if solid? (-> partner control backup-collide-with) (collide-spec)))
+    )
+  (none)
   )
 
-(define *coop-hold* (new 'static 'coop-hold-info :scene? #f :moved? #f))
+(defun coop-carry-partner ((partner target) (solo target))
+  "Once per frame: the held partner of a player in a section for one is where the player is."
+  (coop-partner-collide! partner #f)
+  (let ((prev (coop-switch-context (- 1 (-> *coop-hold* solo)))))
+    (vector-reset! (-> partner control transv))
+    (move-to-point! (-> partner control) (-> solo control trans))
+    (send-event partner 'reset-height)
+    (coop-switch-context prev)
+    )
+  (none)
+  )
 
 (defun coop-hold-update ()
   "Once per frame: a scene, which grabs only player 1, and a failed mission, which grabs or kills only the
-   player it counts on, hold the partner too and give them back when they are over."
+   player it counts on, hold the partner too and give them back when they are over. The partner of a player in a section
+   for one is held as well: out of play at the player's side, so they are there when it ends."
   (let* ((hold *coop-hold*)
          (p1 (coop-player-target 0))
          (p2 (coop-player-target 1))
@@ -665,18 +767,24 @@
              )
        )
       )
+    (set! (-> hold solo) (coop-solo-player))
     (if (and free? (not (-> hold scene?)))
         (set! (-> hold start-pos quad) (-> p1 control trans quad))
         )
     (cond
-      ((or (-> hold scene?) (coop-mission-failing?))
-       (let ((partner (coop-player-target (if (-> hold scene?) 1 (- 1 (coop-mission-player))))))
+      ((or (-> hold scene?) (coop-mission-failing?) (>= (-> hold solo) 0))
+       (let* ((solo? (and (not (-> hold scene?)) (not (coop-mission-failing?))))
+              (partner (coop-player-target (if (-> hold scene?) 1 (- 1 (coop-mission-player)))))
+              )
          (when (and partner (not (focus-test? partner dead)))
            (if (not (focus-test? partner grabbed))
                (send-event partner 'change-mode 'grab #t)
                )
-           (if (-> hold scene?)
+           (if (or (-> hold scene?) solo?)
                (send-event partner 'draw #f)
+               )
+           (if solo?
+               (coop-carry-partner partner (coop-player-target (-> hold solo)))
                )
            (set! (-> hold player) (process->handle partner))
            )
@@ -685,11 +793,83 @@
       ((handle->process (-> hold player))
        (let ((partner (the-as target (handle->process (-> hold player)))))
          (send-event partner 'draw #t)
+         (coop-partner-collide! partner #t)
          (if (focus-test? partner grabbed)
              (send-event partner 'end-mode)
              )
          )
        (set! (-> hold player) (the-as handle #f))
+       )
+      )
+    )
+  (none)
+  )
+
+;; the level's regions run scripts when a player enters, leaves or is inside
+(define *coop-region-partner?* #f) ;; player 2's pass
+(define *coop-region-pos* (new 'global 'vector)) ;; player 2's position in the last frame, w is 0 without one
+
+(defun coop-region-player ()
+  "Whose globals the regions' first pass uses: player 1's, or those of the player in a section for one."
+  (if (coop-active?) (max 0 (-> *coop-hold* solo)) *coop-player*)
+  )
+
+(defun-recursive coop-script-loads? symbol ((script object))
+  "Does a script ask for levels? Level loading follows player 1."
+  (while (and (pair? script) (not (null? script))) ;; the empty list is a pair
+    (let ((head (car script)))
+      (if (or (= head 'want-load) (= head 'want-display) (= head 'want-sound)
+              (and (pair? head) (not (null? head)) (coop-script-loads? head)))
+          (return #t)
+          )
+      )
+    (set! script (cdr script))
+    )
+  #f
+  )
+
+(defun coop-region-script ((script pair) (exit-region region))
+  "The script a region is to run in this pass, or #f: player 2 loads no levels, and a region is not left while the
+   other player is in it (exit-region, #f for the other scripts)."
+  (let ((other (if (coop-active?) (coop-player-target (- 1 *coop-player*)))))
+    (if (or (and *coop-region-partner?* script (coop-script-loads? script))
+            (and exit-region
+                 script
+                 other
+                 (not (focus-test? other dead teleporting))
+                 (< (-> *coop-hold* solo) 0)
+                 (point-in-region-debug! exit-region (-> other control trans))
+                 )
+            )
+        (the-as pair #f)
+        script
+        )
+    )
+  )
+
+(defun coop-region-partner ()
+  "The regions' second pass, for player 2."
+  (let ((p2 (if (coop-active?) (coop-player-target 1))))
+    (cond
+      ((or (not p2) (focus-test? p2 dead teleporting) (>= (-> *coop-hold* solo) 0) (-> *coop-hold* scene?) *scene-player*)
+       (set! (-> *coop-region-pos* w) 0.0)
+       )
+      ((not (paused?))
+       (let ((prev (coop-switch-context 1))
+             (old (new 'stack-no-clear 'vector))
+             (now (new 'stack-no-clear 'vector))
+             )
+         (set! (-> now quad) (-> p2 control trans quad))
+         (set! (-> now w) 1.0)
+         (set! (-> old quad) (if (= (-> *coop-region-pos* w) 0.0) (-> now quad) (-> *coop-region-pos* quad)))
+         (set! *coop-region-partner?* #t)
+         (if (and *execute-regions* (-> *setting-control* user-current region-mode))
+             (region-tree-execute 'target old now)
+             )
+         (set! *coop-region-partner?* #f)
+         (set! (-> *coop-region-pos* quad) (-> now quad))
+         (coop-switch-context prev)
+         )
        )
       )
     )
@@ -1014,6 +1194,7 @@
     (set! (-> *coop-hold* player) (the-as handle #f))
     (set! (-> *coop-hold* scene?) #f)
     (set! (-> *coop-hold* moved?) #f)
+    (set! (-> *coop-hold* solo) -1)
     (coop-spawn-player 1 (-> *target* control trans))
     (process-spawn-function process coop-leash-loop :name "coop-leash")
     )

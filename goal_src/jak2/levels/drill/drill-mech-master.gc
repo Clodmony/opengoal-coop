@@ -168,7 +168,7 @@
     (talker-spawn-func (-> *talker-speech* 183) *entity-pool* (target-pos 0) (the-as region #f))
     (set-setting! 'pilot #f 0.0 0)
     (let ((v1-20 *target*))
-      (if v1-20
+      (if (and v1-20 (nonzero? (-> v1-20 mech))) ;; og:preserve-this coop: this may be the one who was never in the mech
           (send-event (handle->process (-> v1-20 mech hud 0)) 'hide-and-die)
           )
       )
@@ -244,6 +244,7 @@
                (send-event *target* 'attack-invinc #f (static-attack-info ((id (new-attack-id)) (mode 'big-explosion))))
                )
       (set! (-> self killed-jak?) #t)
+      (coop-attack-partner 'big-explosion) ;; og:preserve-this coop
       (setup
         *screen-filter*
         (new 'static 'vector :x 255.0 :y 255.0 :z 255.0)
