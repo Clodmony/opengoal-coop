@@ -1455,7 +1455,7 @@ def test_coop_off(pads):
     import jak2_missions as m
     left = """(format #t "@L ~A ~D ~D~%" (if (coop-player-target 1) 'p2 'none) (-> *coop* views)
       (+ (if (-> *coop-p2-target-pool* child) 1 0) (if (-> *coop-p2-camera-pool* child) 1 0)))"""
-    for task in ("city-krew-delivery", "drill-mech", "tomb-boss", "city-help-kid", "stadium-race-class2"):
+    for task in ("city-krew-delivery", "ruins-mech", "tomb-boss", "city-help-kid", "stadium-race-class2"):
         mark = m.log_sizes()
         try:
             m.PLAYERS = 2
@@ -1467,15 +1467,26 @@ def test_coop_off(pads):
             broken = m.manager_broken(before, after, task)
             check(f"{task}: its task manager runs on", not broken, broken or ", ".join(m.running(after, task)))
             m.protect()
+            if task == "ruins-mech":  # the section itself
+                m.move_to(1, "mech-2")
+                time.sleep(1.5)
+                for _ in range(3):  # a landing can swallow the button
+                    press(pads[0], "triangle")
+                    time.sleep(1)
+                    if "mech" in state().get(1, ("",))[0]:
+                        break
+                time.sleep(2)
+                check(f"{task}: player 1 drives the mech", state().get(1, ("",))[0] == "target-mech-stance", state().get(1))
             a = state()
             pads[0].stick("l", 0.0, 1.0)
             pads[0].button("cross", True)  # the throttle in a race
-            time.sleep(1.5)
+            time.sleep(0.8)  # longer runs off a ledge in the tomb
             pads[0].neutral()
             time.sleep(1)
             b = state()
             check(f"{task}: player 1 moves, the camera with them", dist(a, b, 1) > 1 and dist(a, b, 1, 3, 5) > 0.5,
                   f"{dist(a, b, 1):.1f} m, camera {dist(a, b, 1, 3, 5):.1f} m, {b.get(1, ('gone',))[0]}")
+            m.watch(20, 1, pads)  # landed
             check(f"{task}: one death, one restart", *m.both_die(task, pads))
             check(f"{task}: its end", *m.close(task, pads))
             flooded = m.flood(mark)
