@@ -269,7 +269,7 @@
 
 (defmethod init-callback ((this hud-health))
   (set! (-> this gui-id)
-        (add-process *gui-control* this (gui-channel hud-lower-left-1) (gui-action hidden) (-> this name) 81920.0 0)
+        (add-process *gui-control* this (coop-hud-channel (gui-channel hud-lower-left-1) 92) (gui-action hidden) (-> this name) 81920.0 0) ;; og:preserve-this coop
         )
   (set! (-> this sprites 0 tex) (get-texture hud-transparent-01 level-default-minimap))
   (set! (-> this sprites 0 pos z) #xfffff1)
@@ -339,7 +339,7 @@
   )
 
 (defmethod draw ((this hud-dark-eco-symbol))
-  (let ((v1-0 (process-by-name "hud-health" *active-pool*))
+  (let ((v1-0 (process-by-name "hud-health" (-> this parent 0))) ;; og:preserve-this coop: this player's
         (f30-0 (-> this offset))
         )
     (if (and v1-0 (< (-> (the-as hud-health v1-0) offset) f30-0))
@@ -421,7 +421,7 @@
 
 (defmethod init-callback ((this hud-dark-eco-symbol))
   (set! (-> this gui-id)
-        (add-process *gui-control* this (gui-channel hud-lower-left-2) (gui-action hidden) (-> this name) 81920.0 0)
+        (add-process *gui-control* this (coop-hud-channel (gui-channel hud-lower-left-2) 93) (gui-action hidden) (-> this name) 81920.0 0) ;; og:preserve-this coop
         )
   (set! (-> this sprites 0 tex) (get-texture hud-jak-head-01 level-default-minimap))
   (set! (-> this sprites 0 scale-x) 1.5)
@@ -1042,7 +1042,7 @@
 
 (defmethod init-callback ((this hud-gun))
   (set! (-> this gui-id)
-        (add-process *gui-control* this (gui-channel hud-upper-right) (gui-action hidden) (-> this name) 81920.0 0)
+        (add-process *gui-control* this (coop-hud-channel (gui-channel hud-upper-right) 94) (gui-action hidden) (-> this name) 81920.0 0) ;; og:preserve-this coop
         )
   (set! (-> this sprites 0 flags) (the-as uint 4))
   (set! (-> this sprites 2 tex) (get-texture hud-arrow-left-01 level-default-minimap))
@@ -1105,9 +1105,11 @@
 (defun activate-hud ((arg0 target))
   (process-spawn hud-dark-eco-symbol :init hud-init-by-other :to arg0)
   (process-spawn hud-health :init hud-init-by-other :to arg0)
-  (process-spawn hud-map :init hud-init-by-other :to arg0)
-  (set! *hud-skullgem* (process-spawn hud-skullgem :init hud-init-by-other :to arg0))
-  (process-spawn hud-skill :init hud-init-by-other :to arg0)
+  (when (zero? *coop-player*) ;; og:preserve-this coop: what both players share is in player 1's view only
+    (process-spawn hud-map :init hud-init-by-other :to arg0)
+    (set! *hud-skullgem* (process-spawn hud-skullgem :init hud-init-by-other :to arg0))
+    (process-spawn hud-skill :init hud-init-by-other :to arg0)
+    )
   (process-spawn hud-gun :init hud-init-by-other :to arg0)
   0
   (none)

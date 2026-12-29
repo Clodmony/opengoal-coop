@@ -359,20 +359,24 @@ def test_marks(pads):
     check("the sky moves at the same speed with two views", 0.9 < two < 1.1 and 0.9 < one < 1.1, f"(two views {two:.2f}, one view {one:.2f})")
 
 
+# the game moves processes in memory: the address of the car itself would go stale
+PARKED = "(the-as vehicle (ppointer->process *coop-parked-pp*))"
+
+
 def park(car):
-    """A parked car of the world, 4 m from player 1, as *coop-parked-car* (one made by 'change-mode belongs to the player)."""
+    """A parked car of the world, 4 m from player 1, as PARKED (one made by 'change-mode belongs to the player)."""
     ev(f"""(let ((p (new 'static 'traffic-object-spawn-params)) (c (-> (coop-player-target 0) control)))
       (set! (-> p position quad) (-> c trans quad)) (+! (-> p position x) (meters 4)) (+! (-> p position y) (meters 1))
       (quaternion-copy! (-> p rotation) (-> c quat)) (set! (-> p behavior) (the-as uint 0)) (set! (-> p id) (the-as uint 0))
-      (define *coop-parked-car* (the-as vehicle (vehicle-spawn *traffic-manager* {car} p))) 0)""")
+      (define *coop-parked-pp* (process->ppointer (vehicle-spawn *traffic-manager* {car} p))) 0)""")
     time.sleep(1)
-    if "@CAR #t" not in ev('(format #t "@CAR ~A~%" (if *coop-parked-car* #t #f))'):
+    if "@CAR #t" not in ev('(format #t "@CAR ~A~%" (if *coop-parked-pp* #t #f))'):
         sys.exit("FAIL park: no memory left for the car")
 
 
 def beside_car(player, x, y, z):
     """Put a player at a place given in the car's own axes, in metres."""
-    ev(f"""(let ((v *coop-parked-car*) (o (new 'stack 'vector)))
+    ev(f"""(let ((v {PARKED}) (o (new 'stack 'vector)))
       (set-vector! o (meters {x}) (meters {y}) (meters {z}) 1.0) (vector-matrix*! o o (-> v node-list data 0 bone transform))
       (move-to-point! (-> (coop-player-target {player - 1}) control) o) 0)""")
 
@@ -382,13 +386,13 @@ def test_driver(pads):
     for me, other in ((1, 2), (2, 1)):
         go("ctysluma-start")
         park("carb")
-        ev(f"(begin (send-event (coop-player-target {me - 1}) 'change-mode 'pilot *coop-parked-car* 0 #f) 0)")
+        ev(f"(begin (send-event (coop-player-target {me - 1}) 'change-mode 'pilot {PARKED} 0 #f) 0)")
         time.sleep(3)
         beside_car(other, 0, 0.8, 0)
         time.sleep(0.3)
         a = state()
         check(f"player {me} sits in the car", a.get(me, ("gone",))[0] == "target-pilot-stance", a.get(me, ("gone",))[0])
-        near = re.search(r"@N " + F + " " + F, ev(f"""(let ((c (-> *coop-parked-car* root trans)))
+        near = re.search(r"@N " + F + " " + F, ev(f"""(let ((c (-> {PARKED} root trans)))
           (format #t "@N ~M ~M~%" (vector-vector-distance c (-> (coop-player-target {me - 1}) control trans))
           (vector-vector-distance c (-> (coop-player-target {other - 1}) control trans))))"""))
         check(f"player {other} is nearer to its middle", near and float(near[2]) < float(near[1]), near and near[0])
@@ -413,7 +417,7 @@ def test_passenger(pads):
         driver, partner = pads[me - 1], pads[other - 1]
         go("ctysluma-start")
         park(car)
-        ev(f"(begin (send-event (coop-player-target {me - 1}) 'change-mode 'pilot *coop-parked-car* 0 #f) 0)")
+        ev(f"(begin (send-event (coop-player-target {me - 1}) 'change-mode 'pilot {PARKED} 0 #f) 0)")
         time.sleep(3)
         beside_car(other, -3, 0.5, 0)
         time.sleep(0.5)
@@ -456,7 +460,7 @@ def test_ridedeath(pads):
     for dead in (2, 1):
         go("ctysluma-start")
         park("carb")
-        ev("(begin (send-event (coop-player-target 0) 'change-mode 'pilot *coop-parked-car* 0 #f) 0)")
+        ev(f"(begin (send-event (coop-player-target 0) 'change-mode 'pilot {PARKED} 0 #f) 0)")
         time.sleep(3)
         beside_car(2, -3, 0.5, 0)
         time.sleep(0.5)
@@ -479,6 +483,96 @@ def test_ridedeath(pads):
               f"({gap:.1f} m apart, {[v[0] for v in s.values()]})")
         after = settings()
         check(f"the {who} dies: nothing reset, settings back", after == NORMAL + [deaths], f"({deaths}: {after})")
+
+
+def huds():
+    """{player: {hud piece: (is it shown, [its first three values])}}"""
+    text = ev("""(let ((c (-> *hud-engine* alive-list next0)))
+      (while (!= c (-> *hud-engine* alive-list-end))
+        (let ((h (the-as hud (-> (the-as connection c) param1))))
+          (format #t "@H ~D ~A ~A ~D ~D ~D~%" (+ 1 (max 0 (coop-owner-player h))) (-> h name) (if (hidden? h) #f #t)
+            (-> h values 0 target) (-> h values 1 target) (-> h values 2 target)))
+        (set! c (-> c next0))) 0)""")
+    out = {1: {}, 2: {}}
+    for m in re.finditer(r'@H (\d) "?hud-([\w-]+)"? (#t|#f) (-?\d+) (-?\d+) (-?\d+)', text):
+        out[int(m[1])][m[2]] = (m[3] == "#t", [int(v) for v in m.groups()[3:]])
+    return out
+
+
+def health_rings():
+    """Which halves of the picture show the green health ring: [left, right]"""
+    from PIL import Image
+    im = Image.open(shot(f"{RUN}/hud.png")).convert("RGB").resize((1920, 1080))
+    return [sum(n for n, (r, g, b) in im.crop((x + 25, 795, x + 145, 1005)).getcolors(1 << 16) if g > 200 and r < 60 and b < 60) > 500 for x in (0, 960)]
+
+
+def hidden(*players):
+    """Wait until the health of these players is hidden"""
+    end = time.monotonic() + 6
+    while time.monotonic() < end:
+        h = huds()
+        if not any(h[p].get("health", (False,))[0] for p in players):
+            return True
+        time.sleep(0.2)
+    return False
+
+
+def test_hud(pads):
+    """Player 2's half shows their own health and gun; what is shared is in player 1's half only."""
+    own, shared = {"health", "dark-eco-symbol", "gun"}, {"map", "skullgem", "skill"}
+    shown = lambda h, p: {k for k, v in h[p].items() if v[0]}  # noqa: E731
+    go("atoll-start")
+    ev("(begin (target-timed-invulnerable (seconds 60) (coop-player-target 0) 1) (target-timed-invulnerable (seconds 60) (coop-player-target 1) 1) 0)")
+    h = huds()
+    check("player 1 has every piece", own | shared <= set(h[1]), sorted(h[1]))
+    check("player 2 has health and gun, nothing shared", set(h[2]) == own, sorted(h[2]))
+    check("both hidden", hidden(1, 2) and health_rings() == [False, False])
+    for me in (2, 1):
+        ev(f"(begin (set! (-> (coop-player-target {me - 1}) fact health) {4 + me}.0) 0)")
+        time.sleep(0.7)
+        h = huds()
+        check(f"player {me} is hurt: only their health shows", "health" in shown(h, me) and "health" not in shown(h, 3 - me) and
+              h[me]["health"][1][0] == 40 + 10 * me, h)
+        rings = health_rings()
+        check(f"player {me} is hurt: drawn in their half only", rings == [me == 1, me == 2], rings)
+        check(f"player {me}: health goes away again", hidden(me))
+    press(pads[1], "l3")
+    time.sleep(0.5)  # a debug build shows it when L3 is let go
+    h = huds()
+    check("pad 2's L3 shows player 2's health only", "health" in shown(h, 2) and "health" not in shown(h, 1), h)
+    hidden(2)
+    ev("(begin (logior! (-> *game-info* features) (game-feature gun gun-red gun-yellow gun-blue gun-dark)) 0)")
+    for me in (2, 1):
+        ev(f"(begin (send-event (coop-player-target {me - 1}) 'change-mode 'gun #f (pickup-type gun-yellow)) 0)")
+        time.sleep(1)
+        h = huds()
+        check(f"player {me} takes a gun: ammo shows", "gun" in shown(h, me) and h[me]["gun"][1][1] > 0, h[me])
+        if me == 2:
+            check("player 1 without a gun: no ammo", "gun" not in shown(h, 1), h[1])
+    ev("(begin (show-hud #f) 0)")
+    time.sleep(0.5)
+    h = huds()
+    check("both halves show everything at once", own <= shown(h, 1) and own == shown(h, 2), h)
+    rings = health_rings()
+    check("both halves draw it", rings == [True, True], rings)
+    shutil.copy(f"{RUN}/hud.png", f"{RUN}/hud-both.png")
+    ev("(begin (set-master-mode 'pause) 0)")
+    time.sleep(0.5)
+    check("paused: one view without player 2's health", "@V 1" in ev('(format #t "@V ~D~%" (-> *coop* views))') and not health_rings()[1])
+    ev("(begin (set-master-mode 'game) 0)")
+    time.sleep(0.5)
+    kill(2, "generic")
+    time.sleep(1)
+    standing(10, 1, 2)
+    h = huds()
+    check("player 2 comes back: the same pieces, full health", set(h[2]) == own and h[2]["health"][1][0] == 80, h[2])
+    ev("(begin (show-hud #f) 0)")
+    time.sleep(0.5)
+    check("player 2 comes back: health shows", "health" in shown(huds(), 2))
+    ev("(begin (coop-stop) 0)")
+    time.sleep(0.5)
+    h = huds()
+    check("co-op stops: player 2's pieces are gone", not h[2] and own | shared <= set(h[1]), h)
 
 
 TESTS = {k[5:]: v for k, v in list(globals().items()) if k.startswith("test_")}
