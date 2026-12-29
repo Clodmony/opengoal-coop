@@ -3656,7 +3656,7 @@
                     (function halt-wait-spot hal symbol)
                     (lambda ((arg0 object) (arg1 hal-sewer))
                       (cond
-                        ((hal-sewer-method-229 arg1)
+                        ((coop-either? (hal-sewer-method-229 arg1)) ;; og:preserve-this coop: the other one may stay with the companions
                          (logclear! (-> arg1 bot-flags) (bot-flags bf24))
                          (reset-warn-time! arg1)
                          (when (and (not (channel-active? arg1 (gui-channel none))) (scene-play arg1 "sewer-hosehead" #f))

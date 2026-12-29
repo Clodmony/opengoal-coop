@@ -84,6 +84,12 @@ a non-debug build, other hardware, two people.
 - **Regions** run for both players (`coop-region-partner`). Player 2's pass skips scripts that load levels; an exit script
   waits while the other player is inside.
 - **Region exits** that load, display or change sounds run in the first pass; other exits wait for the last player.
+- **Escorts**: a bot is too far away only when both players are (`bot-check-too-far` asks for both). Hal belongs to the
+  player nearest to his companions (`hal-follow-player`). `coop-either?` asks whether a check about `*target*` holds for
+  either player. Ashelin's battle is lost when neither player is on the platform.
+- **Cameras of switches and gates** are for the player the object grabbed (`coop-grabbed?`); the partner keeps view and control.
+- **Camera regions** run for player 2's camera too, without the scripts that load. `scene-play` does nothing for player 2
+  while the scene's level is not there; player 1 starts it.
 - **Fixed cameras of regions** are for player 1's view only: player 2's pass ignores `setting-pers entity-name`. Exit scripts
   wait for the last player only in regions with an inside (spheres, volumes); a region of planes is left by the first one.
 - **Actors**: with co-op all actors of a level exist; the PC port's list of exceptions needs a player within 60 m. Player 2

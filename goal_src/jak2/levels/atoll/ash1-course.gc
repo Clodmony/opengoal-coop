@@ -233,6 +233,13 @@
         :on-update (lambda ((arg0 ashelin-battle))
           (set-frontline-dist! arg0)
           (let ((s5-0 (target-pos 0)))
+            ;; og:preserve-this coop: it is lost when nobody is up here any more, not when one player has fallen down
+            (if (and (coop-active?)
+                     (coop-in-play? (- 1 *coop-player*))
+                     (< (-> s5-0 y) (-> (coop-player-target (- 1 *coop-player*)) control trans y))
+                     )
+                (set! s5-0 (-> (coop-player-target (- 1 *coop-player*)) control trans))
+                )
             (if (>= (-> s5-0 y) 176128.0)
                 (set-time! (-> arg0 player-in-bounds-time))
                 )

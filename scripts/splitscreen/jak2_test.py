@@ -981,6 +981,16 @@ def test_level_missions(pads):
             (format #t "@R ~M ~M ~M ~A~%" (-> q bsphere x) (-> q bsphere y) (-> q bsphere z) (-> r {("on-enter", "on-inside")[which]})))))))))))))""", 30)
         return next(([float(v) for v in r[:3]], r[3]) for r in re.findall(r"@R " + " ".join([F] * 3) + r" (.*)", text) if script in r[3])
 
+    def walk(frames, **ways):
+        """p1=(from, to), p2=(from, to): in a straight line, a step per frame, both in the same frame (the leash)"""
+        steps = ""
+        for who, (a, b) in ways.items():
+            axes = " ".join(f"(set! (-> v {n}) (lerp (meters {p}) (meters {q}) f))" for n, p, q in zip("xyz", a, b))
+            steps += (f"(let ((p (coop-player-target {int(who[1]) - 1}))) {axes} (set! (-> v w) 1.0)"
+                      " (if (and p (not (focus-test? p grabbed))) (move-to-point! (-> p control) v)))")
+        ev(f"""(process-spawn-function process (lambda () (dotimes (i {frames})
+            (let ((v (new 'stack-no-clear 'vector)) (f (/ (the float i) {float(frames)}))) {steps}) (suspend))))""")
+
     goal = "ruins-mech-move-block-1"
     done = lambda: "@C #t" in ev(f'(format #t "@C ~A~%" (task-node-closed? (game-task-node {goal})))')  # noqa: E731
     for me in (1, 2):
@@ -1069,13 +1079,60 @@ def test_level_missions(pads):
     standing(30, 1, 2)
     log = lambda: re.search(r"@L (\d+) (\d+) (\S+)", ev("""(let ((p (the-as dig-log (process-by-ename "dig-log-1")))) (if p
         (format #t "@L ~D ~D ~A~%" (-> p pressed-count) (-> p total-buttons) (-> p state name))))"""))  # noqa: E731
-    before = log()
+    here, there = state()[1][1], actor("dig-log-1")  # the log grabs the nearer player and shows them its own camera
+    gap = dist({1: ("", here)}, {1: ("", there)}, 1)
+    put(2, here[0] + 4 * (there[0] - here[0]) / gap, here[1] + 0.3, here[2] + 4 * (there[2] - here[2]) / gap)
+    time.sleep(1)
+    before, cameras = log(), state()
     for button in (0, 8):
         ev(f"""(begin (send-event (process-by-ename "dig-log-1") 'hit {button}) 0)""")
         time.sleep(1.5)
-    after = log()
+    after, shown = log(), state()
     check("a second button counts while the log still rises", before and after and int(after[1]) - int(before[1]) == 2 and
           after[3] == "moving", f"({before and before[0]} -> {after and after[0]})")
+    until(10, lambda _: "@C #f" in ev('(format #t "@C ~A~%" (-> *setting-control* cam-current entity-name))'))
+    time.sleep(0.5)
+    end = state()
+    moved = [dist(cameras, s, p, 3, 5) for s, p in ((shown, 2), (shown, 1), (end, 1))]
+    check("the log's camera is for player 2, whom it holds; player 1's view stays, also at its end",
+          moved[0] > 50 and 0 <= moved[1] < 1 and 0 <= moved[2] < 1, "({:.1f} m, {:.1f} m, {:.1f} m)".format(*moved))
+
+    m.start("sewer-escort")
+    m.protect()
+    hal = lambda: "@H #t" in ev("""(let ((p (the-as hal (process-by-ename "hal-sewer-1")))) (if p (format #t "@H ~A~%"
+        (or (coop-mission-failing?) (nonzero? (-> p started-warning-time))))))""")  # noqa: E731
+    seen = []
+    # the companions are 200 m from Hal's own place, waypoint 29 has the course's usual distance check
+    companions = """(dotimes (i 3) (send-event (process-by-ename (cond ((= i 0) "jinx-sewer-1") ((= i 1) "mog-sewer-1") (else "grim-sewer-1")))
+        'move-trans (new 'static 'vector :x (meters 1361.0) :y (meters -88.5) :z (meters 601.0) :w 1.0)))
+        (go-to-waypoint! (the-as hal (process-by-ename "hal-sewer-1")) 29 #f)"""
+    near, far = "1361.0 -88.0 606.0".split(), "1241.3 -88.8 597.0".split()
+    for places in ((near, far), (far, near), (far, far)):
+        ev("(begin " + " ".join(f"""(move-to-point! (-> (coop-player-target {i}) control) (new 'static 'vector :x (meters {x}) :y (meters {y})
+            :z (meters {z}) :w 1.0))""" for i, (x, y, z) in enumerate(places)) + companions + " 0)")
+        time.sleep(0.6)
+        seen.append(hal())
+        companions = ""
+    check("an escort's companions are too far away only when both players are", seen == [False, False, True], seen)
+
+    m.start("mountain-lens")  # a camera region closes the node
+    m.protect()
+    started = lambda: "@C #t" in ev('(format #t "@C ~A~%" (task-node-closed? (game-task-node mountain-lens-started)))')  # noqa: E731
+    before = started()
+    walk(150, p2=((-567.4, 123.8, 209.2), (-646.8, 123.8, 209.2)))
+    until(5, lambda _: started())
+    check("player 2's camera counts for a mission's camera region", started() and not before)
+
+    m.start("palace-cable")  # last: a scene that hangs stays until the game is started again
+    m.protect()
+    walk(40, p1=((210.6, 394, 200), (210.6, 394, 160)), p2=((212, 394, 202), (212, 394, 162)))  # loads the scene's level
+    until(12, lambda _: "@T loaded" in ev("(format #t \"@T ~A~%\" (level-status *level* 'throne))"))
+    # the end; player 1 is 100 m behind, before the place where the level appears
+    walk(120, p1=((210.6, 409, 420), (210.6, 409, 420)), p2=((178.4, 427.2, 513.9), (134.4, 424.2, 513.9)))
+    time.sleep(1.5)
+    free = "@N #f" in ev('(format #t "@N ~A~%" (if *scene-player* #t #f))')
+    check("player 2 is first at a scene whose level is not there: it waits for player 1", free and
+          "grab" not in state().get(1, ("grab",))[0], f"({state()})")
 
 
 def test_bosses(pads):

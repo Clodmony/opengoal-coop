@@ -885,6 +885,7 @@
 ;; the level's regions run scripts when a player enters, leaves or is inside
 (define *coop-region-partner?* #f) ;; player 2's pass
 (define *coop-region-pos* (new 'global 'vector)) ;; player 2's position in the last frame, w is 0 without one
+(define *coop-region-cam* (new 'global 'vector)) ;; their camera's
 
 (defun coop-region-player ()
   "Whose globals the regions' first pass uses: player 1's, or those of the player in a section for one."
@@ -895,7 +896,7 @@
   "Does a script ask for levels? Level loading follows player 1."
   (while (and (pair? script) (not (null? script))) ;; the empty list is a pair
     (let ((head (car script)))
-      (if (or (= head 'want-load) (= head 'want-display) (= head 'want-sound)
+      (if (or (= head 'want-load) (= head 'want-display) (= head 'want-sound) (= head 'want-vis)
               (and (pair? head) (not (null? head)) (coop-script-loads? head)))
           (return #t)
           )
@@ -937,15 +938,23 @@
        (let ((prev (coop-switch-context 1))
              (old (new 'stack-no-clear 'vector))
              (now (new 'stack-no-clear 'vector))
+             (cam (new 'stack-no-clear 'vector))
              )
          (set! (-> now quad) (-> p2 control trans quad))
          (set! (-> now w) 1.0)
+         (set! (-> cam quad) (-> (camera-pos) quad))
+         (if (= (-> *coop-region-pos* w) 0.0)
+             (set! (-> *coop-region-cam* quad) (-> cam quad))
+             )
          (set! (-> old quad) (if (= (-> *coop-region-pos* w) 0.0) (-> now quad) (-> *coop-region-pos* quad)))
          (set! *coop-region-partner?* #t)
-         (if (and *execute-regions* (-> *setting-control* user-current region-mode))
-             (region-tree-execute 'target old now)
-             )
+         (when (and *execute-regions* (-> *setting-control* user-current region-mode))
+           ;; a few of the camera's regions move a mission on, e.g. the end of ruins-enemy
+           (region-tree-execute 'camera *coop-region-cam* cam)
+           (region-tree-execute 'target old now)
+           )
          (set! *coop-region-partner?* #f)
+         (set! (-> *coop-region-cam* quad) (-> cam quad))
          (set! (-> *coop-region-pos* quad) (-> now quad))
          (coop-switch-context prev)
          )
@@ -1131,9 +1140,17 @@
   (none)
   )
 
+(defun coop-grabbed? ((idx int))
+  "Is a player grabbed, and not only held because of the other one (coop-hold-update)?"
+  (let ((tgt (coop-player-target idx)))
+    (the-as symbol (and tgt (focus-test? tgt grabbed) (!= tgt (handle->process (-> *coop-hold* player)))))
+    )
+  )
+
 (defun coop-holds-camera? ()
   "Camera settings are shared. Are they for the current player: #t for the rider of a turret or the one who plays a
-   minigame, #f for their partner, who keeps the normal camera, 'both when they are for nobody in particular."
+   minigame or is grabbed by an object, #f for their partner, who keeps the normal camera, 'both when they are for nobody
+   in particular."
   (cond
     ((= (-> *setting-control* cam-current cam-mode) cam-turret)
      (and *target*
@@ -1144,7 +1161,22 @@
     ((and (handle->process (-> *coop-pin* proc)) (-> *coop-pin* view?))
      (= *coop-player* (-> *coop-pin* player))
      )
+    ;; a switch or a gate shows its own camera: it is for the player it grabbed, the partner is free to move
+    ((and (-> *setting-control* cam-current real-entity-name)
+          (not (movie?))
+          (!= (coop-grabbed? 0) (coop-grabbed? 1))
+          )
+     (coop-grabbed? *coop-player*)
+     )
     (else 'both)
+    )
+  )
+
+(defun coop-camera-stays? ()
+  "The current player's camera ignored a setting that was for the partner, and now the normal camera is back: theirs already
+   is, and starting it again would turn it."
+  (let ((cam (-> *setting-control* cam-current)))
+    (and (not (-> (coop-context *coop-player*) cam-holds)) (not (-> cam real-entity-name)) (= (-> cam cam-mode) cam-string))
     )
   )
 
@@ -1158,12 +1190,12 @@
          )
     ;; the settings of a minigame end a moment after its pin
     (when (and *camera* (if (= holds 'both) (and switch? changed?) (or switch? changed?)))
+      (if (and (or switch? holds) (not (coop-camera-stays?)))
+          (cam-master-activate-slave #t)
+          )
       (set! (-> ctx cam-holds) holds)
       (set! (-> ctx cam-entity) (-> cam real-entity-name))
       (set! (-> ctx cam-mode) (-> cam cam-mode))
-      (if (or switch? holds)
-          (cam-master-activate-slave #t)
-          )
       )
     )
   (none)
