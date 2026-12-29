@@ -179,6 +179,20 @@
       )
   )
 
+;; og:preserve-this coop
+(defun coop-move-player-to! ((idx int) (pos vector))
+  "Bring a free player to the other's spot on a lift or at a level door. Neither player blocks the other."
+  (let ((prev (coop-switch-context idx)))
+    (vector-reset! (-> *target* control transv))
+    (move-to-point! (-> *target* control) pos)
+    (send-event *target* 'reset-height)
+    (set! (-> *target* control camera-pos quad) (-> pos quad))
+    (send-event *camera* 'teleport)
+    (coop-switch-context prev)
+    )
+  (none)
+  )
+
 (defun coop-player-camera ((idx int))
   "The camera of player idx, or #f. Safe to call from any context."
   (if (= idx *coop-player*)
@@ -743,6 +757,21 @@
   (none)
   )
 
+;; og:preserve-this coop: a hold also ends if co-op stops during player 2's slide.
+(defun coop-release-partner ((hold coop-hold-info))
+  (let ((partner (the-as target (handle->process (-> hold player)))))
+    (when partner
+      (send-event partner 'draw #t)
+      (coop-partner-collide! partner #t)
+      (if (focus-test? partner grabbed)
+          (send-event partner 'end-mode)
+          )
+      (set! (-> hold player) (the-as handle #f))
+      )
+    )
+  (none)
+  )
+
 (defun coop-hold-update ()
   "Once per frame: a scene, which grabs only player 1, and a failed mission, which grabs or kills only the
    player it counts on, hold the partner too and give them back when they are over. The partner of a player in a section
@@ -790,16 +819,9 @@
            )
          )
        )
-      ((handle->process (-> hold player))
-       (let ((partner (the-as target (handle->process (-> hold player)))))
-         (send-event partner 'draw #t)
-         (coop-partner-collide! partner #t)
-         (if (focus-test? partner grabbed)
-             (send-event partner 'end-mode)
-             )
-         )
-       (set! (-> hold player) (the-as handle #f))
-       )
+      (else
+        (coop-release-partner hold) ;; og:preserve-this coop
+        )
       )
     )
   (none)
@@ -1212,6 +1234,11 @@
       (set! *camera-combiner* #f)
       (coop-switch-context 0)
       )
+    ;; og:preserve-this coop: the leash loop won't run another hold update after this.
+    (when (and (= (-> *coop-hold* solo) 1) (= *target* (handle->process (-> *coop-hold* player))))
+      (coop-release-partner *coop-hold*)
+      )
+    (set! (-> *coop-hold* solo) -1)
     (set! *player-context-for-process* (the-as (function process int) #f))
     (set! *player-context-for-event* (the-as (function process process symbol int) #f))
     (set! (-> *coop* active?) #f)
