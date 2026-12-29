@@ -1309,7 +1309,7 @@
             (if (coop-abandoned? (-> (the-as citizen-rebel s4-3) vehicle)) ;; og:preserve-this coop
                 (send-event s4-3 'exit-vehicle (-> (the-as process-drawable s4-3) root trans))
                 )
-            (when (or (coop-active?) (-> *target* pilot)) ;; og:preserve-this coop
+            (when (or (coop-active?) (and *target* (-> *target* pilot))) ;; og:preserve-this coop
               (let ((s5-1 (-> arg1 s3-2 pos))
                     (s2-2 (coop-ride-vehicle (-> (the-as citizen-rebel s4-3) vehicle)))
                     )

@@ -1399,12 +1399,12 @@
       )
     )
   :enter (behavior ()
-    (dotimes (i 2) (process-grab? (coop-player-target i) #f)) ;; og:preserve-this coop
+    (coop-for-each-target tgt (process-grab? tgt #f)) ;; og:preserve-this coop
     (set-setting! 'entity-name "camera-271" 0.0 0)
     (dotimes (i 2) (send-event (coop-player-camera i) 'change-target self)) ;; og:preserve-this coop
     )
   :exit (behavior ()
-    (dotimes (i 2) (process-release? (coop-player-target i))) ;; og:preserve-this coop
+    (coop-for-each-target tgt (process-release? tgt)) ;; og:preserve-this coop
     (let ((gp-0 (new 'stack-no-clear 'event-message-block)))
       (set! (-> gp-0 from) (process->ppointer self))
       (set! (-> gp-0 num-params) 1)
@@ -1519,7 +1519,7 @@
 (defstate fly-to-ring (metalkor)
   :virtual #t
   :enter (behavior ()
-    (dotimes (i 2) (process-grab? (coop-player-target i) #f)) ;; og:preserve-this coop
+    (coop-for-each-target tgt (process-grab? tgt #f)) ;; og:preserve-this coop
     (set! (-> self been-to-entity) #f)
     (sound-play "nboss-hover" :id (-> self wing-sound) :position (-> self root trans))
     (set! (-> self wing-sound-playing) #t)
@@ -1553,7 +1553,7 @@
           )
     )
   :exit (behavior ()
-    (dotimes (i 2) (process-release? (coop-player-target i))) ;; og:preserve-this coop
+    (coop-for-each-target tgt (process-release? tgt)) ;; og:preserve-this coop
     (when (-> self wing-sound-playing)
       (sound-stop (-> self wing-sound))
       (set! (-> self wing-sound-playing) #f)
@@ -1633,7 +1633,7 @@
     (#when PC_PORT
       (set! (-> *autosplit-info-jak2* kor-dead?) 1))
     (set-setting! 'music #f 0.0 0)
-    (dotimes (i 2) (process-grab? (coop-player-target i) #f)) ;; og:preserve-this coop
+    (coop-for-each-target tgt (process-grab? tgt #f)) ;; og:preserve-this coop
     (set-setting! 'entity-name "camera-272" 0.0 0)
     (remove-setting! 'point-of-interest)
     (dotimes (i 2) (send-event (coop-player-camera i) 'change-target self)) ;; og:preserve-this coop
@@ -1642,7 +1642,7 @@
         )
     )
   :exit (behavior ()
-    (dotimes (i 2) (process-release? (coop-player-target i))) ;; og:preserve-this coop
+    (coop-for-each-target tgt (process-release? tgt)) ;; og:preserve-this coop
     (remove-setting! 'entity-name)
     (dotimes (i 2) (send-event (coop-player-camera i) 'change-target #f)) ;; og:preserve-this coop
     )

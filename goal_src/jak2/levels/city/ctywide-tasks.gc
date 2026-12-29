@@ -195,6 +195,23 @@
     )
   )
 
+;; og:preserve-this coop: a different vehicle may be the only one left after the speech.
+(defun city-hover-transition? ((saved handle))
+  (dotimes (i (if (coop-active?) 2 1))
+    (let* ((tgt (coop-player-target i))
+           (veh (if (and (not (coop-active?)) saved)
+                    (handle->process saved)
+                    (if (and tgt (or (not (coop-active?)) (not (focus-test? tgt dead teleporting)))
+                             (focus-test? tgt pilot) (nonzero? (-> tgt pilot)))
+                        (handle->process (-> tgt pilot vehicle)))))
+           )
+      (if (and veh (logtest? (rigid-body-object-flag flight-level-transition) (-> (the-as vehicle veh) flags)))
+          (return #t))
+      )
+    )
+  #f
+  )
+
 (set-subtask-hook!
   *game-info*
   (game-task-node city-vehicle-training-hover-zone-1)
@@ -222,7 +239,7 @@
       (suspend)
       (set! v1-1 (coop-piloting?)) ;; og:preserve-this coop
       )
-    (set! (-> self slave 0) (-> (coop-target-near (target-pos 0) #t) pilot vehicle)) ;; og:preserve-this coop
+    (set! (-> self slave 0) (if (coop-active?) (the-as handle #f) (-> *target* pilot vehicle))) ;; og:preserve-this coop
     (set! (-> self sub-state) (the-as uint 1))
     (while (or (not *target*) (focus-test? *target* dead teleporting))
       (suspend)
@@ -248,9 +265,7 @@
     (set! (-> self sound-id 0)
           (talker-spawn-func (-> *talker-speech* 36) *entity-pool* (target-pos 0) (the-as region #f))
           )
-    (while (let ((v1-34 (handle->process (-> self slave 0))))
-             (not (logtest? (rigid-body-object-flag flight-level-transition) (-> (the-as vehicle v1-34) flags)))
-             )
+    (until (city-hover-transition? (-> self slave 0)) ;; og:preserve-this coop
       (suspend)
       )
     (wait-for-speech-end (-> self sound-id 0))
@@ -301,11 +316,7 @@
       ((zero? (-> self sub-state))
        (cond
          ((coop-piloting?) ;; og:preserve-this coop
-          (let ((v1-8 (handle->process (-> (coop-target-near (target-pos 0) #t) pilot vehicle))))
-            (if (logtest? (rigid-body-object-flag flight-level-transition) (-> (the-as vehicle v1-8) flags))
-                (go-virtual complete)
-                )
-            )
+          (if (city-hover-transition? (the-as handle #f)) (go-virtual complete)) ;; og:preserve-this coop
           )
          (else
            (set-time! (-> self state-time))
@@ -341,9 +352,7 @@
     (set! (-> self sound-id 0)
           (talker-spawn-func (-> *talker-speech* 36) *entity-pool* (target-pos 0) (the-as region #f))
           )
-    (while (let ((v1-15 (handle->process (-> (coop-target-near (target-pos 0) #t) pilot vehicle)))) ;; og:preserve-this coop
-             (not (logtest? (rigid-body-object-flag flight-level-transition) (-> (the-as vehicle v1-15) flags)))
-             )
+    (until (city-hover-transition? (the-as handle #f)) ;; og:preserve-this coop
       (suspend)
       )
     (wait-for-speech-end (-> self sound-id 0))
