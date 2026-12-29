@@ -108,7 +108,7 @@
 (set! (-> *hal-nav-enemy-info* fact-defaults) *fact-info-enemy-defaults*)
 
 (defun hal-simple-check-too-far ((arg0 hal))
-  (let ((f30-0 40960000.0))
+  (let ((f30-0 40960000.0)) ;; og:preserve-this coop
     (countdown (s4-0 3)
       (let ((v1-6 (handle->process (-> arg0 slave-handle s4-0))))
         (when v1-6

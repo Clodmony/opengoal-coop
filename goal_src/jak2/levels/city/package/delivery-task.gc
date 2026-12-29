@@ -385,7 +385,7 @@
                         )
                       (square 12288.0)
                       )
-                   (focus-test? (coop-target-near (-> (the-as process-drawable gp-0) root trans) #t) pilot)
+                   (focus-test? (coop-target-near (-> (the-as process-drawable gp-0) root trans) #t) pilot) ;; og:preserve-this coop
                    )
               (when (nonzero? (-> self sub-state))
                 (send-event (handle->process (-> self arrow)) 'set-position (-> self end-pos))
@@ -520,7 +520,7 @@
             (send-event tgt 'change-mode 'normal)
             )
         )
-      )
+      ) ;; og:preserve-this coop
     (set-setting! 'pilot #f 0.0 0)
     (set-time! (-> self state-time))
     (while (not (time-elapsed? (-> self state-time) (seconds 2)))

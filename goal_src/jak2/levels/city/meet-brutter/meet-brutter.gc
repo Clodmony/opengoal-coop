@@ -2469,7 +2469,7 @@
                      (send-event (the-as city-lurker s4-2) 'exit-vehicle (-> (the-as city-lurker s4-2) root trans))
                      )
                  (let ((s3-4 (-> self data-vector 3))
-                       (s2-1 (coop-ride-vehicle (-> (the-as city-lurker s4-2) vehicle)))
+                       (s2-1 (coop-ride-vehicle (-> (the-as city-lurker s4-2) vehicle))) ;; og:preserve-this coop
                        )
                    (cond
                      ((focus-test? (the-as city-lurker s4-2) pilot)
@@ -3026,7 +3026,7 @@
                      (send-event (the-as city-lurker s4-2) 'exit-vehicle (-> (the-as city-lurker s4-2) root trans))
                      )
                  (let ((s3-5 (-> (the-as city-lurker s4-2) end-pos))
-                       (s2-2 (coop-ride-vehicle (-> (the-as city-lurker s4-2) vehicle)))
+                       (s2-2 (coop-ride-vehicle (-> (the-as city-lurker s4-2) vehicle))) ;; og:preserve-this coop
                        )
                    (cond
                      ((focus-test? (the-as city-lurker s4-2) pilot)
