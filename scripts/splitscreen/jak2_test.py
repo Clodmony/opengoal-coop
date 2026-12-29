@@ -837,8 +837,12 @@ def test_level_missions(pads):
             return
         put(me, mech[0] + 1.5, mech[1] + 0.5, mech[2])
         time.sleep(1.5)
-        press(pads[me - 1], "triangle")
-        time.sleep(3.5)
+        for _ in range(3):  # a prompt or a landing can swallow the button
+            press(pads[me - 1], "triangle")
+            time.sleep(0.5)
+            if "mech" in state().get(me, ("",))[0]:
+                break
+        time.sleep(3)
         s = state()
         check(f"player {me} drives the mech, the other is held beside them", s.get(me, ("",))[0] == "target-mech-stance" and
               s.get(other, ("",))[0] == "target-grab" and dist({1: s[me]}, {1: s[other]}, 1) < 1, f"({s.get(me)} {s.get(other)})")
@@ -858,9 +862,16 @@ def test_level_missions(pads):
     spot, script = region('(want-continue "')
     name = re.search(r'want-continue "([^"]+)', script)[1]
     where = lambda: re.search(r'@N "?([^"\s]*)', ev('(format #t "@N ~A~%" (-> *game-info* current-continue name))'))[1]  # noqa: E731
+    start = where()
+    put(1, *spot)  # 250 m away: player 2 would be brought back
+    time.sleep(2)
+    ev(f'(begin (set-continue! *game-info* "{start}" #f) 0)')
     before = where()
-    put(2, *spot)
-    time.sleep(1)
+    for _ in range(6):  # in from the side, it has no roof; they fall and may pass below it
+        put(2, spot[0] + 25, spot[1], spot[2])
+        put(2, *spot)
+        if where() == name:
+            break
     check("player 2 on foot sets the checkpoint of a region", before != name and where() == name, f"({before} -> {where()}, {name})")
 
 
