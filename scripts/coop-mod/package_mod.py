@@ -1601,7 +1601,7 @@ def run_package(args):
     info("     {}".format(archive))
     info("  3. The launcher names the mod '{}' and decompiles and compiles the game for it (this".format(mod_name))
     info("     takes a while). Then open the mod in the Mods list and press Play.")
-    info("  4. In game: Options > Game Options > Misc Options > Local co-op.")
+    info("  4. On the title screen: Local co-op > New game or Load game.")
     info("Settings and saves: <launcher install folder>/features/jak1/mods/_local/_settings/{}/OpenGOAL/jak1/".format(
         mod_name))
     info("Re-adding a newer archive with the same name keeps them.")

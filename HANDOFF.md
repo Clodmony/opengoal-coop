@@ -79,7 +79,9 @@ row (56-67). Tools README's campaign list names them all.
 
 ## Open pull requests
 
-- None open. #230 (`coop/one-save-list`) was merged on 2026-12-29: one save list, the co-op mark
+- `coop/180-autopilot-fights` (#180 part 2): docs, and `package_mod.py` names the title screen's "Local co-op"
+  after packaging (Jak 2 takes that over). No game code; the package from `cd21de5a8` stays current.
+- #230 (`coop/one-save-list`) was merged on 2026-12-29: one save list, the co-op mark
   (`*coop-played?*`, save `info-int32` 15, same as Jak 2), "Local co-op" > "New game" / "Load game", co-op saves
   of older versions copied into empty slots at the start (`mc_copy_coop_saves`; with full slots only a log
   line, the owner is fine with that). A copy of the owner's three co-op saves was tested; the real ones are copied when the owner
@@ -92,8 +94,6 @@ row (56-67). Tools README's campaign list names them all.
     ride (it outruns the cameras; likely cause, not proven). Passes 2 of 2 after that.
   - `foliage-wind`: too few frames recorded, then 0.37 with a limit of 0.30 (a fault gives about 5); passes
     2 of 2 after that. `frame-time-walk`, `misty-island`, `sky-beach`: pass in a fresh game, cause not looked into.
-- Small follow-up for the next pull request: `package_mod.py` prints the long way to co-op ("Options > Game
-  Options > Misc Options"); name the title screen's "Local co-op". Jak 2 takes it over from there.
 - Building in the container with the worktree as working folder leaves a `.gitconfig` there: don't commit it.
 - #189 (#178: swing poles, yeti slaves) and #190 (#183: launcher doors) were merged on 2026-12-28, tested
   together; #192 (#175) and #194 (#191) later that day.
@@ -161,11 +161,11 @@ on a detached HEAD at `origin/jak1-coop`, then
 2. Fix what the playtest finds, then build a new package.
 3. **A new public release** after the playtest, with the owner's OK (proposed: v0.2.0, bump `minor`).
    The notes should name the Visual C++ Redistributable for Windows.
-4. #180 part 2, combat rules in `autopilot.gc`: a nav enemy within a few metres ahead: face it,
-   punch/spin, back to the route; hit: wait out the invulnerability; knocked out: resume after the
-   co-op respawn; log each encounter. Test on the canyon route with its enemies alive (`AB_KILL`
-   off); needs no recording. Then follower variations (trail 5-20 s, wait / run ahead) and part 3,
-   per-area rules. A recording goes through `demo/route.py <log> -o ...`.
+4. #180: part 2 (combat rules) is done in the harness's `autopilot.gc` and tested on the canyon route only
+   (scenario `autopilot-fights`; the harness README says how it fights). Next: follower variations (trail
+   5-20 s, wait / run ahead), more routes (other nav enemies than crabs), then part 3, per-area rules. A
+   recording goes through `demo/route.py <log> -o ...`. Develop with a scratch copy of `autopilot.gc`;
+   after a change to its types `restart_compiler`, or the old code keeps running without a clear error.
 
 Needs a person: #3 (Windows), #8. Not filed: the sage's beach intro leaves Sandover's warp gate
 hidden (single player too); the "record route" menu line hasn't been looked at in a screenshot.

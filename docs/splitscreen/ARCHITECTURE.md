@@ -179,7 +179,8 @@ The test harness's autopilot (#180) drives players from inside the game: `*cpad-
 `#f` in play) is a function `service-cpads` calls after reading a pad and before working out its
 buttons, stick speed and direction, so it may replace the read values (`button0`, `leftx` ...
 `righty`) and the player code sees ordinary pad input in the same frame. The autopilot itself lives in
-the harness (`autopilot.gc`), not in the game.
+the harness (`autopilot.gc`), not in the game; it follows a route or the other player and fights common
+enemies on the way.
 
 Route recorder (#180): with the Misc option "Co-op: record route" (off by default, kept in
 `coop-settings.gc`) each player in play gets a `[coop-rec]` line in the game log every 0.1 s of game
