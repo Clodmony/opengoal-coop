@@ -271,14 +271,23 @@
    (moved?    symbol) ;; player 1 was somewhere else after the scene: player 2 follows
    (start-pos vector :inline) ;; player 1's before the scene
    (solo      int32)  ;; the player in a section for one, or -1
+   (carried   handle) ;; their partner, while out of the world's way
    )
   )
 
 (define *coop-hold* (new 'static 'coop-hold-info :scene? #f :moved? #f :solo -1))
 
+(defun coop-racing? ((tgt target))
+  "Is this the driver of a race's one bike for a player? Its race manager has made it."
+  (let ((bike (if (and (focus-test? tgt pilot) (nonzero? (-> tgt pilot))) (handle->process (-> tgt pilot vehicle)))))
+    ;; race-manager is defined in a level
+    (and bike (-> bike parent) (= (-> (ppointer->process (-> bike parent)) type symbol) 'race-manager))
+    )
+  )
+
 (defun coop-solo-player ()
-  "The player in a mech, a turret, a tube or alone as Daxter: these sections are for one player. -1 without one, or
-   when both are in one."
+  "The player in a mech, a turret, a tube, a race or alone as Daxter: these sections are for one player. -1 without one,
+   or when both are in one."
   (let ((result -1))
     (dotimes (i 2)
       (let ((tgt (coop-player-target i)))
@@ -287,6 +296,7 @@
                          (= (-> *coop-hold* solo) i)
                          (or (focus-test? tgt mech indax tube)
                              (and (-> tgt state) (= (-> tgt state name) 'target-turret-stance))
+                             (coop-racing? tgt)
                              )
                          )
                  )
@@ -521,9 +531,10 @@
 (define *coop-continue* (new 'global 'continue-point))
 
 (defun coop-dies-alone? ((tgt process) (mode symbol))
-  "Does the other player play on after tgt's death? Not after a failed mission ('bot): both start again."
+  "Does the other player play on after tgt's death? Not after a failed mission ('bot) or in a section for one player,
+   where the other one is held: both start again."
   (let ((other (coop-player-target (if (= tgt (coop-player-target 0)) 1 0))))
-    (and (coop-active?) (!= mode 'bot) other (not (logtest? (-> other focus-status) (focus-status dead))))
+    (and (coop-active?) (!= mode 'bot) (< (-> *coop-hold* solo) 0) other (not (logtest? (-> other focus-status) (focus-status dead))))
     )
   )
 
@@ -773,6 +784,7 @@
 
 (defun coop-carry-partner ((partner target) (solo target))
   "Once per frame: the held partner of a player in a section for one is where the player is."
+  (set! (-> *coop-hold* carried) (process->handle partner))
   (coop-partner-collide! partner #f)
   (let ((prev (coop-switch-context (- 1 (-> *coop-hold* solo)))))
     (vector-reset! (-> partner control transv))
@@ -783,12 +795,24 @@
   (none)
   )
 
-;; og:preserve-this coop: a hold also ends if co-op stops during player 2's slide.
-(defun coop-release-partner ((hold coop-hold-info))
-  (let ((partner (the-as target (handle->process (-> hold player)))))
+(defun coop-end-carry ()
+  "The section for one is over, maybe because a scene or a failure follows, which holds someone else."
+  (let ((partner (the-as target (handle->process (-> *coop-hold* carried)))))
     (when partner
       (send-event partner 'draw #t)
       (coop-partner-collide! partner #t)
+      )
+    )
+  (set! (-> *coop-hold* carried) (the-as handle #f))
+  (none)
+  )
+
+;; og:preserve-this coop: a hold also ends if co-op stops during player 2's slide.
+(defun coop-release-partner ((hold coop-hold-info))
+  (coop-end-carry)
+  (let ((partner (the-as target (handle->process (-> hold player)))))
+    (when partner
+      (send-event partner 'draw #t)
       (if (focus-test? partner grabbed)
           (send-event partner 'end-mode)
           )
@@ -828,9 +852,12 @@
         )
     (cond
       ((or (-> hold scene?) (coop-mission-failing?) (>= (-> hold solo) 0))
-       (let* ((solo? (and (not (-> hold scene?)) (not (coop-mission-failing?))))
+       (let* ((solo? (and (not (-> hold scene?)) (>= (-> hold solo) 0)))
               (partner (coop-player-target (if (-> hold scene?) 1 (- 1 (coop-mission-player)))))
               )
+         (if (not solo?)
+             (coop-end-carry)
+             )
          (when (and partner (not (focus-test? partner dead)))
            (if (not (focus-test? partner grabbed))
                (send-event partner 'change-mode 'grab #t)
@@ -1240,6 +1267,7 @@
     (set! *player-context-for-event* coop-context-for-event)
     (set! *player-context-for-process* coop-context-for-process)
     (set! (-> *coop-hold* player) (the-as handle #f))
+    (set! (-> *coop-hold* carried) (the-as handle #f))
     (set! (-> *coop-hold* scene?) #f)
     (set! (-> *coop-hold* moved?) #f)
     (set! (-> *coop-hold* solo) -1)
