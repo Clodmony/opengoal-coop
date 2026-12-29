@@ -1,0 +1,47 @@
+# Handoff: Jak 2
+
+The session note for Jak 2 co-op, on `jak2-coop`. Read it first when you work on Jak 2 and rewrite it at the end of
+every session. Jak 1, the release, the shared tools and the general lessons are in `HANDOFF.md` on `jak1-coop`; the
+copy of that file on this branch is old. Design, results and known gaps: `docs/splitscreen/JAK2.md`.
+
+Last updated 2026-12-29 (missions, races and friendly fire merged; next: the owner plays it).
+
+## State
+
+- Free roam (#202 to #207) and the night run (#224, which holds #208 to #223, #225 and #226) are merged: own gun,
+  hoverboard, ammo and dark eco, traffic around both players, mission rules, bosses, lifts and air locks, races for
+  both players, friendly fire, controller swap.
+- Checks on the merged version: the whole `jak2_test.py` list (one mistake found and fixed, the parts that use that code
+  run again), all 64 story missions start with two players. `city-escort-kid` restarts as a whole and
+  `fortress-save-friends` has no task manager at its start point, both as with one player.
+- Nobody has played a mission by hand. Not tested: real controllers, a whole race ridden by hand, Errol's challenge to
+  its finish, friendly fire during missions, Windows.
+- Two crashes of test games on 2026-12-29 (09:51, 09:56) are unexplained; none in the full test after them.
+- The package in the tools checkout, `builds/jak2-coop.tar.gz`, is from `cc63f2e2b`: without races for both, friendly
+  fire and the save reminder. `builds/jak2-city-save/` is a save in the city, to skip the prologue.
+
+## Owner decisions
+
+- Free roam before missions. Separate and shared vehicles. A distance limit (150 m).
+- A dead player respawns; a mission fails when both are dead. Everything is shared but ammo and dark eco.
+- One player waits while the other is in a mech, a turret or a section for one.
+- Friendly fire as in Jak 1: on by default, a switch in the menu.
+- Both players race.
+- Saves: one folder for playing alone and together, no `saves/coop` as in Jak 1 (2026-12-29).
+
+## Next
+
+1. One shared save folder: remove `coop-set-save-folder` and the save reminder, on its own branch.
+2. A new package, then the owner plays it. Fix what that finds.
+3. Later, small: the partner's Dark Jak skin colour (C++), a hint of who is player 1 and 2.
+
+## Working on it
+
+- `scripts/splitscreen/jak2_test.py` (its docstring says how), `JAK2_TEST_INSTANCE` 4 to 7, one game per folder.
+  `solo` first after a boot, `saves` last, `lift` before `mission_rules`. `jak2_missions.py sweep` for the missions.
+- Per change only the tests that belong to it; the whole list once, on the combined version.
+- A game with its compiler takes 4 GB and more, and the compiler grows with every build: `quit` after each round. After
+  a change to a level file boot fresh: a swapped traffic file broke driving in a running game.
+- Codex runs in a sandbox without network, GPU or virtual pads: it writes code, Claude compiles, tests and commits.
+- Issue branches come off `jak2-coop` and pull requests go into it. Merges only when the owner says so, locally with
+  `git merge --no-ff`. The push guard sees nothing in a clean merge and blocks it: push it with a commit after it.
