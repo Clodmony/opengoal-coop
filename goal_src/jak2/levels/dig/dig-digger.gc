@@ -658,7 +658,7 @@
                       (or (= (-> v1-2 mode) 'board)
                           (and (= (-> v1-2 mode) 'board-spin) (focus-test? *target* rail)))
                       (= (-> v1-2 mode) 'board)))
-           (cpad-set-buzz! (-> *cpad-list* cpads 0) 0 85 (seconds 0.1))
+           (cpad-set-buzz! (coop-player-cpad) 0 85 (seconds 0.1)) ;; og:preserve-this coop
            (go-virtual break-it)
            )
          )

@@ -1069,7 +1069,14 @@
       (ja :num! (seek!))
       )
     (when (-> self grabbed-focus?)
-      (until (send-event-function *target* a1-5)
+      ;; og:preserve-this coop: attack locked focus before the bite. Only that victim
+      ;; waits in target-death for end-mode. A reset may already have removed them.
+      (until (if (coop-active?)
+                 (let ((victim (handle->process (-> self focus handle))))
+                   (or (not victim) (send-event victim 'end-mode))
+                   )
+                 (send-event-function *target* a1-5)
+                 )
         (suspend)
         (set! a1-5 (new 'stack-no-clear 'event-message-block))
         (let ((v1-57 (process->ppointer self)))

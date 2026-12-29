@@ -556,6 +556,11 @@
       (if (not (the-as symbol s5-1))
           (set! s5-1 cam-free-floating)
           )
+      ;; og:preserve-this coop: the settings are for the partner, who rides a turret or plays a minigame
+      (when (and (coop-active?) (not (coop-holds-camera?)))
+        (set! s5-1 cam-string)
+        (set! gp-0 (the-as entity #f))
+        )
       (send-event
         *camera*
         'set-slave
@@ -941,6 +946,7 @@
         )
     )
   :trans (behavior ()
+    (if (coop-active?) (coop-check-camera)) ;; og:preserve-this coop
     (when (not (paused?))
       (vector-negate!
         (-> self local-down)
