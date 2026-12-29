@@ -163,7 +163,10 @@
                                       (none)
                                       )
                      )
-      (if (and (not (logtest? (-> self info flags) 256)) (= (send-event *target* 'query 'mode) 'pilot))
+      (if (and (not (logtest? (-> self info flags) 256))
+               (= (send-event *target* 'query 'mode) 'pilot)
+               (= self (handle->process (-> *target* pilot vehicle))) ;; og:preserve-this coop: not the partner in theirs
+               )
           (send-event *target* 'end-mode)
           )
       ;; og:preserve-this coop: without a driver the passenger gets out too

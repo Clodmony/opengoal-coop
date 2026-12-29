@@ -540,7 +540,7 @@ def test_distance(pads):
 
     go("ctysluma-start")
     park("carb")
-    ev("(begin (send-event (coop-player-target 0) 'change-mode 'pilot *coop-parked-car* 0 #f) 0)")
+    ev(f"(begin (send-event (coop-player-target 0) 'change-mode 'pilot {PARKED} 0 #f) 0)")
     time.sleep(3)
     a = state()
     move(2, far)
@@ -556,23 +556,25 @@ def test_distance(pads):
     check("player 2 gets out", "pilot" not in name(state(), 2) and name(state(), 1) == "target-pilot-stance", (name(state(), 1), name(state(), 2)))
 
     go("ctysluma-start")
-    move(2, near)
-    time.sleep(0.5)
-    for i in (0, 1):
-        ev(f"(begin (send-event (coop-player-target {i}) 'change-mode 'pilot #f (vehicle-type bikea)) 0)")
+    park("bikea")  # player 2's is one of the world: one made by 'change-mode would go away with them
+    ev(f"""(begin (send-event (coop-player-target 1) 'change-mode 'pilot {PARKED} 0 #f)
+      (send-event (coop-player-target 0) 'change-mode 'pilot #f (vehicle-type bikea)) 0)""")
     time.sleep(3)
     a = state()
     check("both drive a bike", [name(a, i) for i in (1, 2)] == ["target-pilot-stance"] * 2, [name(a, i) for i in (1, 2)])
-    ev("""(let ((v (the-as vehicle (handle->process (-> (coop-player-target 1) pilot vehicle))))) (define *coop-bike* v)
+    ev(f"""(let ((v {PARKED})) (set! (-> v rbody state position quad) (-> {near} quad))
       (+! (-> v rbody state position x) (meters -30)) 0)""")
     back("both drive, no free seat: player 2 is on foot below player 1", a, most=8)
-    bike = lambda: [float(v) for v in re.search(rf"@V {F} {F}", ev("""(format #t "@V ~M ~M~%"
-      (-> *coop-bike* root trans x) (-> *coop-bike* root trans z))""")).groups()]
+    bike = lambda: [float(v) for v in re.search(rf"@V {F} {F}", ev(f"""(let ((v {PARKED}))
+      (if v (format #t "@V ~M ~M~%" (-> v root trans x) (-> v root trans z)) (format #t "@V 0.0 0.0~%")))""")).groups()]
+    check("player 1 still drives", name(state(), 1) == "target-pilot-stance", name(state(), 1))
+    time.sleep(3)  # the bike rolls out
     c = bike()
     pads[0].button("cross", True)
     time.sleep(1.5)
     pads[0].button("cross", False)
     d, b = bike(), state()
+    check("the bike left behind is still there", any(d), d)
     moved = sum((x - y) ** 2 for x, y in zip(c, d)) ** 0.5
     check("pad 1 drives player 1's bike, the one left behind stands", dist(a, b, 1) > 5 and moved < 3,
           f"({dist(a, b, 1):.1f} m, left bike {moved:.1f} m)")

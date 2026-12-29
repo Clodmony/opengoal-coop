@@ -423,8 +423,10 @@
 (defmethod update-video-hacks ((obj pc-settings-jak2))
   "update the graphics hacks used for the progress menu. ugh."
 
-  (set! (-> (get-video-params) relative-x-scale) (-> obj aspect-ratio-reciprocal))
-  (set! (-> (get-video-params) relative-x-scale-reciprical) (-> obj aspect-ratio-scale))
+  ;; coop: with two views the hud and text are drawn into one that is half as wide
+  (let ((views (if (= (-> *coop* views) 2) 2.0 1.0)))
+    (set! (-> (get-video-params) relative-x-scale) (* views (-> obj aspect-ratio-reciprocal)))
+    (set! (-> (get-video-params) relative-x-scale-reciprical) (/ (-> obj aspect-ratio-scale) views)))
   )
 
 

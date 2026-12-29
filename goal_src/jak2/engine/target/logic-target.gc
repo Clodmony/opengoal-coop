@@ -3214,7 +3214,7 @@
   (if (and *debug-segment* (!= (-> this tobot?) 'tobot))
       (add-connection *debug-engine* this target-print-stats this *stdcon0* #f)
       )
-  (if (and (!= (-> this tobot?) 'tobot) (zero? *coop-player*)) ;; og:preserve-this coop: no hud for player 2 yet
+  (if (and (!= (-> this tobot?) 'tobot) (zero? *coop-player*)) ;; og:preserve-this coop: coop-spawn-player makes player 2's hud
       (activate-hud this)
       )
   (set! (-> this fp-hud) (the-as handle #f))
