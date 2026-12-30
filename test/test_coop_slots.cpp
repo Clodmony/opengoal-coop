@@ -129,6 +129,18 @@ TEST(CoopSlots, IdlePadOfSameModelDoesNotTakeOverDisconnectedSlot) {
   EXPECT_EQ(a.slot_for_controller(13), 1);
 }
 
+TEST(CoopSlots, BothIdenticalPadsReconnect) {
+  SlotAssigner a;
+  a.auto_assign({{10, kXbox}, {11, kXbox}});
+  a.on_controllers_changed({{11, kXbox}});
+  a.on_controllers_changed({});
+  a.on_controllers_changed({{12, kXbox}});
+  EXPECT_TRUE(a.on_controllers_changed({{12, kXbox}, {13, kXbox}}));
+  EXPECT_TRUE(a.status_bits(0) & StatusBits::CONNECTED);
+  EXPECT_TRUE(a.status_bits(1) & StatusBits::CONNECTED);
+  EXPECT_NE(a.slot_for_controller(12), a.slot_for_controller(13));
+}
+
 TEST(CoopSlots, JoinFlow) {
   SlotAssigner a;
   a.assign_keyboard(0);

@@ -54,6 +54,11 @@ Two test pads inside the game (`vpad_inner.c`; no other program sees them), hidd
 checks (its docstring says how). A test press lasts 0.1 s: a menu repeats a d-pad held for 0.2 s of game time, so a longer
 press can move two lines, and whether it does depends on the timing.
 The game remembers a swap of the pads until it is closed, so each run resets the assignment after plugging its pads in.
+The test game has its own HOME in `build/jak2-test/<instance>/home`: every start of the game writes a Discord shortcut there.
+
+Two pads of the same model get a port each, and the one connected first is player 1. Pads that are unplugged and plugged in again
+while co-op is off still belong to their players when it is turned on (the test pads can't be told apart, so which one gets which
+player is not checked).
 
 | Test | Result |
 | --- | --- |

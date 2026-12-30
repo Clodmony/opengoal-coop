@@ -70,8 +70,8 @@ class SlotAssigner {
   bool on_keyboard_key();
   /// The set of connected controllers changed. Returns true if any slot changed.
   bool on_controllers_changed(const std::vector<ConnectedController>& controllers);
-  /// Remember the connected controllers without changing slots (used while co-op is off), so they
-  /// don't count as newly connected later.
+  /// Remember the connected controllers without changing slots, so they don't count as newly
+  /// connected later.
   void note_controllers(const std::vector<ConnectedController>& controllers);
 
   /// Default assignment: two or more controllers -> controllers 0 and 1;
