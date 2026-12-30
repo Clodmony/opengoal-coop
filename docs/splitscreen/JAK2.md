@@ -141,8 +141,10 @@ a non-debug build, other hardware, two people.
 - **City traffic** updates once per frame. A cell stays active near either player or in either camera's normal range;
   new traffic appears outside both views only. More than 40 m apart, each street leaves part of each type to the
   other. Guards share the alarm and remember each player's last sighting (`traffic-guard-status`).
-- **Dark Jak**: each view is drawn with its own player's skin value (`coop-finish-player2-view`), and
-  `coop-darkjak-fade` darkens only the player's own view.
+- **Dark Jak**: each Jak keeps his own skin (hair, brows, face, fingers) in both views. `pc-merc-draw-request` sends player 2's morph
+  with their model; when it differs from player 1's, Merc draws them with four textures of their own
+  (`TextureAnimator::prepare_player2_skin`). This needs a `gk` built with it. `coop-darkjak-fade` darkens only the transforming
+  player's view. Test: `moves` (reads the hair colour from pictures).
 - Tried with both pads: four guns, Dark Jak (punch, dive bomb), hoverboard (ride, jump, grind); the partner is not hit.
 
 **Testing a mission:** `scripts/splitscreen/jak2_missions.py` uses the game of `jak2_test.py`: `list` (tasks, nodes, levels,
@@ -179,7 +181,7 @@ skipped when all 128 are alive. The city's traffic hash (253 places) was checked
 
 - Other grabs than scenes (doors, lifts, talks) hold only the player they grab.
 - No on-screen text for the passenger seat; the passenger sits like a driver.
-- Both players share the Dark Jak skin textures: a view shows both with its own player's skin.
+- Both Jaks share one eye slot and get player 2's eyes: player 1 has black eyes while only player 2 is dark.
 - Dark Jak's lightning slows the world for both.
 - Player 2 comes back with full health at the distance limit, and on foot if they drove.
 - Level loading follows player 1. Loading around player 2 too would take about 200 to 350 lines and is risky: the
