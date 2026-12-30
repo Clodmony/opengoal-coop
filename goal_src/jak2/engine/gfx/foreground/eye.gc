@@ -1179,6 +1179,27 @@
     )
   )
 
+;; og:preserve-this coop: pairs 2 and 3 are free beside Jak and Daxter in the 32-pixel bank.
+(defun merc-eye-control-for ((proc process-drawable) (ctrl merc-eye-ctrl) (override? symbol))
+  (let* ((dc (-> proc draw))
+         (p2? (coop-player2-eyes? dc))
+         (slot (if p2? (+ (-> ctrl eye-slot) 2) (-> ctrl eye-slot)))
+         (eyes (-> *eye-control-arrays* data (/ slot 20) data (mod slot 20)))
+         )
+    ;; An override normally reuses the last animation's setup. Player 2 can spawn into one.
+    (when (or (not override?) p2?)
+      (set! (-> eyes process) (process->handle proc))
+      (set! (-> eyes different-eyes) (if (> (-> ctrl shader-count) 3) #t #f))
+      (set! (-> eyes shaders) (the-as (inline-array adgif-shader) (-> ctrl left-iris-shader)))
+      (set! (-> eyes bucket)
+            (the-as uint (vu1-bucket-map (the-as int (-> *level* draw-index-map (-> dc level-index)))
+                                         (the-as int (-> dc default-texture-page))
+                                         (merc-mode eye))))
+      )
+    eyes
+    )
+  )
+
 (defun merc-eye-anim ((arg0 process-drawable))
   (let* ((v1-2 (-> arg0 draw mgeo header eye-ctrl))
          (a0-2 (-> arg0 skel float-channels))
@@ -1206,7 +1227,7 @@
                )
       (cond
         ((and (-> arg0 skel override) (!= (-> arg0 skel override 41) 0.0))
-         (let ((v1-7 (-> *eye-control-arrays* data (/ (-> v1-2 eye-slot) 20) data (mod (-> v1-2 eye-slot) 20)))
+         (let ((v1-7 (merc-eye-control-for arg0 v1-2 #t)) ;; og:preserve-this coop
                (a0-26 (-> arg0 skel override))
                )
            (set! (-> v1-7 left x) (-> a0-26 42))
@@ -1225,27 +1246,10 @@
          (logior! (-> arg0 skel status) (joint-control-status eye-anim-valid))
          )
         (else
-          (let* ((s4-0 (-> *eye-control-arrays* data (/ (-> v1-2 eye-slot) 20) data (mod (-> v1-2 eye-slot) 20)))
+          (let* ((s4-0 (merc-eye-control-for arg0 v1-2 #f)) ;; og:preserve-this coop
                  (f0-13 (-> s3-0 frame-num))
                  (f30-0 (- f0-13 (* (the float (the int (/ f0-13 1.0))) 1.0)))
                  )
-            (set! (-> s4-0 process) (process->handle arg0))
-            (if (< 3 (-> v1-2 shader-count))
-                (set! (-> s4-0 different-eyes) #t)
-                (set! (-> s4-0 different-eyes) #f)
-                )
-            (set! (-> s4-0 shaders) (the-as (inline-array adgif-shader) (-> v1-2 left-iris-shader)))
-            (let ((a0-40 *level*)
-                  (v1-12 (-> arg0 draw))
-                  )
-              (set! (-> s4-0 bucket) (the-as uint (vu1-bucket-map
-                                                    (the-as int (-> a0-40 draw-index-map (-> v1-12 level-index)))
-                                                    (the-as int (-> v1-12 default-texture-page))
-                                                    (merc-mode eye)
-                                                    )
-                                             )
-                    )
-              )
             (let ((s2-0 (new 'stack-no-clear 'eye))
                   (s1-0 (new 'stack-no-clear 'eye))
                   )
