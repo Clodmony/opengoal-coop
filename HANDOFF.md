@@ -48,7 +48,8 @@ Owner decisions:
 - Players extracting their level data again and shipping the ffmpeg libraries are fine (#184).
 - #8: one controller worked as far as the owner remembers; the second controller is still open.
 - 2026-12-30: v0.2.0 published as a public **beta** (Linux, Windows marked untested), without waiting for the playtest. Every
-  release needs its own final OK. After it: an entry in the Co-op Anything directory, text shown to the owner first. Jak 2 is worked on before the release, on
+  release needs its own final OK. The mod was proposed to the
+  Co-op Anything directory with the owner's OK: https://github.com/cranebeaker/coop-anything/issues/534. Jak 2 is worked on before the release, on
   `jak2-coop`; a Jak 1 problem found later goes first.
 - Jak 2: in this repository on its own branch; its decisions are in its note.
 
@@ -173,7 +174,7 @@ on a detached HEAD at `origin/jak1-coop`, then
 ## Next
 
 1. **Reports on the v0.2.0 beta** (published 2026-12-30 from `19eeae99f`): look at new issues first, Windows above all (#3).
-   #248 (docs, eco enemies) is merged. The README's download badge counts all releases, which are Jak 1 only so far:
+   #248 (docs, eco enemies) and #249 (README, downloads) are merged. The README's download badge counts all releases, which are Jak 1 only so far:
    split it per game when Jak 2 gets its first release.
 2. **The owner plays the package** (no date) (`builds/jak1-coop.tar.gz` in the tools checkout, from `25d2722a0`, with #240
    and #245; its predecessor was played in a normal start on 2026-12-30, not through the launcher's own window; older
