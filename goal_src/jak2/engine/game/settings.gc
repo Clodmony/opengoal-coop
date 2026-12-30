@@ -500,8 +500,12 @@
         )
     (while (!= s3-1 (-> arg0 alive-list))
       (let ((s1-0 (-> (the-as connection s3-1) param0)))
-        (case s1-0
-          (('sfx-volume)
+        (cond ;; og:preserve-this coop: only live connections have an owning process.
+          ((and (coop-active?)
+                (or (= s3-1 (-> arg0 alive-list-end))
+                    (not (coop-camera-setting? ((method-of-type connection get-process) (the-as connection s3-1))))))
+           (none))
+          ((= s1-0 'sfx-volume)
            (if (or (not (logtest? (-> *kernel-context* prevent-from-run) (process-mask progress)))
                    (= ((method-of-type connection get-process) (the-as connection s3-1)) (ppointer->process *progress-process*))
                    )
@@ -895,6 +899,9 @@
   (add-connection (-> this engine-hi) *dproc* arg0 arg1 arg2 arg3)
   )
 
+;; og:preserve-this coop
+(define-extern apply-camera-settings (function setting-control cam-setting-data))
+(define-extern update-camera-settings (function setting-control cam-setting-data none))
 (defmethod apply-settings ((this setting-control))
   (speech-control-method-11 *speech-control*)
   (let ((s5-0 (-> this user-current)))
@@ -1046,12 +1053,16 @@
           )
       )
     )
-  (-> this cam-current)
+  (apply-camera-settings this) ;; og:preserve-this coop
+  (-> this user-current)
+  )
+
+;; og:preserve-this coop: cam-target is scratch. Only the camera part runs again for the other view.
+(defun apply-camera-settings ((this setting-control))
   (let ((s4-1 (-> this cam-target)))
     (mem-copy! (the-as pointer s4-1) (the-as pointer (-> this cam-default)) 780)
     (cam-setting-data-method-9 s4-1 (-> this engine) (-> this engine-pers) (-> this engine-hi))
     )
-  (-> this user-current)
   )
 
 (defmethod update ((this setting-control))
@@ -1263,7 +1274,19 @@
     (set! (-> *mouse* active) (-> s5-0 mouse))
     (set! (-> *mouse* cursor) (the-as basic (and (-> s5-0 mouse) (-> s5-0 cursor))))
     )
-  (let ((s5-1 (-> this cam-current)))
+  ;; og:preserve-this coop: level-update runs in player 1's context, before the camera processes.
+  (update-camera-settings this (-> this cam-current))
+  (when (and (coop-active?) (coop-player-camera 1))
+    (let ((prev (coop-switch-context 1)))
+      (apply-camera-settings this)
+      (update-camera-settings this *coop-p2-cam-current*)
+      (coop-switch-context prev)))
+  (-> this user-current)
+  )
+
+;; og:preserve-this coop
+(defun update-camera-settings ((this setting-control) (current cam-setting-data))
+  (let ((s5-1 current))
     (let ((s4-1 (-> this cam-target)))
       (set! (-> s5-1 entity-or-mode-changed) #f)
       (if (and (not (name= (-> s5-1 entity-name) (-> s4-1 entity-name)))
@@ -1376,7 +1399,7 @@
         (cam-master-activate-slave #f)
         )
     )
-  (-> this user-current)
+  (none)
   )
 
 (when (zero? *setting-control*)
