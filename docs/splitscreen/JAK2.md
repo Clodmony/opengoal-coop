@@ -50,7 +50,7 @@ The design is Jak 1's (see [ARCHITECTURE.md](ARCHITECTURE.md)); only the differe
 
 ## What was tried
 
-Two virtual pads, hidden test game, debug build, 1920x1080. `scripts/splitscreen/jak2_test.py` repeats the
+Two test pads inside the game (`vpad_inner.c`; no other program sees them), hidden test game, debug build, 1920x1080. `scripts/splitscreen/jak2_test.py` repeats the
 checks (its docstring says how).
 
 | Test | Result |
