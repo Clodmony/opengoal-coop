@@ -2,6 +2,9 @@
 
 **Two players, one PC, one screen: *Jak and Daxter: The Precursor Legacy* in split-screen co-op.**
 
+[![Jak 1 co-op downloads](https://img.shields.io/github/downloads/Clodmony/opengoal-coop/total?label=Jak%201%20co-op%20downloads)](https://github.com/Clodmony/opengoal-coop/releases)
+![Jak 2 co-op: not released yet](https://img.shields.io/badge/Jak%202%20co--op-not%20released%20yet-lightgrey)
+
 This is an unofficial fork of [OpenGOAL](https://github.com/open-goal/jak-project), the PC port of the Jak trilogy. It adds a local co-op mode to Jak 1 (Jak 2 and Jak 3 are planned) and ships as a mod for the [OpenGOAL Launcher](https://opengoal.dev). It is not made or supported by the OpenGOAL team: please report problems [here](https://github.com/Clodmony/opengoal-coop/issues), not upstream.
 
 > [!WARNING]
@@ -20,7 +23,7 @@ This is an unofficial fork of [OpenGOAL](https://github.com/open-goal/jak-projec
 - Or join during a game: Options > Game Options > Misc Options > Local co-op.
 - Each half of the screen is marked **P1** (blue) or **P2** (orange). The split can be side by side or top/bottom.
 - A player who falls comes back next to the other one; only when both are down does the game go back to the checkpoint.
-- Every part of the game is adapted for two players and tested with scripted play, including the zoomer and flut flut sections, the minigames and the bosses. No area has been played start to end in co-op yet, so expect rough edges. Options: friendly fire (on by default), "every ring for both" in Precursor Basin, tougher bosses.
+- Every part of the game is adapted for two players and tested with scripted play, including the zoomer and flut flut sections, the minigames and the bosses. Only the first area has also been played by hand so far, so expect rough edges. Options: friendly fire (on by default), "every ring for both" in Precursor Basin, tougher bosses.
 - One save list for playing alone and together. Player 2 can join or leave at any time; a save that was played together shows a small "Co-op".
 
 Not tested yet: full playthroughs of each area in co-op, two people with real controllers, Windows, macOS, and installing through the launcher's own UI. Known limitations are listed in [COMPATIBILITY.md](docs/splitscreen/COMPATIBILITY.md).
