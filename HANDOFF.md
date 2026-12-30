@@ -79,7 +79,11 @@ row (56-67). Tools README's campaign list names them all.
 
 ## Open pull requests
 
-- None open. #237 (`coop/180-autopilot-special`, merged 2026-12-30; #180 part 3: snakes, driller lurkers, bullies; #29: the touching list overflowed in the
+- `coop/11-package-findings` (#11: co-op mark in a new game's first save, P1/P2 labels make room for subtitles): **changes
+  game code**, the package from `b2139364e` lacks it. Found by playing that package in a normal start (TESTING.md, result 21).
+  A Jak 2 branch fixes two shared pad bugs in `input_manager.cpp` (pads replugged while co-op is off stay dead; two pads of
+  the same model claim one port): take its commits over after the review, then a new C++ build and package.
+- #237 (`coop/180-autopilot-special`, merged 2026-12-30; #180 part 3: snakes, driller lurkers, bullies; #29: the touching list overflowed in the
   jungle, now 64 pairs; a crash after a restart or warp while a level was linking, `unload!` now clears `linking`):
   changes game code, packaged from `b2139364e` on 2026-12-30. Whole suite on its first commit:
   1572 of 1581 game checks; the failed scenarios passed when repeated on the second commit (107 of 107), as did compat
@@ -166,7 +170,7 @@ on a detached HEAD at `origin/jak1-coop`, then
 ## Next
 
 1. **The owner plays the package** (postponed) (`builds/jak1-coop.tar.gz` in the tools checkout, from
-   `b2139364e`, with #230 and #237, binaries from the `cd21de5a8` package as no C++ changed; not yet run through the launcher; older packages in dated folders). One session can cover #163 (sky black? which view, time of day), #11 (non-debug
+   `b2139364e`, with #230 and #237, binaries from the `cd21de5a8` package as no C++ changed; played in a normal start on 2026-12-30, not through the launcher's own window; older packages in dated folders). One session can cover #163 (sky black? which view, time of day), #11 (non-debug
    build), #8 (two controllers: rumble, light, triggers), a player who gets stuck (place and time) and
    the #180 recording: Misc Options > "Co-op: record route" on, play Sentinel Beach from Sandover,
    alone is fine, then the game log.

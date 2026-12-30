@@ -88,6 +88,9 @@
 ;; index of the view currently being rendered. 0 = player 1 / full screen.
 (define *coop-view* 0)
 
+;; views that show a subtitle right now (1 = player 1's, 2 = player 2's): their P1/P2 label makes room, like the bottom HUD
+(define *coop-subtitle-views* 0)
+
 (defmacro coop-active? ()
   "Is local co-op running?"
   `(-> *coop* active?))
@@ -347,7 +350,7 @@
 ;; Both players and every npc share one *art-control*: two buffers and one spool-lock (#175).
 
 (defun coop-running? ()
-  "coop-active? for loader.gc, which is compiled before this file."
+  "coop-active? for loader.gc and game-save.gc, which are compiled before this file."
   (coop-active?))
 
 (defun coop-spool-owner? ((proc process))

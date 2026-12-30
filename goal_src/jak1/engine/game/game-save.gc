@@ -300,7 +300,8 @@
   (set! (-> arg0 money-count) (-> this money-total))
   (set! (-> arg0 buzzer-count) (-> this buzzer-total))
   (set! (-> arg0 completion-percentage) (calculate-completion (the-as progress #f)))
-  (set! (-> arg0 info-int32 15) (if *coop-played?* 1 0)) ;; og:preserve-this coop: "co-op" in the save list
+  ;; og:preserve-this coop: "co-op" in the save list (a new game's first save comes before the co-op manager's next tick)
+  (set! (-> arg0 info-int32 15) (if (or *coop-played?* (coop-running?)) 1 0))
   (when (string= (-> this current-continue name) "title-start")
     (set! (-> arg0 new-game) 1)
     (set! (-> arg0 level-index) (-> (lookup-level-info 'training) index))
