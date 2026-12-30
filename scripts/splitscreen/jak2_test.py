@@ -1675,6 +1675,47 @@ def test_ammo(pads):
     check("co-op stops: player 1 keeps theirs", b and [float(b[1]), float(b[2])] == [a[1][0], a[1][4]], b and b[0])
 
 
+def test_pills(_pads):
+    """A dark eco pill the nearest player can't take goes to the other one in its range; else to the nearest."""
+    def eco(player, amount):
+        ev(f"(let ((prev (coop-switch-context {player - 1}))) (set! (-> *game-info* eco-pill-dark) {amount}) (coop-switch-context prev) 0)")
+
+    def drop(me):
+        """A pill 3 m from player me, on the way to the other, 8 m away"""
+        ev(f"""(let ((a (-> (coop-player-target {me - 1}) control trans)) (b (-> (coop-player-target {2 - me}) control trans))
+          (v (new 'stack 'vector))) (vector-lerp! v a b 0.375) (+! (-> v y) (meters 0.5))
+          (birth-pickup-at-point v (pickup-type eco-pill-dark) 1.0 #f *entity-pool* (the-as fact-info #f)) 0)""")
+        time.sleep(2.5)
+        return [owned().get(i, [-1.0] * 5)[4] for i in (1, 2)]
+
+    def apart(me):
+        go("atoll-start")
+        ev(f"""(let ((p (-> (coop-player-target {me - 1}) control)) (v (new 'stack 'vector)))
+          (vector-z-quaternion! v (-> p quat-for-control)) (set! (-> v y) 0.0) (vector-normalize! v (meters 8)) (vector+! v v (-> p trans))
+          (+! (-> v y) (meters 0.2)) (move-to-point! (-> (coop-player-target {2 - me}) control) v)
+          (target-timed-invulnerable (seconds 30) (coop-player-target 0) 1) (target-timed-invulnerable (seconds 30) (coop-player-target 1) 1) 0)""")
+        time.sleep(1)
+
+    for me in (1, 2):
+        other = 3 - me
+        apart(me)
+        eco(me, 10.0)
+        eco(other, 10.0)
+        a = drop(me)
+        check(f"both can take a pill: player {me}, the nearest, gets it", a[me - 1] == 11 and a[other - 1] == 10, a)
+        eco(me, 100.0)
+        a = drop(me)
+        check(f"player {me} is full: the pill goes to player {other}", a[other - 1] == 11, a)
+        eco(me, 10.0)
+        eco(other, 10.0)
+        ev(f"(begin (target-timed-invulnerable 0 (coop-player-target {me - 1}) 1) 0)")
+        kill(me, "generic")
+        time.sleep(0.3)
+        a = drop(me)
+        check(f"player {me} is dying: the pill goes to player {other}", a[other - 1] == 11, a)
+        standing(10, 1, 2)
+
+
 def test_moves(pads):
     """Guns, Dark Jak and the hoverboard with each pad: they work, and the partner is left alone."""
     def players():

@@ -1260,6 +1260,21 @@
              )
         (send-event self 'suck *target*)
         )
+    ;; og:preserve-this coop: a dark pill the nearest player can't take goes to the other one in the same range.
+    ;; 'suck above leaves this state, so we only get here without it. A grabbed partner is out of play.
+    (if (and (coop-active?) (= (-> self fact pickup-type) (pickup-type eco-pill-dark)))
+        (let* ((idx (- 1 *coop-player*))
+               (other (coop-player-target idx))
+               )
+          (if (and other
+                   (>= 32768.0 (vector-vector-distance (-> self root trans) (-> other control trans)))
+                   (not (focus-test? other dead hit teleporting grabbed))
+                   (< (-> (coop-context idx) eco-pill-dark) (-> *FACT-bank* eco-pill-dark-max-default))
+                   )
+              (send-event self 'suck other)
+              )
+          )
+        )
     )
   )
 
