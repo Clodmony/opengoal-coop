@@ -637,6 +637,8 @@ void Merc2::handle_pc_model(const DmaTransfer& setup,
   args.lights = lights;
   args.first_bone = first_bone;
   args.no_texture = render_state->version == GameVersion::Jak3 && model_no_texture;
+  // og:preserve-this coop: both players can have the same skin and different eyes.
+  args.player2_eyes = render_state->version == GameVersion::Jak2 && (flags->bitflags & (1 << 6));
   // og:preserve-this coop: pc-merc-draw-request puts player 2's morph in the flags padding.
   if (render_state->version == GameVersion::Jak2 && (flags->bitflags & (1 << 5))) {
     float morph;
@@ -1120,6 +1122,10 @@ Merc2::Draw* Merc2::alloc_normal_draw(const tfrag3::MercDraw& mdraw, const DrawA
   }
 
   draw->texture = mdraw.eye_id == 0xff ? mdraw.tree_tex_id : (0xefffff00 | mdraw.eye_id);
+  // og:preserve-this coop: merc-eye-control-for moves pairs 0/1 to 2/3. Keep the left/right bit.
+  if (args.player2_eyes && mdraw.eye_id < 4) {
+    draw->texture += 4;
+  }
   // og:preserve-this coop: remap before batching so last_tex distinguishes the two skins.
   if (args.player2_slots && mdraw.eye_id == 0xff && draw->texture < 0) {
     if (int slot = args.player2_slots->at(-(draw->texture + 1))) {

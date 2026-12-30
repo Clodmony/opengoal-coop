@@ -955,6 +955,7 @@
   (pc-blerc 2)
   (disable-envmap 3)
   (coop-player2 5) ;; og:preserve-this coop: bit 4 is no-texture in Jak 3
+  (coop-player2-eyes 6) ;; og:preserve-this coop
   )
 
 (deftype pc-merc-flags (structure)
@@ -1078,6 +1079,10 @@
                 (logior! (-> flags bit-flags) (pc-merc-bits coop-player2))
                 (set! (-> (the (pointer float) dma-buf) 5) (-> p2 darkjak-interp))
                 )
+              )
+            ;; og:preserve-this coop: independent of the skin morph, including Daxter.
+            (when (coop-player2-eyes? dc)
+              (logior! (-> flags bit-flags) (pc-merc-bits coop-player2-eyes))
               )
             (set! (-> flags enable-mask) enable-mask)
             (set! (-> flags ignore-alpha-mask) ignore-alpha-mask)

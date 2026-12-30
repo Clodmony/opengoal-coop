@@ -25,6 +25,20 @@
   "Is local co-op running?"
   `(-> *coop* active?))
 
+;; og:preserve-this coop: animation and both views must agree on the model owner.
+(define-extern coop-owner-player (function process-tree int))
+(defmacro coop-player2-eyes? (dc)
+  "Only gameplay Jak (slot 0) and Daxter (1) in player 2's tree. Scenes use other slots."
+  `(and (coop-active?)
+        (let ((coop-eye (-> ,dc mgeo header eye-ctrl)))
+          (and coop-eye (nonzero? coop-eye)
+               (or (= (-> coop-eye eye-slot) 0) (= (-> coop-eye eye-slot) 1))
+               (= (coop-owner-player (-> ,dc process)) 1)
+               )
+          )
+        )
+  )
+
 (defmacro coop-pad ()
   "The pad number of the player whose context the code runs in (0 without co-op)."
   '*coop-player*
