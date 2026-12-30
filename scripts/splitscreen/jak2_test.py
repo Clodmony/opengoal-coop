@@ -1796,7 +1796,8 @@ def skin(view, jak):
           (new 'static 'vector :x (meters {x}) :y (meters {y}) :z (meters {z}) :w 1.0))""")
 
     move(x, y, z)
-    ev("(send-event (ppointer->process *time-of-day*) 'change 'hour 12)")  # the colours below are noon's
+    ev("""(begin (send-event (ppointer->process *time-of-day*) 'change 'hour 12) (set! (-> *mood-control* overide cloud) 0.0)
+      (set! (-> *mood-control* overide fog) 0.0) (set! (-> *mood-control* overide-weather-flag) #t) 0)""")  # colours of a clear noon
     ev(f"""(let ((c (-> (coop-player-target {jak - 1}) control)) (a (atan (meters {x - cx}) (meters {z - cz}))))
       (quaternion-axis-angle! (-> c quat-for-control) 0.0 1.0 0.0 a) (quaternion-axis-angle! (-> c quat) 0.0 1.0 0.0 a)
       (rot->dir-targ! c)
@@ -1804,7 +1805,8 @@ def skin(view, jak):
     time.sleep(0.5)
     left = (view - 1) * 960 + 320  # the lower middle of that half, clear of the sky and the hud
     im = Image.open(shot(f"{RUN}/skin-{view}-{jak}.png")).convert("RGB").resize((1920, 1080)).crop((left, 324, left + 480, 1080))
-    ev(f"(logclear! (-> (coop-player-target {2 - jak}) draw status) (draw-control-status no-draw))")
+    ev(f"""(begin (logclear! (-> (coop-player-target {2 - jak}) draw status) (draw-control-status no-draw))
+      (set! (-> *mood-control* overide-weather-flag) #f) 0)""")
     move(*spots[jak][:3])
     colors = im.getcolors(1 << 20)
     green = sum(n for n, (r, g, b) in colors if g > 150 and r > 100 and g > 0.95 * r and b < 0.4 * g)
