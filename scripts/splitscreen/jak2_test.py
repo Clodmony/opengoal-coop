@@ -471,7 +471,7 @@ def test_driver(pads):
 
 def press(pad, button):
     pad.button(button, True)
-    time.sleep(0.2)
+    time.sleep(0.1)  # a menu repeats a d-pad held for 0.2 s: one press would move two lines
     pad.button(button, False)
 
 
@@ -1952,7 +1952,10 @@ def test_swap(pads):
         tap(pad, "cross")
         point(4)  # Swap controllers
         tap(pad, "cross", "right", "cross")
-        tap(next(p for p in pads if p and 1 in ports(p)), "start")
+        first = next((p for p in pads if p and 1 in ports(p)), None)
+        if not first:
+            return False  # no pad is player 1's: the check after this one says which
+        tap(first, "start")
         time.sleep(3)
         closed = "@C #f" in ev('(format #t "@C ~A~%" (if *progress-process* #t #f))')
         ev("(begin (set-master-mode 'game) 0)")  # one start leaves this debug game paused, with or without a swap
@@ -2252,6 +2255,9 @@ def open_pads():
     for p in (2, 1):  # the pad connected last has port 0, and starting co-op leaves that one with player 1
         pads.insert(0, Pad(p))
         time.sleep(1.5)
+    # an earlier run's swap is remembered for its pads, which are gone: new ones would drive nobody until a button press
+    ev("(define-extern pc-coop-auto-assign! (function none))")
+    ev("(begin (pc-coop-auto-assign!) 0)")
     return pads
 
 
