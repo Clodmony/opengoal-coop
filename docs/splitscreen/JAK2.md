@@ -145,6 +145,9 @@ a non-debug build, other hardware, two people.
   with their model; when it differs from player 1's, Merc draws them with four textures of their own
   (`TextureAnimator::prepare_player2_skin`). This needs a `gk` built with it. `coop-darkjak-fade` darkens only the transforming
   player's view. Test: `moves` (reads the hair colour from pictures).
+- **Eyes**: each Jak and Daxter keeps their own gaze, blinks and lids in both views, and only the dark Jak's eyes are black. Player 2
+  uses the spare eye pairs 2 and 3 (`merc-eye-control-for`); `pc-merc-draw-request` marks their models so that Merc takes those
+  pairs, also when the two skins match. Cutscenes keep their own slots. This needs a `gk` built with it. Test: `eyes`.
 - Tried with both pads: four guns, Dark Jak (punch, dive bomb), hoverboard (ride, jump, grind); the partner is not hit.
 
 **Testing a mission:** `scripts/splitscreen/jak2_missions.py` uses the game of `jak2_test.py`: `list` (tasks, nodes, levels,
@@ -181,7 +184,6 @@ skipped when all 128 are alive. The city's traffic hash (253 places) was checked
 
 - Other grabs than scenes (doors, lifts, talks) hold only the player they grab.
 - No on-screen text for the passenger seat; the passenger sits like a driver.
-- Both Jaks share one eye slot and get player 2's eyes: player 1 has black eyes while only player 2 is dark.
 - Dark Jak's lightning slows the world for both.
 - Player 2 comes back with full health at the distance limit, and on foot if they drove.
 - Level loading follows player 1. Loading around player 2 too would take about 200 to 350 lines and is risky: the

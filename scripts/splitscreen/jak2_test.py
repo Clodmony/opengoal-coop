@@ -2055,7 +2055,7 @@ def test_eyes(pads):
     ev("(begin (dotimes (i 2) (target-timed-invulnerable-off (coop-player-target i) 0)) 0)")
 
 
-CAM_FIELDS = ("fov","string-min-length", "string-max-length", "string-min-height", "string-max-height", "string-camera-ceiling",
+CAM_FIELDS = ("fov", "string-min-length", "string-max-length", "string-min-height", "string-max-height", "string-camera-ceiling",
               "gun-max-height", "string-spline-max-move", "string-spline-accel", "string-spline-max-move-player",
               "string-spline-accel-player", "matrix-blend-max-angle", "matrix-blend-max-partial", "target-height", "head-offset",
               "foot-offset", "extra-follow-height")
