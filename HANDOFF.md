@@ -11,7 +11,7 @@ This note is about Jak 1 and what both games share (tools, release, lessons). **
 `HANDOFF-JAK2.md` on `jak2-coop` (`git show origin/jak2-coop:HANDOFF-JAK2.md`). Rewrite the one of the
 game you worked on.
 
-Last updated 2026-12-30 (dropped touches and a crash fixed, #237; Jak 1 waits for the owner's playtest).
+Last updated 2026-12-30 (controller fixes, #245; the v0.2.0 beta is being prepared).
 
 ## Upstream sync (2026-12-28, #184)
 
@@ -80,11 +80,11 @@ row (56-67). Tools README's campaign list names them all.
 
 ## Open pull requests
 
-- `coop/controller-fixes`: the shared pad fixes of Jak 2's #241 (two pads of one model each get a port; pads replugged with
-  co-op off keep their player). **Changes C++**: `tip/` and the package need the new binaries. New scenario `pad-same-model`
+- None open. #245 (`coop/controller-fixes`, merged 2026-12-30): the shared pad fixes of Jak 2's #241 (two pads of one model each get a port; pads replugged with
+  co-op off keep their player). **Changes C++**: `tip/` and the package have the new binaries. New scenario `pad-same-model`
   (2 of 4 checks fail on the old `gk`); 68 pad, menu and save checks, compat and goalc-test (1695) pass.
 - #240 (`coop/11-package-findings`, merged 2026-12-30; #11: co-op mark in a new game's first save, P1/P2 labels make room for
-  subtitles): **changes game code**, the package from `b2139364e` lacks it. Found by playing that package in a normal start
+  subtitles): changes game code, packaged with #245. Found by playing that package in a normal start
   (TESTING.md, result 21).
 - #237 (`coop/180-autopilot-special`, merged 2026-12-30; #180 part 3: snakes, driller lurkers, bullies; #29: the touching list overflowed in the
   jungle, now 64 pairs; a crash after a restart or warp while a level was linking, `unload!` now clears `linking`):
@@ -172,14 +172,15 @@ on a detached HEAD at `origin/jak1-coop`, then
 
 ## Next
 
-1. **The owner plays the package** (postponed) (`builds/jak1-coop.tar.gz` in the tools checkout, from
-   `b2139364e`, with #230 and #237, binaries from the `cd21de5a8` package as no C++ changed; played in a normal start on 2026-12-30, not through the launcher's own window; older packages in dated folders). One session can cover #163 (sky black? which view, time of day), #11 (non-debug
+1. **v0.2.0 as a public beta** (owner 2026-12-30): whole suite on `25d2722a0`, a dry run of `cut-release`, notes, then the
+   owner's final OK before publishing. The notes should name the Visual C++ Redistributable for Windows.
+2. **The owner plays the package** (no date) (`builds/jak1-coop.tar.gz` in the tools checkout, from `25d2722a0`, with #240
+   and #245; its predecessor was played in a normal start on 2026-12-30, not through the launcher's own window; older
+   packages in dated folders). One session can cover #163 (sky black? which view, time of day), #11 (non-debug
    build), #8 (two controllers: rumble, light, triggers), a player who gets stuck (place and time) and
    the #180 recording: Misc Options > "Co-op: record route" on, play Sentinel Beach from Sandover,
    alone is fine, then the game log.
-2. Fix what the playtest finds, then build a new package.
-3. **A new public release** after the playtest, with the owner's OK (proposed: v0.2.0, bump `minor`).
-   The notes should name the Visual C++ Redistributable for Windows.
+3. Fix what the playtest finds, then build a new package.
 4. #180: walking, following, fighting common enemies and players apart are done in the harness's `autopilot.gc`,
    on Sentinel Beach, in Forbidden Jungle, on Misty Island and Geyser Rock (scenarios `autopilot-beach`, `-fights`,
    `-west`, `-apart`, `-jungle`, `-misty`, `-geyser`;
