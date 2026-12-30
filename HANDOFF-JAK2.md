@@ -4,7 +4,7 @@ The session note for Jak 2 co-op, on `jak2-coop`. Read it first when you work on
 every session. Jak 1, the release, the shared tools and the general lessons are in `HANDOFF.md` on `jak1-coop`; the
 copy of that file on this branch is old. Design, results and known gaps: `docs/splitscreen/JAK2.md`.
 
-Last updated 2026-12-30 (controller and lightning fixes merged, new package; next: the owner plays it).
+Last updated 2026-12-30 (mission goals, dark eco pills and the dive bomb merged; next: a new package, then the owner plays it).
 
 ## State
 
@@ -32,6 +32,8 @@ Last updated 2026-12-30 (controller and lightning fixes merged, new package; nex
 - Two pads of the same model both work in the main menu, the one connected first is player 1; pads plugged in again while
   co-op is off work when it is turned on (#241). That C++ is shared with Jak 1, which has not taken it over yet.
   #239 and #241 were tested together (116 checks). Test games have their own HOME.
+- Player 2 alone reaches the five mission goals that still counted one player (#242), a dark eco pill goes to the player who can
+  take it (#243), and the dive bomb slows only the diving player (#244). Not seen on a real enemy yet.
 
 ## Owner decisions
 
