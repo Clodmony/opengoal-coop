@@ -5,7 +5,7 @@
   jak2_missions.py list               every task with its nodes in story order, level and continue point
   jak2_missions.py start <task>       open the mission at its continue point, both players standing
   jak2_missions.py check <task>       start it and try deaths and the end of it; exit code 1 on a failure
-  jak2_missions.py sweep [task ...]   check several (none: all main story missions) into build/jak2-test/missions.md
+  jak2_missions.py sweep [task ...]   check several (none: all main story missions) into build/jak2-test/<instance>/missions.md
 
 --solo: co-op is never started; player 1 dies once, one clean restart, close (sweep: into missions-solo.md). Use it in a
 freshly booted game, so that co-op was never on.

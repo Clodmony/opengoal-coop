@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""In-game test of Jak 2 local co-op: one hidden game with two virtual pads (AI-assisted).
+"""In-game test of Jak 2 local co-op: one hidden game with two test pads inside it (AI-assisted).
 
   JAK2_TEST_INSTANCE=<4-7> jak2_test.py serve &       compiler and game of this worktree, until `quit`
   jak2_test.py boot                                   compile what changed, (re)start the game, connect
@@ -8,29 +8,76 @@
   jak2_test.py shot <out.png>                         a picture of the running game
   jak2_test.py quit
 
-Needs build/game/gk, build/goalc/goalc and the Jak 2 data in this worktree. Logs, settings and pictures go to
-build/jak2-test/. Instances use the ports and pad ids of the Jak 1 test tools' instances: never use the same
-number in both at once. One game with its compiler needs about 4 GB of memory.
+Needs cc, nm, build/game/gk, build/goalc/goalc and the Jak 2 data in this worktree. Logs, settings and pictures go to
+build/jak2-test/<instance>/, so two instances can test at once (boot one after the other). Instances use the
+ports and pad ids of the Jak 1 test tools' instances: never use the same number in both at once. One game with its compiler needs about 4 GB of memory.
 """
 import getpass, glob, os, re, shutil, signal, socket, subprocess, sys, time
 
 ROOT = os.path.realpath(os.path.join(os.path.dirname(__file__), "../.."))
-sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
-import vpad  # noqa: E402
 
 N = int(os.environ.get("JAK2_TEST_INSTANCE", "7"))
 if N not in (4, 5, 6, 7):
     sys.exit("JAK2_TEST_INSTANCE must be 4 to 7")
-RUN = os.path.join(ROOT, "build/jak2-test")
+RUN = os.path.join(ROOT, f"build/jak2-test/{N}")
 SOCK = os.path.join(RUN, "sock")
 GK_PORT, GOALC_PORT, DEBUG_PORT = 8112 + 10 * N, 8181 + N, 8300 + N
 PRODUCT = [0x028F, 0x02E3, 0x0B00, 0x0B12][N - 4]
-vpad.MODELS["jak2"] = (0x045E, PRODUCT, "Microsoft X-Box pad")
+PAD_CMDS = os.path.join(RUN, "pads.cmds")
 ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 
 
 def log(name):
     return ANSI.sub("", open(f"{RUN}/{name}.log", errors="replace").read())
+
+
+PAD_BUTTONS = {n: i for i, n in enumerate(  # SDL_GamepadButton
+    ("cross", "circle", "square", "triangle", "select", "guide", "start", "l3", "r3", "l1", "r1", "up", "down", "left", "right"))}
+PAD_AXES = {"l2": 4, "r2": 5}  # SDL_GamepadAxis; 0-3 are the sticks
+
+
+class Pad:
+    """A pad inside the test game, so no other program sees it: vpad_inner.c follows its commands."""
+
+    def __init__(self, player):
+        self.name = "AB"[player - 1]
+        self.send("add")
+
+    def send(self, cmd, *args):
+        with open(PAD_CMDS, "a") as f:
+            f.write(" ".join(map(str, (cmd, self.name, *args))) + "\n")
+
+    def button(self, btn, down):
+        if btn in PAD_AXES:
+            self.send("a", PAD_AXES[btn], 32767 if down else -32768)
+        else:
+            self.send("b", PAD_BUTTONS[btn], int(down))
+
+    def stick(self, which, x, y):
+        for axis, v in ((0, x), (1, -y)):  # SDL's y grows downwards
+            self.send("a", axis + (0 if which == "l" else 2), max(-32768, min(32767, int(v * 32767))))
+
+    def neutral(self):
+        for b in (*PAD_BUTTONS, *PAD_AXES):
+            self.button(b, False)
+        self.stick("l", 0, 0)
+        self.stick("r", 0, 0)
+
+    def close(self):
+        self.send("remove")
+
+
+def pad_env():
+    """The command prefix that puts the test pads into gk."""
+    lib = f"{RUN}/vpad_inner.so"
+    subprocess.run(["cc", "-shared", "-fPIC", "-O1", f"-I{ROOT}/third-party/SDL/include", "-o", lib,
+                    f"{ROOT}/scripts/splitscreen/vpad_inner.c", "-lpthread"], check=True)
+    out = subprocess.run(["nm", f"{ROOT}/build/game/gk"], capture_output=True, text=True, check=True).stdout
+    syms = {f[2]: f[0] for l in out.splitlines() if len(f := l.split()) == 3 and f[2].startswith("SDL_")}
+    names = ("WasInit", "AttachVirtualJoystick", "DetachVirtualJoystick", "OpenJoystick", "CloseJoystick",
+             "SetJoystickVirtualButton", "SetJoystickVirtualAxis")
+    return ["env", f"LD_PRELOAD={lib}", f"VPAD_CMDS={PAD_CMDS}", f"VPAD_PRODUCT={PRODUCT:04x}",
+            "VPAD_SYMS=" + ",".join(syms["SDL_" + n] for n in names)]
 
 
 def serve():
@@ -69,7 +116,8 @@ def serve():
                 break
             if line == "boot":
                 stop(gk, signal.SIGKILL)
-                gk = start("gk", screen + ["./build/game/gk", "--proj-path", ROOT, "-v", "--game", "jak2", "--port",
+                open(PAD_CMDS, "w").close()
+                gk = start("gk", screen + pad_env() + ["./build/game/gk", "--proj-path", ROOT, "-v", "--game", "jak2", "--port",
                                            str(GK_PORT), "--config-path", f"{RUN}/config", "--", "-boot", "-fakeiso",
                                            "-debug"], stdin=subprocess.DEVNULL)
             else:
@@ -423,7 +471,7 @@ def test_driver(pads):
 
 def press(pad, button):
     pad.button(button, True)
-    time.sleep(0.2)
+    time.sleep(0.1)  # a menu repeats a d-pad held for 0.2 s: one press would move two lines
     pad.button(button, False)
 
 
@@ -1878,7 +1926,7 @@ def test_swap(pads):
     def replug(i):
         pads[i].close()
         time.sleep(1.5)
-        pads[i] = vpad.Pad(f"jak2-{N}-{i + 1}", "jak2")
+        pads[i] = Pad(i + 1)
         time.sleep(1.5)
         wake(pads[i])
 
@@ -1904,7 +1952,10 @@ def test_swap(pads):
         tap(pad, "cross")
         point(4)  # Swap controllers
         tap(pad, "cross", "right", "cross")
-        tap(next(p for p in pads if p and 1 in ports(p)), "start")
+        first = next((p for p in pads if p and 1 in ports(p)), None)
+        if not first:
+            return False  # no pad is player 1's: the check after this one says which
+        tap(first, "start")
         time.sleep(3)
         closed = "@C #f" in ev('(format #t "@C ~A~%" (if *progress-process* #t #f))')
         ev("(begin (set-master-mode 'game) 0)")  # one start leaves this debug game paused, with or without a swap
@@ -1939,7 +1990,7 @@ def test_swap(pads):
     time.sleep(1.5)
     swap(pads[0])
     check("swap: not with a pad missing, player 1 keeps theirs", ports(pads[0]) == [1], ports(pads[0]))
-    pads[1] = vpad.Pad(f"jak2-{N}-2", "jak2")
+    pads[1] = Pad(2)
     time.sleep(1.5)
     replug(0)  # as open_pads left them: player 1's pad connected last, so it has port 0 without co-op
 
@@ -2202,8 +2253,11 @@ def open_pads():
     """[player 1's pad, player 2's pad]"""
     pads = []
     for p in (2, 1):  # the pad connected last has port 0, and starting co-op leaves that one with player 1
-        pads.insert(0, vpad.Pad(f"jak2-{N}-{p}", "jak2"))
+        pads.insert(0, Pad(p))
         time.sleep(1.5)
+    # an earlier run's swap is remembered for its pads, which are gone: new ones would drive nobody until a button press
+    ev("(define-extern pc-coop-auto-assign! (function none))")
+    ev("(begin (pc-coop-auto-assign!) 0)")
     return pads
 
 

@@ -50,8 +50,10 @@ The design is Jak 1's (see [ARCHITECTURE.md](ARCHITECTURE.md)); only the differe
 
 ## What was tried
 
-Two virtual pads, hidden test game, debug build, 1920x1080. `scripts/splitscreen/jak2_test.py` repeats the
-checks (its docstring says how).
+Two test pads inside the game (`vpad_inner.c`; no other program sees them), hidden test game, debug build, 1920x1080. `scripts/splitscreen/jak2_test.py` repeats the
+checks (its docstring says how). A test press lasts 0.1 s: a menu repeats a d-pad held for 0.2 s of game time, so a longer
+press can move two lines, and whether it does depends on the timing.
+The game remembers a swap of the pads until it is closed, so each run resets the assignment after plugging its pads in.
 
 | Test | Result |
 | --- | --- |
