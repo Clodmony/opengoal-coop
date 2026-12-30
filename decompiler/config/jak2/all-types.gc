@@ -14732,6 +14732,7 @@ Consists of a header and a list of [[merc-effect]]s."
    (game-time1            uint32    :offset 40)
    (secrets               uint32    :offset 44)
    (features              uint32    :offset 48)
+   (coop                  uint32    :offset 64) ;; og:preserve-this coop
    )
   :pack-me
   :method-count-assert 9
@@ -26757,7 +26758,7 @@ Consists of a header and a list of [[merc-effect]]s."
 (define-extern foreground-emerc (function draw-control (inline-array pris-mtx) pointer object int int pointer))
 (define-extern foreground-check-longest-edge-asm (function draw-control float symbol))
 (define-extern foreground-ripple (function draw-control merc-ctrl pointer int pointer))
-(define-extern foreground-draw (function draw-control dma-buffer float none))
+(define-extern foreground-draw (function draw-control dma-buffer float symbol none)) ;; og:preserve-this coop
 (define-extern foreground-draw-hud (function draw-control dma-buffer float none))
 (define-extern *foreground-draw-engine* engine)
 
@@ -27871,6 +27872,7 @@ Consists of a header and a list of [[merc-effect]]s."
    (game-time             time-frame             :offset 48)
    (secrets               uint32                 :offset 56)
    (features              uint32                 :offset 60)
+   (coop                  uint32                 :offset 76) ;; og:preserve-this coop
    (tag                   game-save-tag :inline :dynamic :offset-assert 80) ;; guessed by decompiler
    )
   :method-count-assert 12
@@ -30641,10 +30643,11 @@ Consists of a header and a list of [[merc-effect]]s."
    (pilot-time              time-frame               :offset-assert 272)
    (as-daxter?              symbol                   :offset-assert 280)
    (art-group-backup        basic                    :offset-assert 284)
+   (passenger?              symbol                   :offset-assert 288) ;; og:preserve-this coop
    )
   :method-count-assert 9
-  :size-assert         #x120
-  :flag-assert         #x900000120
+  :size-assert         #x124 ;; og:preserve-this coop
+  :flag-assert         #x900000124 ;; og:preserve-this coop
   )
 
 
@@ -34647,10 +34650,12 @@ Consists of a header and a list of [[merc-effect]]s."
    (sound-post-close-stop sound-spec   :offset-assert 352)
    (spool-sound-time      time-frame  :offset-assert 360)
    (door-radius           meters  :offset-assert 368)
+   (coop-paired?          symbol  :offset-assert 372) ;; og:preserve-this coop
+   (coop-from-back?       symbol  :offset-assert 376) ;; og:preserve-this coop
    )
   :method-count-assert 28
-  :size-assert         #x174
-  :flag-assert         #x1c01000174
+  :size-assert         #x17c ;; og:preserve-this coop
+  :flag-assert         #x1c0100017c ;; og:preserve-this coop
   ;; field level-name uses ~A with a signed load field open-test uses ~A with a signed load
   (:state-methods
     (open symbol)
@@ -34669,71 +34674,71 @@ Consists of a header and a list of [[merc-effect]]s."
 (deftype com-airlock-outer (com-airlock)
   ()
   :method-count-assert 28
-  :size-assert         #x174
-  :flag-assert         #x1c01000174
+  :size-assert         #x17c ;; og:preserve-this coop
+  :flag-assert         #x1c0100017c ;; og:preserve-this coop
   )
 
 (deftype com-airlock-inner (com-airlock)
   ()
   :method-count-assert 28
-  :size-assert         #x174
-  :flag-assert         #x1c01000174
+  :size-assert         #x17c ;; og:preserve-this coop
+  :flag-assert         #x1c0100017c ;; og:preserve-this coop
   )
 
 (deftype fort-entry-gate (com-airlock)
   ()
   :method-count-assert 28
-  :size-assert         #x174
-  :flag-assert         #x1c01000174
+  :size-assert         #x17c ;; og:preserve-this coop
+  :flag-assert         #x1c0100017c ;; og:preserve-this coop
   )
 
 (deftype hip-door-a (com-airlock)
   ()
   :method-count-assert 28
-  :size-assert         #x174
-  :flag-assert         #x1c01000174
+  :size-assert         #x17c ;; og:preserve-this coop
+  :flag-assert         #x1c0100017c ;; og:preserve-this coop
   )
 
 (deftype tomb-mar-door (com-airlock)
   ()
   :method-count-assert 28
-  :size-assert         #x174
-  :flag-assert         #x1c01000174
+  :size-assert         #x17c ;; og:preserve-this coop
+  :flag-assert         #x1c0100017c ;; og:preserve-this coop
   )
 
 (deftype cas-front-door (com-airlock-outer)
   ()
   :method-count-assert 28
-  :size-assert         #x174
-  :flag-assert         #x1c01000174
+  :size-assert         #x17c ;; og:preserve-this coop
+  :flag-assert         #x1c0100017c ;; og:preserve-this coop
   )
 
 (deftype pal-throne-door (com-airlock)
   ()
   :method-count-assert 28
-  :size-assert         #x174
-  :flag-assert         #x1c01000174
+  :size-assert         #x17c ;; og:preserve-this coop
+  :flag-assert         #x1c0100017c ;; og:preserve-this coop
   )
 
 (deftype vin-door-ctyinda (com-airlock)
   ()
   :method-count-assert 28
-  :size-assert         #x174
-  :flag-assert         #x1c01000174
+  :size-assert         #x17c ;; og:preserve-this coop
+  :flag-assert         #x1c0100017c ;; og:preserve-this coop
   )
 
 (deftype under-door (com-airlock)
   ()
   :method-count-assert 28
-  :size-assert         #x174
-  :flag-assert         #x1c01000174
+  :size-assert         #x17c ;; og:preserve-this coop
+  :flag-assert         #x1c0100017c ;; og:preserve-this coop
   )
 
 (deftype oracle-door (com-airlock)
   ()
   :method-count-assert 28
-  :size-assert         #x174
-  :flag-assert         #x1c01000174
+  :size-assert         #x17c ;; og:preserve-this coop
+  :flag-assert         #x1c0100017c ;; og:preserve-this coop
   )
 
 
@@ -37298,8 +37303,8 @@ Consists of a header and a list of [[merc-effect]]s."
 (deftype hide-door-a (com-airlock)
   ()
   :method-count-assert 28
-  :size-assert         #x174
-  :flag-assert         #x1c01000174
+  :size-assert         #x17c ;; og:preserve-this coop
+  :flag-assert         #x1c0100017c ;; og:preserve-this coop
   )
 
 (define-extern *baron-neon-skull* (array object))
@@ -38847,8 +38852,8 @@ Consists of a header and a list of [[merc-effect]]s."
 (deftype hide-door-b (com-airlock)
   ()
   :method-count-assert 28
-  :size-assert         #x174
-  :flag-assert         #x1c01000174
+  :size-assert         #x17c ;; og:preserve-this coop
+  :flag-assert         #x1c0100017c ;; og:preserve-this coop
   )
 
 (deftype hide-light (process-drawable)
@@ -39780,8 +39785,8 @@ Consists of a header and a list of [[merc-effect]]s."
 (deftype drill-elevator-doors (com-airlock)
   ()
   :method-count-assert 28
-  :size-assert         #x174
-  :flag-assert         #x1c01000174
+  :size-assert         #x17c ;; og:preserve-this coop
+  :flag-assert         #x1c0100017c ;; og:preserve-this coop
   )
 
 (deftype drill-lift (elevator)
@@ -47045,8 +47050,8 @@ Consists of a header and a list of [[merc-effect]]s."
 (deftype pal-ent-door (com-airlock)
   ()
   :method-count-assert 28
-  :size-assert         #x174
-  :flag-assert         #x1c01000174
+  :size-assert         #x17c ;; og:preserve-this coop
+  :flag-assert         #x1c0100017c ;; og:preserve-this coop
   )
 
 (deftype pal-grind-ring-center (process-focusable)
@@ -47789,8 +47794,8 @@ Consists of a header and a list of [[merc-effect]]s."
 (deftype gar-door (com-airlock)
   ()
   :method-count-assert 28
-  :size-assert         #x174 ;; 372
-  :flag-assert         #x1c01000174
+  :size-assert         #x17c ;; og:preserve-this coop
+  :flag-assert         #x1c0100017c ;; og:preserve-this coop
   )
 
 (deftype stad-samos (process-focusable)
@@ -48354,8 +48359,8 @@ Consists of a header and a list of [[merc-effect]]s."
 (deftype tomb-boss-door (com-airlock)
   ()
   :method-count-assert 28
-  :size-assert         #x174
-  :flag-assert         #x1c01000174
+  :size-assert         #x17c ;; og:preserve-this coop
+  :flag-assert         #x1c0100017c ;; og:preserve-this coop
   )
 
 (deftype water-anim-tomb (water-anim)
@@ -48368,8 +48373,8 @@ Consists of a header and a list of [[merc-effect]]s."
 (deftype tomb-wing-door (com-airlock)
   ()
   :method-count-assert 28
-  :size-assert         #x174
-  :flag-assert         #x1c01000174
+  :size-assert         #x17c ;; og:preserve-this coop
+  :flag-assert         #x1c0100017c ;; og:preserve-this coop
   )
 
 (deftype tomb-boulder-door (process-drawable)
@@ -49182,6 +49187,7 @@ Consists of a header and a list of [[merc-effect]]s."
 (deftype race-ring (process-drawable)
   ((last-target-pos       vector        :inline :offset-assert 208)
    (keep-part-track-alive symbol                :offset-assert 224) ;; guessed by decompiler
+   (last-player           int32                 :offset-assert 228) ;; og:preserve-this coop
    (part-track            handle                :offset-assert 232) ;; handle
    (rot-y                 float                 :offset-assert 240)
    (cyl                   cylinder-flat :inline :offset-assert 256)
@@ -49864,8 +49870,8 @@ Consists of a header and a list of [[merc-effect]]s."
 (deftype vin-door (com-airlock)
   ()
   :method-count-assert 28
-  :size-assert         #x174
-  :flag-assert         #x1c01000174
+  :size-assert         #x17c ;; og:preserve-this coop
+  :flag-assert         #x1c0100017c ;; og:preserve-this coop
   )
 
 
@@ -49945,8 +49951,8 @@ Consists of a header and a list of [[merc-effect]]s."
 (deftype palace-door (com-airlock)
   ()
   :method-count-assert 28
-  :size-assert         #x174
-  :flag-assert         #x1c01000174
+  :size-assert         #x17c ;; og:preserve-this coop
+  :flag-assert         #x1c0100017c ;; og:preserve-this coop
   )
 
 (deftype ctypal-broke-wall (process-drawable)
@@ -55508,8 +55514,8 @@ Consists of a header and a list of [[merc-effect]]s."
 (deftype hip-door-b (com-airlock)
   ()
   :method-count-assert 28
-  :size-assert         #x174
-  :flag-assert         #x1c01000174
+  :size-assert         #x17c ;; og:preserve-this coop
+  :flag-assert         #x1c0100017c ;; og:preserve-this coop
   )
 
 (deftype hip-whack-a-metal (process-taskable)
