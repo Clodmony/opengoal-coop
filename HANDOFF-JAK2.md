@@ -4,7 +4,7 @@ The session note for Jak 2 co-op, on `jak2-coop`. Read it first when you work on
 every session. Jak 1, the release, the shared tools and the general lessons are in `HANDOFF.md` on `jak1-coop`; the
 copy of that file on this branch is old. Design, results and known gaps: `docs/splitscreen/JAK2.md`.
 
-Last updated 2026-12-30 (camera settings per player merged, new package; next: the owner plays it).
+Last updated 2026-12-30 (Dark Jak skin per player merged, not in the package yet; next: own eyes, then a new package).
 
 ## State
 
@@ -37,7 +37,9 @@ Last updated 2026-12-30 (camera settings per player merged, new package; next: t
 - Each player's camera settings stay with their own camera (#246): the board, giant Dark Jak, the red gun, vehicles, fixed cameras of
   regions. The whole list passed 354 of 355 checks; player 2's ground pound did not shake pad 2 once, then passed 16 times, cause not
   known. `atoll-start` has an attacker that hits a player every 2 s in a new game: tests there need `jak2_missions.protect()`.
-- In work: each Jak keeps his own Dark Jak skin in both views (`Clodmony/j2-skin`, C++ renderer, by Codex, being tested).
+- Each Jak keeps his own Dark Jak skin in both views (#247, C++ renderer: needs a new `gk`, the package has neither yet). Not tested:
+  the transformation in motion, giant Dark Jak's skin, cutscenes, frame time, Jak 1 and Jak 3 with this renderer.
+- In work: each Jak and Daxter has his own eyes (`Clodmony/j2-eyes`, by Codex, being tested). Until then both show player 2's eyes.
 
 ## Owner decisions
 
