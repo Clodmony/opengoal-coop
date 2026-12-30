@@ -4,7 +4,7 @@ The session note for Jak 2 co-op, on `jak2-coop`. Read it first when you work on
 every session. Jak 1, the release, the shared tools and the general lessons are in `HANDOFF.md` on `jak1-coop`; the
 copy of that file on this branch is old. Design, results and known gaps: `docs/splitscreen/JAK2.md`.
 
-Last updated 2026-12-30 (mission goals, dark eco pills and the dive bomb merged, new package; next: the owner plays it).
+Last updated 2026-12-30 (camera settings per player merged; next: a new package, then the owner plays it).
 
 ## State
 
@@ -34,7 +34,10 @@ Last updated 2026-12-30 (mission goals, dark eco pills and the dive bomb merged,
   #239 and #241 were tested together (116 checks). Test games have their own HOME.
 - Player 2 alone reaches the five mission goals that still counted one player (#242), a dark eco pill goes to the player who can
   take it (#243), and the dive bomb slows only the diving player (#244). Not seen on a real enemy yet.
-- In work: each player's camera settings stay with their own camera (`Clodmony/j2-cameras`, by Codex, being tested).
+- Each player's camera settings stay with their own camera (#246): the board, giant Dark Jak, the red gun, vehicles, fixed cameras of
+  regions. The whole list passed 354 of 355 checks; player 2's ground pound did not shake pad 2 once, then passed 16 times, cause not
+  known. `atoll-start` has an attacker that hits a player every 2 s in a new game: tests there need `jak2_missions.protect()`.
+- In work: each Jak keeps his own Dark Jak skin in both views (`Clodmony/j2-skin`, C++ renderer, by Codex, being tested).
 
 ## Owner decisions
 
