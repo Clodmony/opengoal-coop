@@ -9,6 +9,10 @@
 (declare-type touching-prims-entry structure)
 (define-extern get-intersect-point (function vector touching-prims-entry collide-shape touching-shapes-entry vector))
 
+;; og:preserve-this coop: both players share the list. Each pair stores its own two event handles.
+(defconstant TOUCHING_LIST_LENGTH 64)
+(defconstant TOUCHING_PRIMS_LENGTH 128)
+
 ;; DECOMP BEGINS
 
 (deftype touching-prim (structure)
@@ -37,7 +41,7 @@
 
 (deftype touching-prims-entry-pool (structure)
   ((head   touching-prims-entry)
-   (nodes  touching-prims-entry  64 :inline)
+   (nodes  touching-prims-entry  TOUCHING_PRIMS_LENGTH :inline) ;; og:preserve-this coop
    )
   (:methods
     (new (symbol type) _type_)
@@ -53,7 +57,7 @@
   (let ((v1-0 (the-as touching-prims-entry #f)))
     (let ((a1-0 (the-as touching-prims-entry (-> this nodes))))
       (set! (-> this head) a1-0)
-      (countdown (a0-1 64)
+      (countdown (a0-1 TOUCHING_PRIMS_LENGTH) ;; og:preserve-this coop
         (set! (-> a1-0 prev) v1-0)
         (let ((a2-0 (&+ a1-0 240)))
           (set! (-> a1-0 next) (the-as touching-prims-entry a2-0))
@@ -105,7 +109,7 @@
 (deftype touching-list (structure)
   ((num-touching-shapes  int32)
    (resolve-u            int8)
-   (touching-shapes      touching-shapes-entry  32 :inline)
+   (touching-shapes      touching-shapes-entry  TOUCHING_LIST_LENGTH :inline) ;; og:preserve-this coop
    )
   (:methods
     (new (symbol type) _type_)

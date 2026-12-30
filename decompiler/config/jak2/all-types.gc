@@ -8839,6 +8839,10 @@ Unlike [[engine]], users can use [[engine-pers]] as a parent class."
   (progress-controller-options-enable-pressure-sensitivity #x134a)
   (progress-controller-options-swap-r1-r2 #x134b)
   (progress-controller-options-enable-trigger-effects #x134c)
+  (progress-local-coop #x134d) ;; og:preserve-this coop
+  (progress-coop-swap-pads #x134e) ;; og:preserve-this coop
+  (progress-coop-friendly-fire #x134f) ;; og:preserve-this coop
+  (progress-coop-save-mark #x1350) ;; og:preserve-this coop
 )
 ;; ---text-id-h:text-id
 
@@ -19651,13 +19655,13 @@ Potentially also stores the triangle that is involved."
   )
 
 (deftype touching-prims-entry-pool (structure)
-"A pool of up to 64 touching prim records."
+"A pool of up to 128 touching prim records." ;; og:preserve-this coop
   ((head  touching-prims-entry    :offset-assert 0)
-   (nodes touching-prims-entry 64 :inline :offset-assert 16) ;; guessed by decompiler
+   (nodes touching-prims-entry 128 :inline :offset-assert 16) ;; og:preserve-this coop
    )
   :method-count-assert 13
-  :size-assert         #x3c10
-  :flag-assert         #xd00003c10
+  :size-assert         #x7810 ;; og:preserve-this coop
+  :flag-assert         #xd00007810 ;; og:preserve-this coop
   (:methods
     (new (symbol type) _type_) ;; 0
     (alloc-node (_type_) touching-prims-entry) ;; 9
@@ -19695,11 +19699,11 @@ storing a record of the primitives involved."
 "Contains a record of touching collide shape pairs."
   ((num-touching-shapes int32                    :offset-assert 0)
    (resolve-u           int8                     :offset-assert 4)
-   (touching-shapes     touching-shapes-entry 32 :inline :offset-assert 8) ;; guessed by decompiler
+   (touching-shapes     touching-shapes-entry 64 :inline :offset-assert 8) ;; og:preserve-this coop
    )
   :method-count-assert 14
-  :size-assert         #x408
-  :flag-assert         #xe00000408
+  :size-assert         #x808 ;; og:preserve-this coop
+  :flag-assert         #xe00000808 ;; og:preserve-this coop
   (:methods
     (new (symbol type) _type_) ;; 0
     (add-touching-prims (_type_ collide-shape-prim collide-shape-prim float collide-tri-result collide-tri-result) none) ;; 9
