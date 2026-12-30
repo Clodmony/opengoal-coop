@@ -485,13 +485,15 @@
 (defmethod cam-setting-data-method-9 ((this cam-setting-data) (arg0 engine) (arg1 engine-pers) (arg2 engine))
   (let ((s3-0 (-> arg1 alive-list)))
     (while s3-0
-      (cam-setting-data-method-10
-        this
-        (-> s3-0 param 0)
-        (the-as (pointer process) (-> s3-0 param 1))
-        (the-as float (-> s3-0 param 2))
-        (the-as int (-> s3-0 param 3))
-        )
+      (if (not (coop-partner-key? (-> s3-0 key))) ;; og:preserve-this coop
+          (cam-setting-data-method-10
+            this
+            (-> s3-0 param 0)
+            (the-as (pointer process) (-> s3-0 param 1))
+            (the-as float (-> s3-0 param 2))
+            (the-as int (-> s3-0 param 3))
+            )
+          )
       (set! s3-0 (-> s3-0 next))
       )
     )
