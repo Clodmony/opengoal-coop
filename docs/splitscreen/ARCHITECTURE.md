@@ -157,7 +157,7 @@ in each player's context so it lands in their view's buckets). The divider uses 
 `coop::SlotAssigner` (`game/system/hid/coop_slots.h`, SDL-free, unit tested) maps devices to player
 slots (pad ports). Controllers are tracked by SDL instance id, not GUID (identical pads share a GUID).
 A device feeds at most one slot; assigning another player's device is rejected; a disconnected
-slot keeps its claim, and only a newly connected pad of the same model refills it. A slot without a
+slot keeps its claim, and only a newly connected pad of the same model refills it, with co-op off too. A slot without a
 connected device reports a disconnected pad (`scePadGetState`), so GOAL marks it invalid: neutral
 input, and losing player 2's pad pauses. `InputManager` applies changes on the graphics thread, and rebuilds the controller list there (hotplug, co-op turned off) while holding the co-op lock that the game thread's `pc-coop-*` calls take; held
 keyboard/mouse inputs are released on the old port before the mapping changes, keyboard command
@@ -572,7 +572,7 @@ same (TESTING.md, test 49):
 | `game/kernel/common/kmachine.cpp` | `pc-coop-*` and `pc-set-splitscreen-layout!` | Defined for every game, called only by Jak 1's co-op code | Opt-in |
 | `game/kernel/common/kmemcard.cpp/.h`, `game/kernel/jak1/kmachine.cpp` | co-op saves of older versions copied into the save list at the start (`mc_copy_coop_saves`, Jak 1) | Does nothing without a `saves/coop` folder | Always |
 | `game/graphics/gfx.h`, `game/graphics/pipelines/opengl.cpp`, `SplitscreenLayout.h` | split layout setting handed to the renderer | Only read for frames with more than one view | Opt-in |
-| `game/system/hid/input_manager.cpp/.h`, `coop_slots.cpp/.h`, `devices/keyboard.cpp/.h`, `game/CMakeLists.txt` | device to player slot assignment | Two atomic flag tests per SDL event; a controller hotplug also copies the controller list for co-op (under its lock). Keyboard/mouse events go to the same port as before (port 0 always exists), `set_controller_for_port` and `is_keyboard_enabled` are unchanged | Opt-in |
+| `game/system/hid/input_manager.cpp/.h`, `coop_slots.cpp/.h`, `devices/keyboard.cpp/.h`, `game/CMakeLists.txt` | device to player slot assignment | Two atomic flag tests per SDL event; a controller hotplug also copies the controller list for co-op (under its lock). Keyboard/mouse events go to the same port as before (port 0 always exists), `set_controller_for_port` and `is_keyboard_enabled` are unchanged. All games, co-op off too: two pads of one model share a GUID and so a saved port; the first keeps it, the other takes the next free one (upstream: the last one wins, the first drives nothing) | Opt-in, except the port of a second pad of one model |
 | `game/sce/libpad.cpp` | in co-op a port without a device reads as a disconnected pad | Every port reads as a connected pad, as upstream (scenario `solo-runtime`) | Opt-in |
 
 The compatibility check also fails on line ending or whitespace-only changes in these files (rule 5):

@@ -90,6 +90,12 @@ void InputManager::refresh_device_list() {
     const std::lock_guard<std::mutex> coop_lock(m_coop_mtx);
     m_available_controllers.clear();
     m_controller_port_mapping.clear();
+    const auto port_has_guid = [this](int port, const std::string& guid) {
+      const auto it = m_controller_port_mapping.find(port);
+      return it != m_controller_port_mapping.end() &&
+             it->second < (int)m_available_controllers.size() &&
+             m_available_controllers[it->second]->get_guid() == guid;
+    };
     // Enumerate devices
     // TODO - if this was done on a separate thread, there would be no hitch in the game thread
     // but of course, that presents other synchronization challenges.
@@ -117,8 +123,14 @@ void InputManager::refresh_device_list() {
             m_settings->controller_port_mapping.end()) {
           // Though it's possible for a user to assign multiple controllers to the same port, so the
           // last one wins
-          m_controller_port_mapping[m_settings->controller_port_mapping.at(
-              controller->get_guid())] = i;
+          int port = m_settings->controller_port_mapping.at(controller->get_guid());
+          // og:preserve-this coop: two pads of one model share a GUID and so a saved port. The
+          // later one takes the next free port, the saved mapping stays.
+          if (port_has_guid(port, controller->get_guid())) {
+            for (port = 0; m_controller_port_mapping.count(port); port++) {
+            }
+          }
+          m_controller_port_mapping[port] = i;
         } else {
           m_controller_port_mapping[m_available_controllers.size() - 1] = i;
           m_settings->controller_port_mapping[controller->get_guid()] =
@@ -133,7 +145,10 @@ void InputManager::refresh_device_list() {
       if (!m_settings->last_selected_controller_guid.empty()) {
         for (size_t i = 0; i < m_available_controllers.size(); i++) {
           const auto& controller_guid = m_available_controllers.at(i)->get_guid();
-          if (controller_guid == m_settings->last_selected_controller_guid) {
+          // og:preserve-this coop: not if a pad of this model has port 0, the other one would lose
+          // it
+          if (controller_guid == m_settings->last_selected_controller_guid &&
+              !port_has_guid(0, controller_guid)) {
             m_controller_port_mapping[0] = i;
             m_settings->controller_port_mapping[controller_guid] = 0;
             break;
@@ -158,13 +173,13 @@ void InputManager::refresh_device_list() {
       for (const auto& controller : m_available_controllers) {
         m_coop_controllers.push_back({controller->get_sdl_instance_id(), controller->get_guid()});
       }
+      // Claims follow the pads with co-op off too, else a replugged pad is already "known" and
+      // never refills its slot. The mapping only applies with co-op on.
+      if (m_coop_slots.on_controllers_changed(m_coop_controllers)) {
+        lg::info("[coop] controller assignment changed after hotplug");
+      }
       if (m_coop_enabled) {
-        if (m_coop_slots.on_controllers_changed(m_coop_controllers)) {
-          lg::info("[coop] controller assignment changed after hotplug");
-        }
         coop_apply_mapping();
-      } else {
-        m_coop_slots.note_controllers(m_coop_controllers);
       }
     }
   }
