@@ -87,6 +87,8 @@
     (set! (-> ctx target-handle) (the-as handle #f))
     (set! (-> ctx camera-handle) (the-as handle #f))
     (set! (-> ctx combiner-handle) (the-as handle #f))
+    (mem-copy! (the-as pointer *coop-p2-cam-current*) (the-as pointer (-> *setting-control* cam-default)) (size-of cam-setting-data))
+    (set! (-> *coop-p2-cam-current* mode-name) #f) ;; resolve the initial mode on the first update
     ;; start from player 1's camera constants (video mode, fog, ...)
     (mem-copy! (the-as pointer (-> ctx math-camera)) (the-as pointer *math-camera*) (size-of math-camera))
     (set! (-> ctx math-camera reset) 1)
@@ -230,6 +232,16 @@
     )
   -1
   )
+
+(defun coop-camera-setting? ((proc process))
+  "A vehicle's settings follow its riders even when it was spawned in the other player's pool."
+  (let ((other (coop-player-target (- 1 *coop-player*))))
+    (cond
+      ((and *target* (focus-test? *target* pilot) (nonzero? (-> *target* pilot))
+            (= proc (handle->process (-> *target* pilot vehicle)))) #t)
+      ((and other (focus-test? other pilot) (nonzero? (-> other pilot))
+            (= proc (handle->process (-> other pilot vehicle)))) #f)
+      (else (!= (coop-owner-player proc) (- 1 *coop-player*))))))
 
 (deftype coop-pin-info (structure)
   "A boss stays with the player it attacks, a minigame with the one who plays it (Jak 1's coop-pin-to-player)."
@@ -1324,11 +1336,10 @@
   )
 
 (defun coop-holds-camera? ()
-  "Camera settings are shared. Are they for the current player: #t for the rider of a turret or the one who plays a
-   minigame or is grabbed by an object, #f for their partner, who keeps the normal camera, 'both when they are for nobody
-   in particular."
+  "A world camera returns #t for a turret rider, minigame player or grabbed player, #f for their
+   partner who keeps the normal camera, and 'both when it applies to everyone."
   (cond
-    ((= (-> *setting-control* cam-current cam-mode) cam-turret)
+    ((= (-> (coop-cam-current) cam-mode) cam-turret)
      (and *target*
           (-> *target* next-state)
           (or (= (-> *target* next-state name) 'target-turret-get-on) (= (-> *target* next-state name) 'target-turret-stance))
@@ -1338,15 +1349,11 @@
      (= *coop-player* (-> *coop-pin* player))
      )
     ;; a switch or a gate shows its own camera: it is for the player it grabbed, the partner is free to move
-    ((and (-> *setting-control* cam-current real-entity-name)
+    ((and (-> (coop-cam-current) real-entity-name)
           (not (movie?))
           (!= (coop-grabbed? 0) (coop-grabbed? 1))
           )
      (coop-grabbed? *coop-player*)
-     )
-    ;; the camera of a race's start reaches player 1's by itself
-    ((and (= *coop-player* 1) *target* (= (coop-race-bike-state *target*) 'waiting-for-start))
-     #t
      )
     (else 'both)
     )
@@ -1355,15 +1362,15 @@
 (defun coop-camera-stays? ()
   "The current player's camera ignored a setting that was for the partner, and now the normal camera is back: theirs already
    is, and starting it again would turn it."
-  (let ((cam (-> *setting-control* cam-current)))
+  (let ((cam (coop-cam-current)))
     (and (not (-> (coop-context *coop-player*) cam-holds)) (not (-> cam real-entity-name)) (= (-> cam cam-mode) cam-string))
     )
   )
 
 (defun coop-check-camera ()
-  "Runs once per frame for each player: a change of the camera settings only reaches the current player's camera."
+  "Recheck who holds a world camera even when its settings stayed the same."
   (let* ((ctx (coop-context *coop-player*))
-         (cam (-> *setting-control* cam-current))
+         (cam (coop-cam-current))
          (holds (coop-holds-camera?))
          (switch? (!= holds (-> ctx cam-holds)))
          ;; it took a mode of a moment, such as the fixed camera of a bike that starts: it also needs the change back

@@ -1039,7 +1039,7 @@
   (stack-size-set! (-> self main-thread) 512)
   (logclear! (-> self mask) (process-mask menu))
   (set! (-> self master-options) (cam-master-options-u32))
-  (set! (-> self settings) (-> *setting-control* cam-current))
+  (set! (-> self settings) (coop-cam-current)) ;; og:preserve-this coop
   (set! (-> self slave) (the-as (pointer camera-slave) #f))
   (set! (-> self decel) (the-as (pointer camera-slave) #f))
   (set! (-> self slave-options) (the-as uint 560))
