@@ -5,6 +5,7 @@
 #include "common/util/simd_util.h"
 
 #include "game/graphics/opengl_renderer/EyeRenderer.h"
+#include "game/graphics/opengl_renderer/TextureAnimator.h"  // og:preserve-this coop
 #include "game/graphics/opengl_renderer/background/background_common.h"
 
 #include "third-party/imgui/imgui.h"
@@ -48,8 +49,9 @@
 
 std::mutex g_merc_data_mutex;
 
-Merc2::Merc2(ShaderLibrary& shaders, const std::vector<GLuint>* anim_slot_array)
-    : m_anim_slot_array(anim_slot_array) {
+// og:preserve-this coop
+Merc2::Merc2(ShaderLibrary& shaders, TextureAnimator* texture_animator)
+    : m_texture_animator(texture_animator) {
   ASSERT(fnv64("the quick brown fox jumps over the lazy dog") == 0x7404cea13ff89bb0);
 
   // Set up main vertex array. This will point to the data stored in the .FR3 level file, and will
@@ -635,6 +637,12 @@ void Merc2::handle_pc_model(const DmaTransfer& setup,
   args.lights = lights;
   args.first_bone = first_bone;
   args.no_texture = render_state->version == GameVersion::Jak3 && model_no_texture;
+  // og:preserve-this coop: pc-merc-draw-request puts player 2's morph in the flags padding.
+  if (render_state->version == GameVersion::Jak2 && (flags->bitflags & (1 << 5))) {
+    float morph;
+    memcpy(&morph, reinterpret_cast<const u8*>(flags) + 20, sizeof(morph));
+    args.player2_slots = m_texture_animator->prepare_player2_skin(morph);
+  }
 
   // loop over effects, creating draws for each
   for (size_t ei = 0; ei < model->effects.size(); ei++) {
@@ -1112,6 +1120,12 @@ Merc2::Draw* Merc2::alloc_normal_draw(const tfrag3::MercDraw& mdraw, const DrawA
   }
 
   draw->texture = mdraw.eye_id == 0xff ? mdraw.tree_tex_id : (0xefffff00 | mdraw.eye_id);
+  // og:preserve-this coop: remap before batching so last_tex distinguishes the two skins.
+  if (args.player2_slots && mdraw.eye_id == 0xff && draw->texture < 0) {
+    if (int slot = args.player2_slots->at(-(draw->texture + 1))) {
+      draw->texture = -slot - 1;
+    }
+  }
   draw->first_bone = args.first_bone;
   draw->light_idx = args.lights;
   draw->num_triangles = mdraw.num_triangles;
@@ -1286,7 +1300,8 @@ void Merc2::do_draws(const Draw* draw_array,
         use_mipmaps_for_filtering = false;
       } else if (draw.texture < 0) {
         int slot = -(draw.texture + 1);
-        glBindTexture(GL_TEXTURE_2D, m_anim_slot_array->at(slot));
+        // og:preserve-this coop
+        glBindTexture(GL_TEXTURE_2D, m_texture_animator->slots()->at(slot));
       } else {
         fmt::print("Invalid draw.texture is {}, would have crashed.\n", draw.texture);
       }

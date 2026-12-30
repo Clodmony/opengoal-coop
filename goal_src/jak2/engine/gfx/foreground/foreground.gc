@@ -954,6 +954,7 @@
   (disable-fog 1)
   (pc-blerc 2)
   (disable-envmap 3)
+  (coop-player2 5) ;; og:preserve-this coop: bit 4 is no-texture in Jak 3
   )
 
 (deftype pc-merc-flags (structure)
@@ -1070,6 +1071,13 @@
               )
             (when (logtest? (-> dc global-effect) (draw-control-global-effect disable-envmap))
               (logior! (-> flags bit-flags) (pc-merc-bits disable-envmap))
+              )
+            ;; og:preserve-this coop: byte 20 of the flags block holds the model owner's morph in both views.
+            (let ((p2 (if (coop-active?) (coop-player-target 1))))
+              (when (and p2 (= (-> dc process) p2))
+                (logior! (-> flags bit-flags) (pc-merc-bits coop-player2))
+                (set! (-> (the (pointer float) dma-buf) 5) (-> p2 darkjak-interp))
+                )
               )
             (set! (-> flags enable-mask) enable-mask)
             (set! (-> flags ignore-alpha-mask) ignore-alpha-mask)

@@ -194,7 +194,7 @@
       (set! (-> a3-7 w) 1.0)
       (t9-14 a0-43 (the-as vector a1-11) (the-as quaternion a2-8) a3-7)
       )
-    ;; og:preserve-this coop: each view draws the skin with its own player's value, see coop-finish-player2-view
+    ;; og:preserve-this coop: player 2's morph travels with their model in pc-merc-draw-request.
     (if (zero? *coop-player*)
         (set-darkjak-texture-morph! f30-0)
         )

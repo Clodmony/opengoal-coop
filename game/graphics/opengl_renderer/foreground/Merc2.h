@@ -38,9 +38,11 @@ struct MercDebugStats {
   bool collect_debug_model_list = false;
 };
 
+class TextureAnimator;  // og:preserve-this coop
+
 class Merc2 {
  public:
-  Merc2(ShaderLibrary& shaders, const std::vector<GLuint>* anim_slot_array);
+  Merc2(ShaderLibrary& shaders, TextureAnimator* texture_animator);  // og:preserve-this coop
   ~Merc2();
   void draw_debug_window(MercDebugStats* stats);
   void render(DmaFollower& dma,
@@ -50,7 +52,7 @@ class Merc2 {
   static constexpr int kMaxBlerc = 40;
 
  private:
-  const std::vector<GLuint>* m_anim_slot_array;
+  TextureAnimator* m_texture_animator;  // og:preserve-this coop
   enum MercDataMemory {
     LOW_MEMORY = 0,
     BUFFER_BASE = 442,
@@ -217,6 +219,7 @@ class Merc2 {
     bool ignore_alpha;
     bool disable_fog;
     bool no_texture;
+    const std::vector<int>* player2_slots = nullptr;  // og:preserve-this coop
     u64 hash;
     u32 lights;
     u32 first_bone;
