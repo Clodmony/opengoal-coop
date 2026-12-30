@@ -154,6 +154,12 @@ load another version of the sewer shaft, so the lift is unloaded during the ride
 64 (in Jak 1 the old size overflowed with two players and dropped attacks; not seen in Jak 2). When full it logs
 `touching-list::get-shapes-entry() failed!` and drops the new touch.
 
+**Dark Jak's lightning** hits its victims one after the other over many frames, from a list of 128. Each player has a list of their
+own: with one list, a second player's lightning replaced the first one's victims (test `lightning`).
+
+**Vehicle physics:** the queues of the city traffic and of races hold 128 vehicles each. A new one takes a dead one's place first and is
+skipped when all 128 are alive. The city's traffic hash (253 places) was checked too: normal play stays far below it.
+
 ## Known gaps
 
 - A goal a mission measures itself (`target-pos` in update hooks, such as Keira's delivery point) counts only player 1's

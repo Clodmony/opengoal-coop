@@ -35735,7 +35735,7 @@ Consists of a header and a list of [[merc-effect]]s."
   )
 
 (deftype rigid-body-queue (structure)
-  ((count int8        :offset-assert 0)
+  ((count uint8       :offset-assert 0) ;; og:preserve-this coop
    (array handle 128  :offset 8) ;; TODO: unsure about type
    )
   :method-count-assert 17
