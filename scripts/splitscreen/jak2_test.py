@@ -1777,6 +1777,39 @@ def test_pills(_pads):
         standing(10, 1, 2)
 
 
+def skin(view, jak):
+    """How player view's half of the picture shows player jak's Jak: "dark" (white hair), "normal" (green hair), else the
+    two pixel counts. Only that Jak is drawn, on the viewer's place or 1.2 m from it towards their camera, their back to it."""
+    from PIL import Image
+    spots = {i: v[1] for i, v in state().items()}
+    x, y, z, cx, cz = spots[view]
+    d = ((cx - x) ** 2 + (cz - z) ** 2) ** 0.5
+    if jak != view:
+        x, z = x + 1.2 * (cx - x) / d, z + 1.2 * (cz - z) / d
+
+    def move(x, y, z):
+        ev(f"""(move-to-point! (-> (coop-player-target {jak - 1}) control)
+          (new 'static 'vector :x (meters {x}) :y (meters {y}) :z (meters {z}) :w 1.0))""")
+
+    move(x, y, z)
+    ev("(send-event (ppointer->process *time-of-day*) 'change 'hour 12)")  # the colours below are noon's
+    ev(f"""(let ((c (-> (coop-player-target {jak - 1}) control)) (a (atan (meters {x - cx}) (meters {z - cz}))))
+      (quaternion-axis-angle! (-> c quat-for-control) 0.0 1.0 0.0 a) (quaternion-axis-angle! (-> c quat) 0.0 1.0 0.0 a)
+      (rot->dir-targ! c)
+      (logior! (-> (coop-player-target {2 - jak}) draw status) (draw-control-status no-draw)))""")  # Daxter goes too
+    time.sleep(0.5)
+    left = (view - 1) * 960 + 320  # the lower middle of that half, clear of the sky and the hud
+    im = Image.open(shot(f"{RUN}/skin-{view}-{jak}.png")).convert("RGB").resize((1920, 1080)).crop((left, 324, left + 480, 1080))
+    ev(f"(logclear! (-> (coop-player-target {2 - jak}) draw status) (draw-control-status no-draw))")
+    move(*spots[jak][:3])
+    colors = im.getcolors(1 << 20)
+    green = sum(n for n, (r, g, b) in colors if g > 150 and r > 100 and g > 0.95 * r and b < 0.4 * g)
+    white = sum(n for n, c in colors if min(c) > 170 and max(c) - min(c) < 40)  # trousers too, but far fewer
+    if green < 300 and white > 2000:
+        return "dark"
+    return "normal" if green > 400 and white < 1500 else (green, white)
+
+
 def test_moves(pads):
     """Guns, Dark Jak and the hoverboard with each pad: they work, and the partner is left alone."""
     def players():
@@ -1834,7 +1867,6 @@ def test_moves(pads):
         p = until(lambda p: p[me][7] != 1)
         check(f"player {me} fires an empty gun: another one comes", owned()[me][0] == 0 and p[me][7] in (2, 3, 4), p[me])
 
-    skin = lambda: float(re.search(r"@F (\S+)", ev('(format #t "@F ~f~%" (-> *darkjak-texture-anim-array* array-data 0 frame-time))'))[1])  # noqa: E731
     for me in (1, 2):
         other, pad = 3 - me, pads[me - 1]
         eco(me, 100.0)
@@ -1851,7 +1883,11 @@ def test_moves(pads):
         most = [max(float(f[i]) for f in fade) for i in range(3)]
         check(f"player {me} turns into Dark Jak, the partner does not", b[me][4] and not b[other][4] and y[me][4] == 0 and y[other][4] == 30, f"{b} {y}")
         check(f"player {me} turns: only their view darkens", most[0] == 0 and most[me] > 0.2 and most[other] == 0, most)
-        check(f"player {me} is dark: player 1's view draws {'dark' if me == 1 else 'normal'} skin", skin() == (me == 1), skin())
+        time.sleep(1)  # the view is still dark from turning
+        seen = (skin(other, me), skin(me, other))
+        check(f"player {me} is dark: the partner's view draws them dark, theirs draws the partner normal",
+              seen == ("dark", "normal"), seen)
+        ev(f"(set-time! (-> (the-as fact-info-target (-> (coop-player-target {me - 1}) fact)) darkjak-start-time))")  # full time again
         in_front(me, 1.5)
         a = players()
         press(pad, "square")
