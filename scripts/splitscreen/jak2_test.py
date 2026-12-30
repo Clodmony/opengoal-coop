@@ -1754,6 +1754,18 @@ def test_moves(pads):
         a = players()
         press(pad, "square")
         time.sleep(0.5)
+        # a dive that hits an enemy goes into slow motion: start it at the landing, note the lowest speed of the world and of both dives
+        ev("(define *dive-speed* (new 'global 'array 'float 3))")
+        ev("(dotimes (i 3) (set! (-> *dive-speed* i) 1.0))")
+        ev("""(process-spawn-function process (lambda :behavior process () (let ((hit #f) (start (-> *display* real-clock frame-counter)))
+          (while (< (- (-> *display* real-clock frame-counter) start) (seconds 14))
+            (min! (-> *dive-speed* 0) (-> *display* target-clock clock-ratio))
+            (min! (-> *dive-speed* 0) (-> *display* entity-clock clock-ratio))
+            (dotimes (i 2) (let ((p (coop-player-target i))) (when (and p (-> p state) (= (-> p state name) 'target-darkjak-bomb0))
+              (when (and (not hit) (logtest? (-> p control status) (collide-status on-surface)))
+                (set! hit #t) (set! (-> p darkjak clock-on) #t) (set! (-> p darkjak clock-vel) -8.0))
+              (min! (-> *dive-speed* (+ i 1)) (-> p darkjak clock-pos)))))
+            (suspend)) (none))))""")
         for _ in range(3):  # the dive needs square at the right moment of the jump
             until(lambda p: p[me][0].startswith("target-stance"))
             in_front(me, 1.5)
@@ -1768,6 +1780,9 @@ def test_moves(pads):
         b = until(lambda p: not p[me][4], 8)
         check(f"player {me}'s dark punch and bomb: the partner is not hit, the bomb ends it", a[other][3] and alone(a, b, other) and not b[me][4], b)
         until(lambda p: p[me][0].startswith("target-stance"), 5)
+        speed = [float(v) for v in re.search(r"@S (\S+) (\S+) (\S+)", ev("""(format #t "@S ~f ~f ~f~%" (-> *dive-speed* 0) (-> *dive-speed* 1)
+          (-> *dive-speed* 2))""")).groups()]
+        check(f"player {me}'s dive goes into slow motion, the partner and the world do not", speed[me] < 0.5 and speed[0] == speed[other] == 1, speed)
 
     ev("(begin (coop-stop) (dotimes (i 4) (set! (-> *game-info* gun-ammo i) 50.0)) 0)")  # the tests after this one need some
     go("skatea-start")

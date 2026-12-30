@@ -162,6 +162,9 @@ load another version of the sewer shaft, so the lift is unloaded during the ride
 **Dark Jak's lightning** hits its victims one after the other over many frames, from a list of 128. Each player has a list of their
 own: with one list, a second player's lightning replaced the first one's victims (test `lightning`).
 
+**Dark Jak's dive bomb:** when it hits an enemy, only the diving player's landing and blast go into slow motion. The partner, the enemies
+and the vehicles keep their speed (alone, the whole world slows): both players share one clock, so the dive uses its own rate instead.
+
 **Vehicle physics:** the queues of the city traffic and of races hold 128 vehicles each. A new one takes a dead one's place first and is
 skipped when all 128 are alive. The city's traffic hash (253 places) was checked too: normal play stays far below it.
 
@@ -170,8 +173,8 @@ skipped when all 128 are alive. The city's traffic hash (253 places) was checked
 - A goal a mission measures itself (`target-pos` in update hooks, such as Keira's delivery point) counts only player 1's
   position. Other grabs than scenes (doors, lifts, talks) hold only the player they grab.
 - No on-screen text for the passenger seat; the passenger sits like a driver.
-- Both players share the Dark Jak skin textures: a view shows both with its own player's skin. The dive bomb's slow
-  motion also slows the partner; camera settings of the hoverboard and giant Dark Jak apply to both cameras.
+- Both players share the Dark Jak skin textures: a view shows both with its own player's skin.
+- Camera settings of the hoverboard and giant Dark Jak apply to both cameras. Dark Jak's lightning slows the world for both.
 - Dark eco pills fly only to the nearest player.
 - Player 2 comes back with full health at the distance limit, and on foot if they drove.
 - Level loading follows player 1. Loading around player 2 too would take about 200 to 350 lines and is risky: the
