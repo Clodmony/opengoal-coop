@@ -81,7 +81,7 @@ row (56-67). Tools README's campaign list names them all.
 
 - None open. #237 (`coop/180-autopilot-special`, merged 2026-12-30; #180 part 3: snakes, driller lurkers, bullies; #29: the touching list overflowed in the
   jungle, now 64 pairs; a crash after a restart or warp while a level was linking, `unload!` now clears `linking`):
-  **changes game code**, so the package from `cd21de5a8` is out of date after the merge. Whole suite on its first commit:
+  changes game code, packaged from `b2139364e` on 2026-12-30. Whole suite on its first commit:
   1572 of 1581 game checks; the failed scenarios passed when repeated on the second commit (107 of 107), as did compat
   and goalc-test (1694). `enters beach` missing from the game log (6 checks, `autopilot-beach` and `-apart`) was seen only in long
   runs, cause unknown; the check now prints what the log held.
@@ -92,7 +92,7 @@ row (56-67). Tools README's campaign list names them all.
 - #234 (`coop/180-autopilot-jungle`, merged 2026-12-29; #180: the autopilot walks Forbidden Jungle): docs only, no game code.
 - #233 (`coop/180-autopilot-routes`, merged 2026-12-29; #180: the whole beach, players apart): docs only, no game code.
 - #232 (`coop/180-autopilot-fights`, #180 part 2) was merged on 2026-12-29: docs, and `package_mod.py` names the title screen's "Local co-op"
-  after packaging (Jak 2 takes that over). No game code; the package from `cd21de5a8` stays current.
+  after packaging (Jak 2 takes that over). No game code.
 - #230 (`coop/one-save-list`) was merged on 2026-12-29: one save list, the co-op mark
   (`*coop-played?*`, save `info-int32` 15, same as Jak 2), "Local co-op" > "New game" / "Load game", co-op saves
   of older versions copied into empty slots at the start (`mc_copy_coop_saves`; with full slots only a log
@@ -166,7 +166,7 @@ on a detached HEAD at `origin/jak1-coop`, then
 ## Next
 
 1. **The owner plays the package** (postponed) (`builds/jak1-coop.tar.gz` in the tools checkout, from
-   `cd21de5a8`, with #230; not yet run through the launcher; older packages in dated folders). One session can cover #163 (sky black? which view, time of day), #11 (non-debug
+   `b2139364e`, with #230 and #237, binaries from the `cd21de5a8` package as no C++ changed; not yet run through the launcher; older packages in dated folders). One session can cover #163 (sky black? which view, time of day), #11 (non-debug
    build), #8 (two controllers: rumble, light, triggers), a player who gets stuck (place and time) and
    the #180 recording: Misc Options > "Co-op: record route" on, play Sentinel Beach from Sandover,
    alone is fine, then the game log.
