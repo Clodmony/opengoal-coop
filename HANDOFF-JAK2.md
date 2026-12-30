@@ -4,7 +4,7 @@ The session note for Jak 2 co-op, on `jak2-coop`. Read it first when you work on
 every session. Jak 1, the release, the shared tools and the general lessons are in `HANDOFF.md` on `jak1-coop`; the
 copy of that file on this branch is old. Design, results and known gaps: `docs/splitscreen/JAK2.md`.
 
-Last updated 2026-12-30 (camera settings per player merged; next: a new package, then the owner plays it).
+Last updated 2026-12-30 (camera settings per player merged, new package; next: the owner plays it).
 
 ## State
 
@@ -20,7 +20,7 @@ Last updated 2026-12-30 (camera settings per player merged; next: a new package,
   mode, a whole race ridden by hand, Errol's challenge to its finish, friendly fire during missions, Windows.
 - Two crashes of test games on 2026-12-29 (09:51, 09:56) are unexplained; none in the full test after them.
 - Menus are placed in player 1's view (#231); their frame was off to the side when player 2 stood nearer to the camera.
-- The package in the tools checkout, `builds/jak2-coop.tar.gz`, is a static build of `f40e9d66a` and has everything here.
+- The package in the tools checkout, `builds/jak2-coop.tar.gz`, is a static build of `616e8f3cd` and has everything here.
   It was installed as the launcher does and started; a new co-op game began from its menu and both players walked. `builds/jak2-city-save/` is a save in the city, to skip the prologue.
 - The list of touching things holds two players' worth (#236, a precaution: no overflow was seen in Jak 2), and
   `all-types.gc` matches the co-op types again.
