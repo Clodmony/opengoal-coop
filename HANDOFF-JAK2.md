@@ -4,7 +4,7 @@ The session note for Jak 2 co-op, on `jak2-coop`. Read it first when you work on
 every session. Jak 1, the release, the shared tools and the general lessons are in `HANDOFF.md` on `jak1-coop`; the
 copy of that file on this branch is old. Design, results and known gaps: `docs/splitscreen/JAK2.md`.
 
-Last updated 2026-12-30 (mission goals, dark eco pills and the dive bomb merged; next: a new package, then the owner plays it).
+Last updated 2026-12-30 (mission goals, dark eco pills and the dive bomb merged, new package; next: the owner plays it).
 
 ## State
 
@@ -20,7 +20,7 @@ Last updated 2026-12-30 (mission goals, dark eco pills and the dive bomb merged;
   mode, a whole race ridden by hand, Errol's challenge to its finish, friendly fire during missions, Windows.
 - Two crashes of test games on 2026-12-29 (09:51, 09:56) are unexplained; none in the full test after them.
 - Menus are placed in player 1's view (#231); their frame was off to the side when player 2 stood nearer to the camera.
-- The package in the tools checkout, `builds/jak2-coop.tar.gz`, is a static build of `4af43ef52` and has everything here.
+- The package in the tools checkout, `builds/jak2-coop.tar.gz`, is a static build of `f40e9d66a` and has everything here.
   It was installed as the launcher does and started; a new co-op game began from its menu and both players walked. `builds/jak2-city-save/` is a save in the city, to skip the prologue.
 - The list of touching things holds two players' worth (#236, a precaution: no overflow was seen in Jak 2), and
   `all-types.gc` matches the co-op types again.
@@ -34,6 +34,7 @@ Last updated 2026-12-30 (mission goals, dark eco pills and the dive bomb merged;
   #239 and #241 were tested together (116 checks). Test games have their own HOME.
 - Player 2 alone reaches the five mission goals that still counted one player (#242), a dark eco pill goes to the player who can
   take it (#243), and the dive bomb slows only the diving player (#244). Not seen on a real enemy yet.
+- In work: each player's camera settings stay with their own camera (`Clodmony/j2-cameras`, by Codex, being tested).
 
 ## Owner decisions
 
@@ -57,6 +58,7 @@ Last updated 2026-12-30 (mission goals, dark eco pills and the dive bomb merged;
 
 - `scripts/splitscreen/jak2_test.py` (its docstring says how), `JAK2_TEST_INSTANCE` 4 to 7, one game per folder.
   `solo` first after a boot, `title` and `saves` last, `lift` before `mission_rules`. `jak2_missions.py sweep` for the missions.
+- Never run a build beside a test: at a load above 30 presses get lost and `moves` failed 12 checks; without the build it passed.
 - Per change only the tests that belong to it; the whole list once, on the combined version.
 - A game with its compiler takes 4 GB and more, and the compiler grows with every build: `quit` after each round. After
   a change to a level file boot fresh: a swapped traffic file broke driving in a running game.
