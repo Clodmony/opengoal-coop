@@ -15,7 +15,8 @@ from) the official Jak 1:
 
 A local package installed the way the launcher installs it boots the game (see
 [Validation](#validation)), and an install through the launcher's own UI has been played from there
-(#1). The first release, v0.1.0, was cut on GitHub on 2026-10-11 (#2). Not done yet: Windows (#3).
+(#1). The first release, v0.1.0, was cut on GitHub on 2026-10-11 (#2); the current one is the v0.2.0 beta of
+2026-12-30. Not done yet: Windows (#3).
 
 ## What a launcher mod is
 
@@ -456,6 +457,11 @@ Added on 2026-10-11, the first GitHub release (#2):
   time: it ran while the Linux build was the run's only artifact, and `download-artifact` without a
   name extracts a single artifact without its folder. "Re-run failed jobs" finished the release
   (same tag). The bundle jobs now download their build by name.
+
+Added on 2026-12-30, the v0.2.0 beta: dry run 52745662282, then the real run 52771715397, both from `19eeae99f`. The whole
+scenario suite passed 1619 of 1622 checks on the same code; the 3 failures were the harness's (an old test save in the
+way, a recording that lost frames) and passed when repeated. The workflow writes generated notes: title and notes
+are set afterwards with `gh release edit v0.2.0 --title ... --notes-file ...`.
 
 ## Attribution
 
