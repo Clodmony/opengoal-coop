@@ -1369,6 +1369,67 @@ def test_level_missions(pads):
           "grab" not in state().get(1, ("grab",))[0], f"({state()})")
 
 
+def test_goals(pads):
+    """Player 2 alone reaches the goals of missions, player 1 stays behind, near the companions if there are any."""
+    import jak2_missions as m
+
+    def put(*places, also=""):
+        """[(player, x, y, z in metres)], all in the same frame"""
+        ev("(begin " + "".join(f"""(move-to-point! (-> (coop-player-target {n - 1}) control)
+            (new 'static 'vector :x (meters {x}) :y (meters {y}) :z (meters {z}) :w 1.0)) """ for n, x, y, z in places) + also + " 0)")
+
+    def yes(form):
+        return "@Y #f" not in ev(f'(format #t "@Y ~A~%" {form})')
+
+    def reached(name, form, before, after, also=""):
+        """form is false with the players at `before`, true soon after player 2 went to `after`"""
+        put(*before, also=also)
+        time.sleep(0.7)
+        early = yes(form)
+        put(*before[:1], (2, *after))
+        end = time.monotonic() + 3
+        while not (now := yes(form)) and time.monotonic() < end:
+            time.sleep(0.2)
+        check(name, now and not early, f"(before: {early}, after: {now})")
+
+    def at_waypoint(bot, n):
+        return f"""(let ((b (the-as bot (process-by-ename "{bot}")))) (and b (-> b waypoint) (>= (-> b waypoint waypoint-id) {n})))"""
+
+    for task, form in (("city-krew-collection", f"(>= (-> {MANAGER} count) 0)"), ("city-keira-delivery", f"(nonzero? (-> {MANAGER} start-time))")):
+        m.start(task)
+        at = [float(v) for v in re.search(r"@B " + " ".join([F] * 3), ev(f"""(let ((b (-> {MANAGER} begin-pos)))
+            (format #t "@B ~M ~M ~M~%" (-> b x) (-> b y) (-> b z)))""")).groups()]
+        far = [at[0] + 32, at[1] + 1, at[2]]
+        reached(f"{task}: it begins when player 2 walks away from the start", form, [(1, *at), (2, *at)], far)
+
+    m.start("city-help-kid")
+    m.protect()
+    reached("city-help-kid: Hal's scene starts when player 2 gets past him", at_waypoint("hal-help-kid-1", 3),
+            [(1, 639, 9, -78), (2, 639, 9, -76)], (612, 9, -86))
+    s, seen = m.watch(25)
+    gap = dist({1: (0, s["players"][1]["pos"])}, {1: (0, s["players"][2]["pos"])}, 1) if len(s["players"]) == 2 else -1
+    check("city-help-kid: after the scene both play on together, the fight has begun", seen["settled"] and 0 <= gap < 15 and
+          yes(at_waypoint("hal-help-kid-1", 4)), f"({m.describe(s)}, {gap:.1f} m apart)")
+
+    m.start("sewer-escort")
+    m.protect()
+
+    def hal_at(n):
+        return f"""(let ((h (the-as hal (process-by-ename "hal-sewer-1")))) (ai-task-control-method-12 (-> h ai-ctrl) h)
+            (go-to-waypoint! h {n} #f) (ai-task-control-method-10 (-> h ai-ctrl) h))"""
+
+    companions = "".join(f"""(send-event (process-by-ename "{n}-sewer-1") 'move-trans
+        (new 'static 'vector :x (meters 1241.3) :y (meters -88.8) :z (meters 597.0) :w 1.0))""" for n in ("jinx", "mog", "grim"))
+    reached("sewer-escort: player 2 gets to the end of a passage first", at_waypoint("hal-sewer-1", 41),
+            [(1, 1243, -88, 597), (2, 1244, -88, 597)], (1273, -88, 597), companions + hal_at(37))
+
+    m.start("ruins-mech")
+    x, y, z = [float(v) for v in re.search(r"@A " + " ".join([F] * 3), ev(f"""(let ((b (-> {MANAGER} begin-pos)))
+        (format #t "@A ~M ~M ~M~%" (-> b x) (-> b y) (-> b z)))""")).groups()]
+    reached("ruins-mech: the marker at the mech goes away when player 2 is there", f"(not (handle->process (-> {MANAGER} arrow)))",
+            [(1, x + 12, y + 1, z), (2, x + 12, y + 1, z)], (x + 5, y + 1, z))
+
+
 def test_bosses(pads):
     """Boss fights start with both and a boss stays with the player it attacks, also when the partner is nearer. Both die:
     one restart, with the boss and the floor back. The camera of a minigame is for the player who plays it."""

@@ -328,7 +328,7 @@
     (until (or moved-beyond-start? (coop-piloting?)) ;; og:preserve-this coop
       (suspend)
       (set! moved-beyond-start?
-            (< (square 122880.0) (vector-vector-distance-squared (-> self begin-pos) (target-pos 0)))
+            (the-as symbol (coop-either? (< (square 122880.0) (vector-vector-distance-squared (-> self begin-pos) (target-pos 0))))) ;; og:preserve-this coop
             )
       )
     (set-setting! 'airlock #f 0.0 0)
