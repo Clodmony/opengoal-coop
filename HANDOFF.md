@@ -79,7 +79,7 @@ row (56-67). Tools README's campaign list names them all.
 
 ## Open pull requests
 
-- `coop/11-package-findings` (#11: co-op mark in a new game's first save, P1/P2 labels make room for subtitles): **changes
+- None open. #240 (`coop/11-package-findings`, merged 2026-12-30; #11: co-op mark in a new game's first save, P1/P2 labels make room for subtitles): **changes
   game code**, the package from `b2139364e` lacks it. Found by playing that package in a normal start (TESTING.md, result 21).
   A Jak 2 branch fixes two shared pad bugs in `input_manager.cpp` (pads replugged while co-op is off stay dead; two pads of
   the same model claim one port): take its commits over after the review, then a new C++ build and package.
