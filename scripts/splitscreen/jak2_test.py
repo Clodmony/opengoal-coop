@@ -218,6 +218,23 @@ def go(place):
     time.sleep(2)
 
 
+def ports(pad):
+    """the players whose pad this is"""
+    pad.button("l3", True)
+    time.sleep(0.3)
+    out = ev("""(format #t "@H ~D ~D~%" (if (cpad-hold? 0 l3) 1 0) (if (cpad-hold? 1 l3) 1 0))""")
+    pad.button("l3", False)
+    time.sleep(0.2)
+    return [i + 1 for i, v in enumerate(re.search(r"@H (\d) (\d)", out).groups()) if v == "1"]
+
+
+def wake(pad):
+    """a new pad's first press is lost, buttons and d-pad alike"""
+    for b in ("l3", "up"):
+        press(pad, b)
+        time.sleep(0.4)
+
+
 def test_solo(pads):
     """Must be the first after boot: a death in a game in which co-op was never on."""
     def tgt():
@@ -233,6 +250,10 @@ def test_solo(pads):
         time.sleep(0.5)
         back = "@target-stance" in tgt()
     check("co-op never on: player 1 dies and comes back", died and back, (died, back))
+    for p in pads:
+        wake(p)
+    got = sorted(ports(p) for p in pads)
+    check("co-op never on: two pads of one model have a port each", got == [[1], [2]], got)
 
 
 def test_pads(pads):
@@ -1905,23 +1926,8 @@ def test_coop_off(pads):
 
 def test_swap(pads):
     """Start > Game Options > Miscellaneous > Swap controllers, and the pads stay swapped through a replug."""
-    def ports(pad):
-        """the players whose pad this is"""
-        pad.button("l3", True)
-        time.sleep(0.3)
-        out = ev("""(format #t "@H ~D ~D~%" (if (cpad-hold? 0 l3) 1 0) (if (cpad-hold? 1 l3) 1 0))""")
-        pad.button("l3", False)
-        time.sleep(0.2)
-        return [i + 1 for i, v in enumerate(re.search(r"@H (\d) (\d)", out).groups()) if v == "1"]
-
     def owners():
         return [ports(p) for p in pads]
-
-    def wake(pad):
-        """a new pad's first press is lost, buttons and d-pad alike"""
-        for b in ("l3", "up"):
-            press(pad, b)
-            time.sleep(0.4)
 
     def replug(i):
         pads[i].close()
@@ -1992,7 +1998,6 @@ def test_swap(pads):
     check("swap: not with a pad missing, player 1 keeps theirs", ports(pads[0]) == [1], ports(pads[0]))
     pads[1] = Pad(2)
     time.sleep(1.5)
-    replug(0)
     # both pads are plugged in again while co-op is off: they are there at once, without a button press
     ev("(begin (coop-stop) 0)")
     time.sleep(1)
@@ -2000,7 +2005,7 @@ def test_swap(pads):
         pads[i].close()
         time.sleep(1.5)
         pads[i] = None
-    for i in (1, 0):  # as open_pads does: player 1's pad connects last, so it has port 0 without co-op
+    for i in (0, 1):  # as open_pads does: player 1's pad connects first, so it has port 0 without co-op
         pads[i] = Pad(i + 1)
         time.sleep(1.5)
     ev("(begin (coop-start) 0)")
@@ -2270,8 +2275,8 @@ TESTS = {k[5:]: v for k, v in list(globals().items()) if k.startswith("test_")}
 def open_pads():
     """[player 1's pad, player 2's pad]"""
     pads = []
-    for p in (2, 1):  # the pad connected last has port 0, and starting co-op leaves that one with player 1
-        pads.insert(0, Pad(p))
+    for p in (1, 2):  # the pad connected first has port 0, and starting co-op leaves that one with player 1
+        pads.append(Pad(p))
         time.sleep(1.5)
     # an earlier run's swap is remembered for its pads, which are gone: new ones would drive nobody until a button press
     ev("(define-extern pc-coop-auto-assign! (function none))")
