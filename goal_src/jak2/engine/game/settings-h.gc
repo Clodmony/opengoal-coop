@@ -320,6 +320,12 @@
   )
 
 
+;; og:preserve-this coop: each camera master keeps a pointer to its own interpolated settings.
+(define *coop-p2-cam-current* (new 'static 'cam-setting-data))
+(defmacro coop-cam-current ()
+  `(if (zero? *coop-player*) (-> *setting-control* cam-current) *coop-p2-cam-current*))
+(define-extern coop-camera-setting? (function process symbol))
+
 (defmethod new setting-control ((allocation symbol) (type-to-make type) (arg0 int))
   (let ((s4-0 (object-new allocation type-to-make (the-as int (-> type-to-make size)))))
     (set! (-> s4-0 engine) ((method-of-type engine new) allocation engine 'setting-control arg0 connection))

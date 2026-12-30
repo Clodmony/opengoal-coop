@@ -520,6 +520,8 @@ def test_passenger(pads):
             continue
         s = re.search(r"@S (\d) (\d)", ev(seats))
         check(f"{car}: in different seats", s and s[1] != s[2], s and s[0])
+        c = cams()
+        check(f"{car}: both have the car's camera settings", c[1][0]["head-offset"] == c[2][0]["head-offset"] == 8192, [c[p][0]["head-offset"] for p in (1, 2)])
         a = state()
         press(partner, "cross")
         time.sleep(1)
@@ -529,6 +531,8 @@ def test_passenger(pads):
         time.sleep(3)
         n = names()
         check(f"{car}: player {other} gets out, the driver stays", n[me - 1] == "target-pilot-stance" and n[other - 1] != "gone" and "pilot" not in n[other - 1], n)
+        c = cams()
+        check(f"{car}: only the driver has them then", c[me][0]["head-offset"] == 8192 != c[other][0]["head-offset"], [c[p][0]["head-offset"] for p in (1, 2)])
         beside_car(other, -3, 0.5, 0)
         time.sleep(0.5)
         press(partner, "triangle")
@@ -1925,6 +1929,125 @@ def test_moves(pads):
         p = until(lambda p: not p[me][5], 4)
         check(f"player {me} gets off the board", not p[me][5] and p[3 - me][5] == 2 - me, p)
     ev("(begin (set! (-> *pc-settings* coop-friendly-fire?) #t) 0)")
+
+
+CAM_FIELDS = ("fov", "string-min-length", "string-max-length", "string-min-height", "string-max-height", "string-camera-ceiling",
+              "gun-max-height", "string-spline-max-move", "string-spline-accel", "string-spline-max-move-player",
+              "string-spline-accel-player", "matrix-blend-max-angle", "matrix-blend-max-partial", "target-height", "head-offset",
+              "foot-offset", "extra-follow-height")
+
+
+def cams():
+    """{player: ({camera setting: its value}, "fixed camera and mode of the settings, state and process id of the camera at work")}"""
+    text = ev(f"""(dotimes (i 2) (let ((c (coop-player-camera i))) (when c (format #t "@C ~D" (+ i 1))
+      (format #t " ~D ~D" (-> c settings slave-options) (-> c settings master-options))
+      {" ".join(f'(format #t " ~f" (-> c settings {f}))' for f in CAM_FIELDS)}
+      (format #t " | ~A ~A ~A ~D~%" (-> c settings entity-name) (-> c settings mode-name) (if (-> c slave) (-> c slave 0 next-state name) #f) (if (-> c slave) (-> c slave 0 pid) 0)))))""")
+    return {int(m[1]): (dict(zip(("slave-options", "master-options") + CAM_FIELDS, map(float, m[2].split()))), m[3])
+            for m in re.finditer(r"@C (\d)((?: -?[\d.]+)+) \| (.*)", text)}
+
+
+def cam_changes(a, b):
+    """{setting: (before, now)}"""
+    return {k: (a[k], b[k]) for k in a if abs(a[k] - b[k]) > 0.001 * max(1.0, abs(a[k]))}
+
+
+def test_cameras(pads):
+    """The board, giant Dark Jak, the red gun and a car change the camera settings of their own player only, and they go back."""
+    import jak2_missions as missions
+
+    def until_cams(ok, limit):
+        end = time.monotonic() + limit
+        while not ((c := cams()) and len(c) == 2 and ok(c)) and time.monotonic() < end:
+            time.sleep(0.1)
+        return c
+
+    def goes(me, what, expected, start, stop, limit=4):
+        """start() changes these settings of `me`, {setting: factor or value}; the partner's camera isn't touched, stop() ends it"""
+        other, base = 3 - me, cams()
+        start()
+        seen, theirs, end = {}, {}, time.monotonic() + limit
+        while time.monotonic() < end:  # short changes count too, such as a camera mode of 0.2 s
+            c = cams()
+            seen = cam_changes(base[me][0], c[me][0])
+            theirs.update(cam_changes(base[other][0], c[other][0]))
+            if c[other][1] != base[other][1]:
+                theirs["camera"] = (base[other][1], c[other][1])
+        right = all(k in seen and (v is None or abs(seen[k][1] / seen[k][0] - v) < 0.01) for k, v in expected.items())
+        check(f"player {me} {what}: their camera settings change", right, seen)
+        stop()
+        c = until_cams(lambda c: not cam_changes(base[me][0], c[me][0]), 8)
+        check(f"player {me} {what}: and go back", not cam_changes(base[me][0], c[me][0]), cam_changes(base[me][0], c[me][0]))
+        theirs.update(cam_changes(base[other][0], c[other][0]))
+        if c[other][1] != base[other][1]:
+            theirs["camera"] = (base[other][1], c[other][1])
+        check(f"player {me} {what}: player {other}'s camera stays as it was", not theirs, theirs)
+
+    def press_until(me, button, form):
+        """The game swallows a press now and then, such as the first one on the board"""
+        for _ in range(6):
+            press(pads[me - 1], button)
+            time.sleep(0.7)
+            if "@#t" in ev(f'(let ((p (coop-player-target {me - 1}))) (format #t "@~A~%" (if {form} #t #f)))'):
+                return
+
+    def giant(*players):
+        for _ in range(5):  # dark, then giant; not right after the board
+            for p in players:
+                ev(f"(let ((prev (coop-switch-context {p - 1}))) (set! (-> *game-info* eco-pill-dark) 100.0) (coop-switch-context prev) 0)")
+                pads[p - 1].button("l2", True)
+            time.sleep(0.8)
+            for p in players:
+                pads[p - 1].button("l2", False)
+            time.sleep(1)
+            if all("@2.0" in ev(f'(format #t "@~f~%" (-> (coop-player-target {p - 1}) darkjak-giant-interp))') for p in players):
+                return
+
+    def small(me):
+        ev(f"(begin (set! (-> (the-as fact-info-target (-> (coop-player-target {me - 1}) fact)) darkjak-effect-time) 0) 0)")
+
+    spline = dict.fromkeys(("string-spline-max-move", "string-spline-accel", "string-spline-max-move-player", "string-spline-accel-player"))
+    big = {"string-min-length": 1.8, "string-max-length": 1.5, **spline}
+    on_board, off_board = "(focus-test? p board)", "(or (not (focus-test? p board)) (= (-> p next-state name) 'target-board-get-off))"
+    go("atoll-start")
+    ev("""(begin (coop-stop) (logior! (-> *game-info* features) (game-feature gun gun-yellow gun-red board darkjak darkjak-giant))
+      (dotimes (i 4) (set! (-> *game-info* gun-ammo i) 50.0)) (coop-start) 0)""")
+    standing(12, 1, 2)
+    time.sleep(2)  # the views have settled
+    base = cams()
+    check("two players on foot have the same camera settings", len(base) == 2 and not cam_changes(base[1][0], base[2][0]), base)
+    for me in (1, 2):
+        missions.protect()  # a new game has an enemy here
+        goes(me, "rides the board", spline, lambda: press_until(me, "r2", on_board), lambda: press_until(me, "r2", off_board), 1)  # noqa: B023
+        goes(me, "is a giant", big, lambda: giant(me), lambda: small(me), 1)  # noqa: B023
+        goes(me, "holds the red gun", {"gun-max-height": 0.75}, lambda: press_until(me, "up", "(= (-> p gun gun-type) 2)"),  # noqa: B023
+             lambda: press_until(me, "down", "(!= (-> p gun gun-type) 2)"), 1)  # noqa: B023
+    a = cams()
+    missions.protect()
+    giant(1, 2)
+    b = cams()
+    grown = [cam_changes(a[p][0], b[p][0]) for p in (1, 2)]
+    check("two giants: each camera is as far away as for one", all(k in g and abs(g[k][1] / g[k][0] - v) < 0.01
+          for g in grown for k, v in big.items() if v), (grown, state()))
+    small(1)
+    small(2)
+    go("ctysluma-start")
+    standing(12, 1, 2)
+    time.sleep(2)
+    for me in (1, 2):
+        goes(me, "drives", {"string-max-height": None, "head-offset": None}, lambda: ev(f"""(begin (send-event
+          (coop-player-target {me - 1}) 'change-mode 'pilot #f (vehicle-type carb)) 0)"""), lambda: press_until(me, "triangle", "(not (focus-test? p pilot))"), 3)  # noqa: B023
+
+    missions.start("tomb-boss")
+    fixed = lambda c, p: "camera-152" in c[p][1] and "cam-string cam-string" not in c[p][1]  # noqa: E731
+    c = until_cams(lambda c: fixed(c, 1) and fixed(c, 2), 5)
+    check("a region's fixed camera: both have it inside", fixed(c, 1) and fixed(c, 2), [c[p][1] for p in (1, 2)])
+    for me in (1, 2):
+        ev(f"""(let ((c (-> (coop-player-target {me - 1}) control)) (v (new 'stack 'vector))) (set! (-> v quad) (-> c trans quad))
+          (+! (-> v y) (meters 100)) (move-to-point! c v) 0)""")
+        c = until_cams(lambda c: not fixed(c, me), 1)
+        check(f"a region's fixed camera: player {me} leaves, only theirs is normal", not fixed(c, me) and fixed(c, 3 - me), [c[p][1] for p in (1, 2)])
+        until_cams(lambda c: fixed(c, 1) and fixed(c, 2), 10)
 
 
 def test_lightning(pads):

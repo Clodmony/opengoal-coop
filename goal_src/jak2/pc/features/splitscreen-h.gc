@@ -30,6 +30,15 @@
   '*coop-player*
   )
 
+;; addresses end far below these bits
+(defmacro coop-own-key (key)
+  "The key of a timed setting (persist-with-delay) that is only for the camera of the player whose context the code runs in."
+  `(the-as symbol (if (coop-active?) (logior (the-as int ,key) (ash #x20000000 *coop-player*)) (the-as int ,key))))
+
+(defmacro coop-partner-key? (key)
+  "Is this the coop-own-key of the other player?"
+  `(and (coop-active?) (logtest? (the-as int ,key) (ash #x20000000 (- 1 *coop-player*)))))
+
 (defmacro coop-player-cpad ()
   "The pad of the player whose context the code runs in (pad 0 without co-op)."
   `(-> *cpad-list* cpads (coop-pad)))
@@ -130,6 +139,7 @@
 (define-extern coop-region-player (function int))
 (define-extern coop-region-script (function pair region pair)) ;; a region's script, or #f if it must not run now
 (define-extern coop-region-partner (function none))
+(define *coop-region-pass?* #f) ;; the regions run, for the player whose context it is
 (define-extern *coop-region-partner?* symbol) ;; the regions' pass for player 2 runs
 (define-extern coop-copy-ammo (function none))
 (define-extern coop-least-ammo (function int none))

@@ -665,6 +665,7 @@
 
 (defun region-execute ()
   ;; og:preserve-this coop: the player in a section for one is the one who moves
+  (set! *coop-region-pass?* #t)
   (let ((coop-prev (coop-switch-context (coop-region-player))))
   (set! (-> *level* camera-pos 1 quad) (-> *level* camera-pos 0 quad))
   (set! (-> *level* camera-pos 0 quad) (-> (camera-pos) quad))
@@ -677,6 +678,7 @@
     (coop-switch-context coop-prev)
     )
   (coop-region-partner) ;; og:preserve-this coop
+  (set! *coop-region-pass?* #f)
   0
   (none)
   )

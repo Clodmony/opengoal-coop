@@ -111,16 +111,17 @@ a non-debug build, other hardware, two people.
   (`process-grab?` notes every grab, also without co-op). When co-op stops, player 2's minigame or talk ends
   (`coop-pin-view` marks it) and a gun course goes back to its start (`coop-player-gone`). Two deaths that end in the same
   frame start one restart. Test: `holds`. Known: a death on the slide of the fortress exit never ends, also without co-op.
-- **Fixed cameras of regions** are for player 1's view only: player 2's pass ignores `setting-pers entity-name`. Exit scripts
-  wait for the last player only in regions with an inside (spheres, volumes); a region of planes is left by the first one.
+- **Fixed cameras of regions** are for the player inside, each with their own. Exit scripts wait for the last player only in regions
+  with an inside (spheres, volumes); a region of planes is left by the first one.
 - **Actors**: with co-op all actors of a level exist; the PC port's list of exceptions needs a player within 60 m. Player 2
   has their own 16k pool too (Daxter and the mech).
 - **Bosses and minigames**: `coop-pin self` ties a process and its children to the nearest player until the next `coop-pin`,
   `coop-unpin`, or that player's death, which hands it to the survivor. Bosses call it when an attack starts, minigames
   (with `coop-pin-view`) when they take the player. There is one pin. Test: `bosses`.
-- **Camera settings** (`mode-name`, `entity-name`) are shared, but only reach the camera of the player who is current when
-  they change. `coop-check-camera` runs every frame for each camera: the rider of a turret or the player of a minigame gets
-  the camera that was set, the partner the normal one.
+- **Camera settings** are merged once per camera (`*coop-p2-cam-current*` is player 2's). Each view gets the world's settings and
+  those of its own target, camera and vehicle; both riders of a vehicle share its settings. So the hoverboard, giant Dark Jak, the
+  red gun and a vehicle change only their player's view. Timed settings (`persist-with-delay`) have no process: `coop-own-key`
+  puts the player into the key, for vehicles and regions. Turrets, minigames and grabs still use `coop-holds-camera?`. Test: `cameras`.
 - **Friendly fire**: attacks, shots and blasts cost the partner a normal hit (2 health), push them 2 m away and leave them safe
   for the usual time. `coop-contact-update` (each frame) decides whether the players can hit each other and sets
   the collide-spec bits 27 (player 1) and 28 (player 2) on their bodies; attack spheres and shots (`coop-shot-spec`) look for the partner's.
@@ -179,7 +180,7 @@ skipped when all 128 are alive. The city's traffic hash (253 places) was checked
 - Other grabs than scenes (doors, lifts, talks) hold only the player they grab.
 - No on-screen text for the passenger seat; the passenger sits like a driver.
 - Both players share the Dark Jak skin textures: a view shows both with its own player's skin.
-- Camera settings of the hoverboard and giant Dark Jak apply to both cameras. Dark Jak's lightning slows the world for both.
+- Dark Jak's lightning slows the world for both.
 - Player 2 comes back with full health at the distance limit, and on foot if they drove.
 - Level loading follows player 1. Loading around player 2 too would take about 200 to 350 lines and is risky: the
   six `load-state` entries share a few heaps, and the traffic engine has room for two city grids.

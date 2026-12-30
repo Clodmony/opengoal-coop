@@ -1620,10 +1620,7 @@
   (setting-pers ambient-volume :mode 'rel :value 0.5)
   "
             (local-vars (sv-16 pair) (sv-24 object) (sv-32 float) (sv-48 float))
-            ;; og:preserve-this coop: a fixed camera is for player 1's view only, player 2 in its region must not move it there
-            (when (and (-> arg0 side-effect?)
-                       (not (and *coop-region-partner?* (= (-> arg0 param 1) 'entity-name)))
-                       )
+            (when (-> arg0 side-effect?)
               (set! sv-16 (-> arg0 expr))
               (set! sv-24 (eval! arg0 (the-as pair (-> arg0 param 5))))
               (set! sv-32 (the-as float (if (pair? (-> arg0 param 3))
@@ -1634,7 +1631,8 @@
                     )
               (let* ((s5-0 *setting-control*)
                      (s4-0 (method-of-object s5-0 persist-with-delay))
-                     (s3-0 sv-16)
+                     ;; og:preserve-this coop: a region's camera is for the player inside
+                     (s3-0 (if *coop-region-pass?* (the-as pair (coop-own-key sv-16)) sv-16))
                      (s2-0 sv-24)
                      (s1-0 (-> arg0 param 1))
                      (s0-0 (-> arg0 param 2))

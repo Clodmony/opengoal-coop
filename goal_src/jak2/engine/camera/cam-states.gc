@@ -2476,7 +2476,7 @@
          (set! (-> self butt-timer) (the-as uint 0))
          (set! (-> self butt-seek) #f)
          (when (logtest? (cam-slave-options-u32 HAVE_BUTT_HANDLE) (-> self options))
-           (kill-persister *setting-control* (the-as engine-pers 'butt-handle) 'butt-handle)
+           (kill-persister *setting-control* (the-as engine-pers (coop-own-key 'butt-handle)) 'butt-handle) ;; og:preserve-this coop
            (logclear! (-> self options) (cam-slave-options-u32 HAVE_BUTT_HANDLE))
            )
          )
@@ -2512,7 +2512,7 @@
          (when (and (logtest? (cam-slave-options-u32 HAVE_BUTT_HANDLE) (-> self options))
                     (< (cos 910.2222) (vector-dot gp-3 s5-3))
                     )
-           (kill-persister *setting-control* (the-as engine-pers 'butt-handle) 'butt-handle)
+           (kill-persister *setting-control* (the-as engine-pers (coop-own-key 'butt-handle)) 'butt-handle) ;; og:preserve-this coop
            (logclear! (-> self options) (cam-slave-options-u32 HAVE_BUTT_HANDLE))
            )
          (matrix-from-two-vectors-max-angle! s4-0 gp-3 s5-3 546.13336)
