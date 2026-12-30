@@ -11,7 +11,7 @@ This note is about Jak 1 and what both games share (tools, release, lessons). **
 `HANDOFF-JAK2.md` on `jak2-coop` (`git show origin/jak2-coop:HANDOFF-JAK2.md`). Rewrite the one of the
 game you worked on.
 
-Last updated 2026-12-29 (one save list, #230, whole suite run and packaged; Jak 1 waits for the owner's playtest).
+Last updated 2026-12-30 (two crash/touch fixes in `coop/180-autopilot-special`, whole suite run, not packaged yet; Jak 1 waits for the owner's playtest).
 
 ## Upstream sync (2026-12-28, #184)
 
@@ -79,7 +79,16 @@ row (56-67). Tools README's campaign list names them all.
 
 ## Open pull requests
 
-- None open. #235 (`coop/180-autopilot-areas`, merged 2026-12-29; #180: the autopilot on Misty Island and Geyser Rock; #163 checked again): docs only, no game code.
+- `coop/180-autopilot-special` (#180 part 3: snakes, driller lurkers, bullies; #29: the touching list overflowed in the
+  jungle, now 64 pairs; a crash after a restart or warp while a level was linking, `unload!` now clears `linking`):
+  **changes game code**, so the package from `cd21de5a8` is out of date after the merge. Whole suite on its first commit:
+  1572 of 1581 game checks; the failed scenarios passed when repeated on the second commit (107 of 107), as did compat
+  and goalc-test (1694). `enters beach` missing from the game log (6 checks, `autopilot-beach` and `-apart`) was seen only in long
+  runs, cause unknown; the check now prints what the log held.
+- Harness: `verify.sh` now fails when the game crashed between two scenarios (a warm boot used to hide it), and a boot
+  starts a new game when the debug heap (42 MB, filled by listener loads) has under 10 MB left: full, gk crashes in
+  `ProcessListenerMessage` (probably #157 too, not proven).
+- #235 (`coop/180-autopilot-areas`, merged 2026-12-29; #180: the autopilot on Misty Island and Geyser Rock; #163 checked again): docs only, no game code.
 - #234 (`coop/180-autopilot-jungle`, merged 2026-12-29; #180: the autopilot walks Forbidden Jungle): docs only, no game code.
 - #233 (`coop/180-autopilot-routes`, merged 2026-12-29; #180: the whole beach, players apart): docs only, no game code.
 - #232 (`coop/180-autopilot-fights`, #180 part 2) was merged on 2026-12-29: docs, and `package_mod.py` names the title screen's "Local co-op"
@@ -168,7 +177,8 @@ on a detached HEAD at `origin/jak1-coop`, then
    on Sentinel Beach, in Forbidden Jungle, on Misty Island and Geyser Rock (scenarios `autopilot-beach`, `-fights`,
    `-west`, `-apart`, `-jungle`, `-misty`, `-geyser`;
    the harness README says how it works). Next: routes in other areas (the owner's recording, or
-   `demo/ground_route.py`: it measures the ground and finds a walk), then part 3, per-area rules. A recording goes through
+   `demo/ground_route.py`: it measures the ground and finds a walk), then the rest of part 3: snakes, driller lurkers and bullies are done (`autopilot-snake`, `-driller`, `-bully`), enemies
+   that need eco or a shot (gnawers, puffers, quicksand lurkers) and bosses are not. A recording goes through
    `demo/route.py <log> -o ...`. Develop with a scratch copy of `autopilot.gc`; after a change to its types
    `restart_compiler`, or the old code keeps running without a clear error.
    Boggy Swamp: no route yet. On foot from `swamp-start` only the west side is reachable, to about (283, -1923); rat
@@ -178,10 +188,7 @@ on a detached HEAD at `origin/jak1-coop`, then
 Needs a person: #3 (Windows), #8. Not filed: player 2 counts as in Sandover (`enters village1`) for under a
 second when wading on the beach near (-243, -1, -488), where the two levels' boxes overlap; it only picks their
 endless-fall height, no effect seen; the sage's beach intro leaves Sandover's warp gate
-hidden (single player too); in the jungle the touching list (32 pairs, #29)
-reached 31, the most seen so far (22 before): one attack's area over about 20 orbs, pills and crates, not the second
-player; full, the game logs `touching-list::get-shapes-entry() failed` and drops the contact (never seen);
-the "record route" menu line hasn't been looked at in a screenshot.
+hidden (single player too); the "record route" menu line hasn't been looked at in a screenshot.
 
 ## Verify and build
 
