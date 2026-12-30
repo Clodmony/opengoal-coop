@@ -84,6 +84,8 @@ a non-debug build, other hardware, two people.
 - **Ammo and dark eco** are each player's own: `gun-ammo` and `eco-pill-dark` of `*game-info*` are swapped with the
   player context, the rest is shared. Player 2 starts with a copy of player 1's ammo and no dark eco, also after
   loading. The save file has player 1's; `auto-save-command` always runs in player 1's context.
+  A dark eco pill goes to the nearest player, or to the other one in range if the nearest is full or dead (test `pills`).
+  Pills sucked in as they spawn still go to the nearest.
 - **Missions**: a mission's processes run with player 1's globals, or player 2's while player 1 is dead alone
   (`coop-mission-player`). One dead: the mission goes on, its counters and timers move to the new target. Both dead, or
   a failure for another reason: it fails once and starts again with both. A scene always runs with player 1's globals.
@@ -155,6 +157,10 @@ hangs when a player is killed in the first two seconds after a restart, before t
 **Test order:** `solo` first after a boot, `saves` last, `lift` before `mission_rules`. That one leaves missions open which
 load another version of the sewer shaft, so the lift is unloaded during the ride, also without co-op.
 
+**Mission goals:** a goal to reach a point counts either player, in the city and outside (`coop-pos-near`, or `coop-either?` where the
+nearest player is not the one who counts: leaving an area, or being ahead of a companion). Staying near someone needs one player,
+being too far away needs both. Test: `goals`.
+
 **Collision contacts:** both players share one touching list. It holds 64 pairs of shapes and 128 primitive contacts, up from 32 and
 64 (in Jak 1 the old size overflowed with two players and dropped attacks; not seen in Jak 2). When full it logs
 `touching-list::get-shapes-entry() failed!` and drops the new touch.
@@ -162,17 +168,18 @@ load another version of the sewer shaft, so the lift is unloaded during the ride
 **Dark Jak's lightning** hits its victims one after the other over many frames, from a list of 128. Each player has a list of their
 own: with one list, a second player's lightning replaced the first one's victims (test `lightning`).
 
+**Dark Jak's dive bomb:** when it hits an enemy, only the diving player's landing and blast go into slow motion. The partner, the enemies
+and the vehicles keep their speed (alone, the whole world slows): both players share one clock, so the dive uses its own rate instead.
+
 **Vehicle physics:** the queues of the city traffic and of races hold 128 vehicles each. A new one takes a dead one's place first and is
 skipped when all 128 are alive. The city's traffic hash (253 places) was checked too: normal play stays far below it.
 
 ## Known gaps
 
-- A goal a mission measures itself (`target-pos` in update hooks, such as Keira's delivery point) counts only player 1's
-  position. Other grabs than scenes (doors, lifts, talks) hold only the player they grab.
+- Other grabs than scenes (doors, lifts, talks) hold only the player they grab.
 - No on-screen text for the passenger seat; the passenger sits like a driver.
-- Both players share the Dark Jak skin textures: a view shows both with its own player's skin. The dive bomb's slow
-  motion also slows the partner; camera settings of the hoverboard and giant Dark Jak apply to both cameras.
-- Dark eco pills fly only to the nearest player.
+- Both players share the Dark Jak skin textures: a view shows both with its own player's skin.
+- Camera settings of the hoverboard and giant Dark Jak apply to both cameras. Dark Jak's lightning slows the world for both.
 - Player 2 comes back with full health at the distance limit, and on foot if they drove.
 - Level loading follows player 1. Loading around player 2 too would take about 200 to 350 lines and is risky: the
   six `load-state` entries share a few heaps, and the traffic engine has room for two city grids.

@@ -1373,6 +1373,67 @@ def test_level_missions(pads):
           "grab" not in state().get(1, ("grab",))[0], f"({state()})")
 
 
+def test_goals(pads):
+    """Player 2 alone reaches the goals of missions, player 1 stays behind, near the companions if there are any."""
+    import jak2_missions as m
+
+    def put(*places, also=""):
+        """[(player, x, y, z in metres)], all in the same frame"""
+        ev("(begin " + "".join(f"""(move-to-point! (-> (coop-player-target {n - 1}) control)
+            (new 'static 'vector :x (meters {x}) :y (meters {y}) :z (meters {z}) :w 1.0)) """ for n, x, y, z in places) + also + " 0)")
+
+    def yes(form):
+        return "@Y #f" not in ev(f'(format #t "@Y ~A~%" {form})')
+
+    def reached(name, form, before, after, also=""):
+        """form is false with the players at `before`, true soon after player 2 went to `after`"""
+        put(*before, also=also)
+        time.sleep(0.7)
+        early = yes(form)
+        put(*before[:1], (2, *after))
+        end = time.monotonic() + 3
+        while not (now := yes(form)) and time.monotonic() < end:
+            time.sleep(0.2)
+        check(name, now and not early, f"(before: {early}, after: {now})")
+
+    def at_waypoint(bot, n):
+        return f"""(let ((b (the-as bot (process-by-ename "{bot}")))) (and b (-> b waypoint) (>= (-> b waypoint waypoint-id) {n})))"""
+
+    for task, form in (("city-krew-collection", f"(>= (-> {MANAGER} count) 0)"), ("city-keira-delivery", f"(nonzero? (-> {MANAGER} start-time))")):
+        m.start(task)
+        at = [float(v) for v in re.search(r"@B " + " ".join([F] * 3), ev(f"""(let ((b (-> {MANAGER} begin-pos)))
+            (format #t "@B ~M ~M ~M~%" (-> b x) (-> b y) (-> b z)))""")).groups()]
+        far = [at[0] + 32, at[1] + 1, at[2]]
+        reached(f"{task}: it begins when player 2 walks away from the start", form, [(1, *at), (2, *at)], far)
+
+    m.start("city-help-kid")
+    m.protect()
+    reached("city-help-kid: Hal's scene starts when player 2 gets past him", at_waypoint("hal-help-kid-1", 3),
+            [(1, 639, 9, -78), (2, 639, 9, -76)], (612, 9, -86))
+    s, seen = m.watch(25)
+    gap = dist({1: (0, s["players"][1]["pos"])}, {1: (0, s["players"][2]["pos"])}, 1) if len(s["players"]) == 2 else -1
+    check("city-help-kid: after the scene both play on together, the fight has begun", seen["settled"] and 0 <= gap < 15 and
+          yes(at_waypoint("hal-help-kid-1", 4)), f"({m.describe(s)}, {gap:.1f} m apart)")
+
+    m.start("sewer-escort")
+    m.protect()
+
+    def hal_at(n):
+        return f"""(let ((h (the-as hal (process-by-ename "hal-sewer-1")))) (ai-task-control-method-12 (-> h ai-ctrl) h)
+            (go-to-waypoint! h {n} #f) (ai-task-control-method-10 (-> h ai-ctrl) h))"""
+
+    companions = "".join(f"""(send-event (process-by-ename "{n}-sewer-1") 'move-trans
+        (new 'static 'vector :x (meters 1241.3) :y (meters -88.8) :z (meters 597.0) :w 1.0))""" for n in ("jinx", "mog", "grim"))
+    reached("sewer-escort: player 2 gets to the end of a passage first", at_waypoint("hal-sewer-1", 41),
+            [(1, 1243, -88, 597), (2, 1244, -88, 597)], (1273, -88, 597), companions + hal_at(37))
+
+    m.start("ruins-mech")
+    x, y, z = [float(v) for v in re.search(r"@A " + " ".join([F] * 3), ev(f"""(let ((b (-> {MANAGER} begin-pos)))
+        (format #t "@A ~M ~M ~M~%" (-> b x) (-> b y) (-> b z)))""")).groups()]
+    reached("ruins-mech: the marker at the mech goes away when player 2 is there", f"(not (handle->process (-> {MANAGER} arrow)))",
+            [(1, x + 12, y + 1, z), (2, x + 12, y + 1, z)], (x + 5, y + 1, z))
+
+
 def test_bosses(pads):
     """Boss fights start with both and a boss stays with the player it attacks, also when the partner is nearer. Both die:
     one restart, with the boss and the floor back. The camera of a minigame is for the player who plays it."""
@@ -1679,6 +1740,47 @@ def test_ammo(pads):
     check("co-op stops: player 1 keeps theirs", b and [float(b[1]), float(b[2])] == [a[1][0], a[1][4]], b and b[0])
 
 
+def test_pills(_pads):
+    """A dark eco pill the nearest player can't take goes to the other one in its range; else to the nearest."""
+    def eco(player, amount):
+        ev(f"(let ((prev (coop-switch-context {player - 1}))) (set! (-> *game-info* eco-pill-dark) {amount}) (coop-switch-context prev) 0)")
+
+    def drop(me):
+        """A pill 3 m from player me, on the way to the other, 8 m away"""
+        ev(f"""(let ((a (-> (coop-player-target {me - 1}) control trans)) (b (-> (coop-player-target {2 - me}) control trans))
+          (v (new 'stack 'vector))) (vector-lerp! v a b 0.375) (+! (-> v y) (meters 0.5))
+          (birth-pickup-at-point v (pickup-type eco-pill-dark) 1.0 #f *entity-pool* (the-as fact-info #f)) 0)""")
+        time.sleep(2.5)
+        return [owned().get(i, [-1.0] * 5)[4] for i in (1, 2)]
+
+    def apart(me):
+        go("atoll-start")
+        ev(f"""(let ((p (-> (coop-player-target {me - 1}) control)) (v (new 'stack 'vector)))
+          (vector-z-quaternion! v (-> p quat-for-control)) (set! (-> v y) 0.0) (vector-normalize! v (meters 8)) (vector+! v v (-> p trans))
+          (+! (-> v y) (meters 0.2)) (move-to-point! (-> (coop-player-target {2 - me}) control) v)
+          (target-timed-invulnerable (seconds 30) (coop-player-target 0) 1) (target-timed-invulnerable (seconds 30) (coop-player-target 1) 1) 0)""")
+        time.sleep(1)
+
+    for me in (1, 2):
+        other = 3 - me
+        apart(me)
+        eco(me, 10.0)
+        eco(other, 10.0)
+        a = drop(me)
+        check(f"both can take a pill: player {me}, the nearest, gets it", a[me - 1] == 11 and a[other - 1] == 10, a)
+        eco(me, 100.0)
+        a = drop(me)
+        check(f"player {me} is full: the pill goes to player {other}", a[other - 1] == 11, a)
+        eco(me, 10.0)
+        eco(other, 10.0)
+        ev(f"(begin (target-timed-invulnerable 0 (coop-player-target {me - 1}) 1) 0)")
+        kill(me, "generic")
+        time.sleep(0.3)
+        a = drop(me)
+        check(f"player {me} is dying: the pill goes to player {other}", a[other - 1] == 11, a)
+        standing(10, 1, 2)
+
+
 def test_moves(pads):
     """Guns, Dark Jak and the hoverboard with each pad: they work, and the partner is left alone."""
     def players():
@@ -1758,6 +1860,18 @@ def test_moves(pads):
         a = players()
         press(pad, "square")
         time.sleep(0.5)
+        # a dive that hits an enemy goes into slow motion: start it at the landing, note the lowest speed of the world and of both dives
+        ev("(define *dive-speed* (new 'global 'array 'float 3))")
+        ev("(dotimes (i 3) (set! (-> *dive-speed* i) 1.0))")
+        ev("""(process-spawn-function process (lambda :behavior process () (let ((hit #f) (start (-> *display* real-clock frame-counter)))
+          (while (< (- (-> *display* real-clock frame-counter) start) (seconds 14))
+            (min! (-> *dive-speed* 0) (-> *display* target-clock clock-ratio))
+            (min! (-> *dive-speed* 0) (-> *display* entity-clock clock-ratio))
+            (dotimes (i 2) (let ((p (coop-player-target i))) (when (and p (-> p state) (= (-> p state name) 'target-darkjak-bomb0))
+              (when (and (not hit) (logtest? (-> p control status) (collide-status on-surface)))
+                (set! hit #t) (set! (-> p darkjak clock-on) #t) (set! (-> p darkjak clock-vel) -8.0))
+              (min! (-> *dive-speed* (+ i 1)) (-> p darkjak clock-pos)))))
+            (suspend)) (none))))""")
         for _ in range(3):  # the dive needs square at the right moment of the jump
             until(lambda p: p[me][0].startswith("target-stance"))
             in_front(me, 1.5)
@@ -1772,6 +1886,9 @@ def test_moves(pads):
         b = until(lambda p: not p[me][4], 8)
         check(f"player {me}'s dark punch and bomb: the partner is not hit, the bomb ends it", a[other][3] and alone(a, b, other) and not b[me][4], b)
         until(lambda p: p[me][0].startswith("target-stance"), 5)
+        speed = [float(v) for v in re.search(r"@S (\S+) (\S+) (\S+)", ev("""(format #t "@S ~f ~f ~f~%" (-> *dive-speed* 0) (-> *dive-speed* 1)
+          (-> *dive-speed* 2))""")).groups()]
+        check(f"player {me}'s dive goes into slow motion, the partner and the world do not", speed[me] < 0.5 and speed[0] == speed[other] == 1, speed)
 
     ev("(begin (coop-stop) (dotimes (i 4) (set! (-> *game-info* gun-ammo i) 50.0)) 0)")  # the tests after this one need some
     go("skatea-start")
