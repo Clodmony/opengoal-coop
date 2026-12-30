@@ -683,6 +683,9 @@
     (set! (-> this entity) #f)
     (set! (-> this ambient) #f)
     (set! (-> this status) 'inactive)
+    ;; og:preserve-this coop: unloaded in the middle of linking a file, the flag stayed set, and the next load-continue
+    ;; finished another level's file a second time (its bsp then belonged to level-default: crash in bad-level-index!)
+    (set! (-> this linking) #f)
     (set! (-> this art-group string-array length) 0)
     (set! (-> this art-group art-group-array length) 0)
     ;; unload texture pages
