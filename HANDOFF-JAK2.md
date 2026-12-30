@@ -4,7 +4,7 @@ The session note for Jak 2 co-op, on `jak2-coop`. Read it first when you work on
 every session. Jak 1, the release, the shared tools and the general lessons are in `HANDOFF.md` on `jak1-coop`; the
 copy of that file on this branch is old. Design, results and known gaps: `docs/splitscreen/JAK2.md`.
 
-Last updated 2026-12-29 (co-op from the main menu merged, new package; next: the owner plays it).
+Last updated 2026-12-30 (touching list and test pads merged; next: the owner plays the package).
 
 ## State
 
@@ -23,6 +23,12 @@ Last updated 2026-12-29 (co-op from the main menu merged, new package; next: the
 - The package in the tools checkout, `builds/jak2-coop.tar.gz`, is a static build of `7017fc936` and has everything above.
   It was installed as the launcher does and started; a new co-op game began from its menu. `builds/jak2-city-save/` is a save in the city, to skip the prologue.
 
+- The list of touching things holds two players' worth (#236, a precaution: no overflow was seen in Jak 2), and
+  `all-types.gc` matches the co-op types again. The package does not have #236 yet.
+- The test pads live inside the test game (#238), so no other program sees them: never use `vpad.py` for Jak 2.
+  The whole list passed on #238 without #236 (302 checks), then the related tests on both together (103 checks). Unexplained, each seen once before that: player 1's camera
+  moved 0.7 m while player 2 turned theirs; a test game closed by itself during `menu`; player 2 had 32 dark eco, not 30.
+
 ## Owner decisions
 
 - Free roam before missions. Separate and shared vehicles. A distance limit (150 m).
@@ -36,8 +42,11 @@ Last updated 2026-12-29 (co-op from the main menu merged, new package; next: the
 ## Next
 
 1. The owner plays the package. Fix what that finds.
-2. The whole `jak2_test.py` list has not run since #229 and #231; run it once before a release.
-3. Later, small: the partner's Dark Jak skin colour (C++), a hint of who is player 1 and 2.
+2. Pads: after a swap, plugging both pads in again with co-op off leaves them dead and the game paused until a button
+   press, and the first to press becomes player 1 (`coop_slots.cpp`). Seen in the tests; decide if it needs a fix.
+3. Found by reading, not seen in play: the 256-actor hash may favour one player in crowds; both Dark Jak lightnings share
+   one victim array; the city's danger spheres; an int8 count in the rigid-body queue; the traffic hash (253 or 254).
+4. Later, small: the partner's Dark Jak skin colour (C++), a hint of who is player 1 and 2.
 
 ## Working on it
 
@@ -46,6 +55,9 @@ Last updated 2026-12-29 (co-op from the main menu merged, new package; next: the
 - Per change only the tests that belong to it; the whole list once, on the combined version.
 - A game with its compiler takes 4 GB and more, and the compiler grows with every build: `quit` after each round. After
   a change to a level file boot fresh: a swapped traffic file broke driving in a running game.
+- After a type change run `build/goalc-test --gtest_filter='Jak2TypeConsistency.TypeConsistency'` (15 s) and update
+  `decompiler/config/jak2/all-types.gc` with it.
+- The coordinator plans, reviews and merges; workers write the code, each task with the model the owner's table names.
 - Codex runs in a sandbox without network, GPU or virtual pads: it writes code, Claude compiles, tests and commits.
 - Issue branches come off `jak2-coop` and pull requests go into it. Merges only when the owner says so, locally with
   `git merge --no-ff`. The push guard sees nothing in a clean merge and blocks it: push it with a commit after it.
