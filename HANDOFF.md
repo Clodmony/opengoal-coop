@@ -33,8 +33,8 @@ Last updated 2026-12-30 (the v0.2.0 beta is out; the autopilot beats enemies tha
 - Players extract their level data again (`TFRAG3_VERSION` 44); the launcher install does it.
 
 Before it, the same day: an audit of all issues (closed #1, #7, #146, #153, #157; opened #183, #184).
-Completeness (judgement): playable start to finish 80-90%, ready for a public release 55-70%; nobody
-has played the game through in co-op by hand. The Ponytail plugin is on for this project
+Completeness (judgement): playable start to finish 80-90%, ready for a public release 55-70%. The
+owner has played the first area in co-op by hand (said on 2026-12-30); the rest only by scripts. The Ponytail plugin is on for this project
 (`.claude/settings.json`); the rules in AGENTS.md still apply in full, leave its webhook option empty.
 
 Owner decisions:
@@ -173,6 +173,8 @@ on a detached HEAD at `origin/jak1-coop`, then
 ## Next
 
 1. **Reports on the v0.2.0 beta** (published 2026-12-30 from `19eeae99f`): look at new issues first, Windows above all (#3).
+   #248 (docs, eco enemies) is merged. The README's download badge counts all releases, which are Jak 1 only so far:
+   split it per game when Jak 2 gets its first release.
 2. **The owner plays the package** (no date) (`builds/jak1-coop.tar.gz` in the tools checkout, from `25d2722a0`, with #240
    and #245; its predecessor was played in a normal start on 2026-12-30, not through the launcher's own window; older
    packages in dated folders). One session can cover #163 (sky black? which view, time of day), #11 (non-debug
