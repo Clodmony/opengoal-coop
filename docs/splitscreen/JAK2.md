@@ -84,6 +84,8 @@ a non-debug build, other hardware, two people.
 - **Ammo and dark eco** are each player's own: `gun-ammo` and `eco-pill-dark` of `*game-info*` are swapped with the
   player context, the rest is shared. Player 2 starts with a copy of player 1's ammo and no dark eco, also after
   loading. The save file has player 1's; `auto-save-command` always runs in player 1's context.
+  A dark eco pill goes to the nearest player, or to the other one in range if the nearest is full or dead (test `pills`).
+  Pills sucked in as they spawn still go to the nearest.
 - **Missions**: a mission's processes run with player 1's globals, or player 2's while player 1 is dead alone
   (`coop-mission-player`). One dead: the mission goes on, its counters and timers move to the new target. Both dead, or
   a failure for another reason: it fails once and starts again with both. A scene always runs with player 1's globals.
@@ -175,7 +177,6 @@ skipped when all 128 are alive. The city's traffic hash (253 places) was checked
 - No on-screen text for the passenger seat; the passenger sits like a driver.
 - Both players share the Dark Jak skin textures: a view shows both with its own player's skin. The dive bomb's slow
   motion also slows the partner; camera settings of the hoverboard and giant Dark Jak apply to both cameras.
-- Dark eco pills fly only to the nearest player.
 - Player 2 comes back with full health at the distance limit, and on foot if they drove.
 - Level loading follows player 1. Loading around player 2 too would take about 200 to 350 lines and is risky: the
   six `load-state` entries share a few heaps, and the traffic engine has room for two city grids.
