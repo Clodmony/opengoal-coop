@@ -12627,11 +12627,11 @@
 
 (deftype touching-prims-entry-pool (structure)
   ((head  touching-prims-entry    :offset-assert 0)
-   (nodes touching-prims-entry 64 :inline :offset-assert 16)
+   (nodes touching-prims-entry 128 :inline :offset-assert 16) ;; og:preserve-this coop: was 64
    )
   :method-count-assert 13
-  :size-assert         #x3c10
-  :flag-assert         #xd00003c10
+  :size-assert         #x7810
+  :flag-assert         #xd00007810
   (:methods
     (new (symbol type) _type_) ;; 0
     (alloc-node (_type_) touching-prims-entry) ;; 9
@@ -12667,11 +12667,11 @@
 (deftype touching-list (structure)
   ((num-touching-shapes int32      :offset-assert 0)
    (resolve-u           int8       :offset-assert 4)
-   (touching-shapes     touching-shapes-entry 32 :inline :offset-assert 8)
+   (touching-shapes     touching-shapes-entry 64 :inline :offset-assert 8) ;; og:preserve-this coop: was 32
    )
   :method-count-assert 15
-  :size-assert         #x208
-  :flag-assert         #xf00000208
+  :size-assert         #x408
+  :flag-assert         #xf00000408
   (:methods
     (new (symbol type) _type_) ;; 0
     (add-touching-prims (_type_ collide-shape-prim collide-shape-prim float collide-tri-result collide-tri-result) none) ;; 9

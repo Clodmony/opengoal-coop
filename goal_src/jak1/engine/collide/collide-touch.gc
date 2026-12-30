@@ -287,6 +287,7 @@
   ;; the touching list will run its logic on it regardless.
   ;; this is fixed here by creating a really large list of 2 handles per collide shape and storing all collided
   ;; process handles there. (process->handle) is then safe to use.
+  ;; og:preserve-this coop: 128, was 64
   ; (* 2 TOUCHING_LIST_LENGTH) -> 128
   (let ((handles (new 'stack-no-clear 'array 'handle 128)))
     (let ((entry (the-as touching-shapes-entry (-> this touching-shapes))))
