@@ -47,7 +47,8 @@ Owner decisions:
   together shows a small co-op mark, which blocks nothing. The co-op saves already made are copied over, never lost.
 - Players extracting their level data again and shipping the ffmpeg libraries are fine (#184).
 - #8: one controller worked as far as the owner remembers; the second controller is still open.
-- The playtest and with it v0.2.0 are postponed, no date. Jak 2 is worked on before the release, on
+- 2026-12-30: prepare v0.2.0 as a public **beta** now (Linux, Windows marked untested), without waiting for the playtest: whole
+  suite, dry run, notes; publishing needs a separate final OK. Before that it was postponed. Jak 2 is worked on before the release, on
   `jak2-coop`; a Jak 1 problem found later goes first.
 - Jak 2: in this repository on its own branch; its decisions are in its note.
 
@@ -79,10 +80,12 @@ row (56-67). Tools README's campaign list names them all.
 
 ## Open pull requests
 
-- None open. #240 (`coop/11-package-findings`, merged 2026-12-30; #11: co-op mark in a new game's first save, P1/P2 labels make room for subtitles): **changes
-  game code**, the package from `b2139364e` lacks it. Found by playing that package in a normal start (TESTING.md, result 21).
-  A Jak 2 branch fixes two shared pad bugs in `input_manager.cpp` (pads replugged while co-op is off stay dead; two pads of
-  the same model claim one port): take its commits over after the review, then a new C++ build and package.
+- `coop/controller-fixes`: the shared pad fixes of Jak 2's #241 (two pads of one model each get a port; pads replugged with
+  co-op off keep their player). **Changes C++**: `tip/` and the package need the new binaries. New scenario `pad-same-model`
+  (2 of 4 checks fail on the old `gk`); 68 pad, menu and save checks, compat and goalc-test (1695) pass.
+- #240 (`coop/11-package-findings`, merged 2026-12-30; #11: co-op mark in a new game's first save, P1/P2 labels make room for
+  subtitles): **changes game code**, the package from `b2139364e` lacks it. Found by playing that package in a normal start
+  (TESTING.md, result 21).
 - #237 (`coop/180-autopilot-special`, merged 2026-12-30; #180 part 3: snakes, driller lurkers, bullies; #29: the touching list overflowed in the
   jungle, now 64 pairs; a crash after a restart or warp while a level was linking, `unload!` now clears `linking`):
   changes game code, packaged from `b2139364e` on 2026-12-30. Whole suite on its first commit:
