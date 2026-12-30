@@ -784,7 +784,7 @@
       (b!
         (or (not *target*)
             (and (handle->process (-> self arrow))
-                 (let ((f0-1 (vector-vector-xz-distance (-> self begin-pos) (-> *target* control trans))))
+                 (let ((f0-1 (vector-vector-xz-distance (-> self begin-pos) (coop-pos-near-xz (-> self begin-pos))))) ;; og:preserve-this coop
                    (< 32768.0 f0-1)
                    )
                  )

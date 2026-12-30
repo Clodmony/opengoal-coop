@@ -2634,7 +2634,7 @@
                           (play-speech arg1 47)
                           (play-speech arg1 48)
                           )
-                        (when (or (>= (-> (target-pos 0) x) 5207572.5)
+                        (when (or (coop-either? (>= (-> (target-pos 0) x) 5207572.5)) ;; og:preserve-this coop
                                   (>= (-> (the-as process-focusable s3-0) root trans x) 5120000.0)
                                   (>= (-> (the-as process-focusable s4-0) root trans x) 5120000.0)
                                   (>= (-> (the-as process-focusable s5-0) root trans x) 5120000.0)

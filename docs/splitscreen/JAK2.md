@@ -155,6 +155,10 @@ hangs when a player is killed in the first two seconds after a restart, before t
 **Test order:** `solo` first after a boot, `saves` last, `lift` before `mission_rules`. That one leaves missions open which
 load another version of the sewer shaft, so the lift is unloaded during the ride, also without co-op.
 
+**Mission goals:** a goal to reach a point counts either player, in the city and outside (`coop-pos-near`, or `coop-either?` where the
+nearest player is not the one who counts: leaving an area, or being ahead of a companion). Staying near someone needs one player,
+being too far away needs both. Test: `goals`.
+
 **Collision contacts:** both players share one touching list. It holds 64 pairs of shapes and 128 primitive contacts, up from 32 and
 64 (in Jak 1 the old size overflowed with two players and dropped attacks; not seen in Jak 2). When full it logs
 `touching-list::get-shapes-entry() failed!` and drops the new touch.
@@ -167,8 +171,7 @@ skipped when all 128 are alive. The city's traffic hash (253 places) was checked
 
 ## Known gaps
 
-- A goal a mission measures itself (`target-pos` in update hooks, such as Keira's delivery point) counts only player 1's
-  position. Other grabs than scenes (doors, lifts, talks) hold only the player they grab.
+- Other grabs than scenes (doors, lifts, talks) hold only the player they grab.
 - No on-screen text for the passenger seat; the passenger sits like a driver.
 - Both players share the Dark Jak skin textures: a view shows both with its own player's skin. The dive bomb's slow
   motion also slows the partner; camera settings of the hoverboard and giant Dark Jak apply to both cameras.

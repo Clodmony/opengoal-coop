@@ -444,7 +444,7 @@
     (send-event *traffic-manager* 'set-target-level 1.0)
     (until (or v1-7 (coop-piloting?)) ;; og:preserve-this coop
       (suspend)
-      (set! v1-7 (< (square 122880.0) (vector-vector-distance-squared (-> self begin-pos) (target-pos 0))))
+      (set! v1-7 (the-as symbol (coop-either? (< (square 122880.0) (vector-vector-distance-squared (-> self begin-pos) (target-pos 0)))))) ;; og:preserve-this coop
       )
     (set-setting! 'airlock #f 0.0 0)
     (set-time! (-> self start-time))
