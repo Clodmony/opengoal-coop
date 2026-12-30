@@ -11,7 +11,7 @@ This note is about Jak 1 and what both games share (tools, release, lessons). **
 `HANDOFF-JAK2.md` on `jak2-coop` (`git show origin/jak2-coop:HANDOFF-JAK2.md`). Rewrite the one of the
 game you worked on.
 
-Last updated 2026-12-30 (two crash/touch fixes in `coop/180-autopilot-special`, whole suite run, not packaged yet; Jak 1 waits for the owner's playtest).
+Last updated 2026-12-30 (dropped touches and a crash fixed, #237; Jak 1 waits for the owner's playtest).
 
 ## Upstream sync (2026-12-28, #184)
 
@@ -79,7 +79,7 @@ row (56-67). Tools README's campaign list names them all.
 
 ## Open pull requests
 
-- `coop/180-autopilot-special` (#180 part 3: snakes, driller lurkers, bullies; #29: the touching list overflowed in the
+- None open. #237 (`coop/180-autopilot-special`, merged 2026-12-30; #180 part 3: snakes, driller lurkers, bullies; #29: the touching list overflowed in the
   jungle, now 64 pairs; a crash after a restart or warp while a level was linking, `unload!` now clears `linking`):
   **changes game code**, so the package from `cd21de5a8` is out of date after the merge. Whole suite on its first commit:
   1572 of 1581 game checks; the failed scenarios passed when repeated on the second commit (107 of 107), as did compat
