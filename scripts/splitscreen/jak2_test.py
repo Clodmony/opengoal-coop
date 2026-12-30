@@ -1969,7 +1969,93 @@ def test_moves(pads):
     ev("(begin (set! (-> *pc-settings* coop-friendly-fire?) #t) 0)")
 
 
-CAM_FIELDS = ("fov", "string-min-length", "string-max-length", "string-min-height", "string-max-height", "string-camera-ceiling",
+def eye_slots():
+    """[(owner, type of the process, black eyes)] of the eye control slots 0 to 3: -1 and "none" without a process"""
+    text = ev("""(dotimes (i 4) (let* ((e (-> *eye-control-arrays* data 0 data i)) (p (handle->process (-> e process))))
+      (format #t "@E ~D ~D ~A ~D~%" i (if p (coop-owner-player p) -1) (if p (-> p type symbol) 'none)
+        (if (and (= (-> e left pupil-scale) 2.0) (= (-> e right pupil-scale) 2.0)) 1 0))))""")
+    return [(int(o), t, b == "1" and t != "none") for _, o, t, b in sorted(re.findall(r"@E (\d) (-?\d+) (\S+) (\d)", text))]
+
+
+def test_eyes(pads):
+    """Each Jak and Daxter has an eye slot of their own, and only a dark Jak's eyes are black (read from the slots, not from pictures)."""
+    def dark(me):
+        return ev(f'(format #t "@K ~D~%" (if (focus-test? (coop-player-target {me - 1}) dark) 1 0))').count("@K 1") == 1
+
+    def turn(me):
+        standing(10, me)
+        ev(f"(let ((prev (coop-switch-context {me - 1}))) (set! (-> *game-info* eco-pill-dark) 100.0) (coop-switch-context prev) 0)")
+        for _ in range(3):
+            pads[me - 1].button("l2", True)
+            end = time.monotonic() + 3
+            while time.monotonic() < end and not dark(me):
+                time.sleep(0.2)
+            pads[me - 1].button("l2", False)
+            if dark(me):
+                break
+        standing(10, me)
+        ev(f"""(let ((p (coop-player-target {me - 1}))) (when (focus-test? p dark)
+          (set! (-> (the-as fact-info-target (-> p fact)) darkjak-effect-time) (seconds 900))) 0)""")
+        time.sleep(0.5)
+
+    def back(me):
+        ev(f"(begin (set! (-> (the-as fact-info-target (-> (coop-player-target {me - 1}) fact)) darkjak-effect-time) 0) 0)")
+        end = time.monotonic() + 15
+        while time.monotonic() < end and dark(me):
+            time.sleep(0.3)
+        standing(10, me)
+        time.sleep(1)
+
+    def protect():
+        """A dead Jak is not dark any more. The second invulnerability does not make them flicker, so their eyes keep moving."""
+        ev("(begin (dotimes (i 2) (target-timed-invulnerable (seconds 600) (coop-player-target i) 2)) 0)")
+
+    def both(name, black1, black2):
+        want = [(0, "target", black1), (0, "sidekick", False), (1, "target", black2), (1, "sidekick", False)]
+        got = eye_slots()
+        check(f"{name}: each Jak and Daxter has their own eyes, black only for a dark Jak", got == want, got)
+
+    go("atoll-start")
+    ev("(begin (coop-stop) (logior! (-> *game-info* features) (game-feature darkjak)) (coop-start) 0)")
+    standing(12, 1, 2)
+    protect()
+    time.sleep(1)
+    both("nobody dark", False, False)
+    turn(1)
+    both("player 1 dark", True, False)
+    back(1)
+    turn(2)
+    both("player 2 dark", False, True)
+    turn(1)
+    both("both dark", True, True)
+    back(1)
+    back(2)
+    both("both back to normal", False, False)
+
+    turn(2)
+    ev("(begin (coop-stop) 0)")
+    time.sleep(1.5)
+    got = eye_slots()
+    check("co-op stops while player 2 is dark: player 1 keeps their eyes, player 2's slots are empty",
+          got == [(0, "target", False), (0, "sidekick", False), (-1, "none", False), (-1, "none", False)], got)
+    ev("(begin (coop-start) 0)")
+    standing(12, 1, 2)
+    protect()
+    time.sleep(1)
+    both("co-op starts again", False, False)
+
+    turn(1)
+    ev("(begin (target-timed-invulnerable-off (coop-player-target 1) 0) 0)")
+    kill(2, "generic")
+    time.sleep(1)
+    standing(12, 1, 2)
+    time.sleep(1)
+    both("player 2 comes back while player 1 is dark", True, False)
+    back(1)
+    ev("(begin (dotimes (i 2) (target-timed-invulnerable-off (coop-player-target i) 0)) 0)")
+
+
+CAM_FIELDS = ("fov","string-min-length", "string-max-length", "string-min-height", "string-max-height", "string-camera-ceiling",
               "gun-max-height", "string-spline-max-move", "string-spline-accel", "string-spline-max-move-player",
               "string-spline-accel-player", "matrix-blend-max-angle", "matrix-blend-max-partial", "target-height", "head-offset",
               "foot-offset", "extra-follow-height")
