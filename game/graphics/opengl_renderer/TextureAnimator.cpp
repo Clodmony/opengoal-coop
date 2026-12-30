@@ -819,9 +819,39 @@ void TextureAnimator::add_to_clut_blender_group(int idx,
 }
 
 TextureAnimator::~TextureAnimator() {
+  // og:preserve-this coop
+  for (const auto& blender : m_player2_skin) {
+    GLuint texture = blender.texture();
+    glDeleteTextures(1, &texture);
+  }
   glDeleteVertexArrays(1, &m_vao);
   glDeleteBuffers(1, &m_vertex_buffer);
   glDeleteTextures(1, &m_dummy_texture);
+}
+
+// og:preserve-this coop: append runtime slots after the extracted ones. The normal animation
+// updates only the original slots, and each blender skips uploads when its weights are unchanged.
+const std::vector<int>* TextureAnimator::prepare_player2_skin(float morph) {
+  const auto& group = m_clut_blender_groups.at(m_darkjak_clut_blender_idx);
+  if (group.blenders.front().morph() == morph) {
+    return nullptr;
+  }
+  if (m_player2_skin.empty()) {
+    m_player2_skin.reserve(group.blenders.size());
+    m_player2_slots.resize(m_public_output_slots.size());  // zero means keep the original slot
+    for (size_t i = 0; i < group.blenders.size(); ++i) {
+      GLuint texture;
+      glGenTextures(1, &texture);  // leave the fixed-size texture pool to the original animations
+      m_player2_skin.emplace_back(group.blenders[i], texture);
+      m_player2_slots.at(group.outputs[i]) = static_cast<int>(m_public_output_slots.size());
+      m_public_output_slots.push_back(texture);
+    }
+  }
+  const float weights[] = {1.f - morph, morph};
+  for (auto& blender : m_player2_skin) {
+    blender.run(weights);
+  }
+  return &m_player2_slots;
 }
 
 GLuint TextureAnimator::get_by_slot(int idx) {

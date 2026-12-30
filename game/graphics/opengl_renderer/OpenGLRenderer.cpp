@@ -146,7 +146,8 @@ OpenGLRenderer::OpenGLRenderer(std::shared_ptr<TexturePool> texture_pool,
       ASSERT(false);
   }
 
-  m_merc2 = std::make_shared<Merc2>(m_render_state.shaders, anim_slot_array());
+  // og:preserve-this coop: Merc2 also prepares the second Jak's skin on demand.
+  m_merc2 = std::make_shared<Merc2>(m_render_state.shaders, m_texture_animator.get());
   m_generic2 = std::make_shared<Generic2>(m_render_state.shaders);
 
   // initialize all renderers

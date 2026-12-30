@@ -1273,17 +1273,12 @@
 (defun coop-finish-player2-view ()
   "The end of player 2's group of buckets. Called by display-frame-finish after player 1's texture
    uploads: the pool keeps track of what is in vram, so the uploads are made in the order they run."
-  (let ((frame (-> *display* frames (-> *display* on-screen)))
-        (p1 (coop-player-target 0))
-        )
+  (let ((frame (-> *display* frames (-> *display* on-screen))))
     (with-coop-player2-group frame
-      ;; shortcut: both players share the skin textures, so a view shows both with its own player's Dark Jak
-      ;; skin, until the renderer has a second set
-      (if *target* (set-darkjak-texture-morph! (-> *target* darkjak-interp)))
+      ;; og:preserve-this coop: both views upload player 1's skin. Merc selects player 2's per model.
       (upload-textures *texture-pool*)
       (end-normal-buckets)
       )
-    (if p1 (set-darkjak-texture-morph! (-> p1 darkjak-interp)))
     )
   (none)
   )

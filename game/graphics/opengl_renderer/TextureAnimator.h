@@ -77,6 +77,15 @@ class ClutBlender {
   GLuint texture() const { return m_texture; }
   bool at_default() const { return m_current_weights[0] == 1.f && m_current_weights[1] == 0.f; }
 
+  // og:preserve-this coop: share only the source data. The new texture needs its own first upload.
+  ClutBlender(const ClutBlender& src, GLuint texture)
+      : m_dest(src.m_dest),
+        m_cluts(src.m_cluts),
+        m_current_weights{},
+        m_texture(texture),
+        m_temp_rgba(src.m_temp_rgba.size()) {}
+  float morph() const { return m_current_weights[1]; }
+
   int w() const { return m_dest->w; }
   int h() const { return m_dest->h; }
   GpuTexture* pool_gpu_tex = nullptr;
@@ -367,6 +376,7 @@ class TextureAnimator {
   GLuint get_by_slot(int idx);
   void draw_debug_window();
   const std::vector<GLuint>* slots() { return &m_public_output_slots; }
+  const std::vector<int>* prepare_player2_skin(float morph);  // og:preserve-this coop
   void clear_stale_textures(u64 frame_idx);
 
  private:
@@ -492,6 +502,9 @@ class TextureAnimator {
     bool move_to_pool = false;
   };
   std::vector<ClutBlenderGroup> m_clut_blender_groups;
+  // og:preserve-this coop: only allocated when the two Jak 2 players have different skins.
+  std::vector<ClutBlender> m_player2_skin;
+  std::vector<int> m_player2_slots;
 
   int m_darkjak_clut_blender_idx = -1;
   int m_jakb_prison_clut_blender_idx = -1;
