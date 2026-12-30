@@ -1992,7 +1992,25 @@ def test_swap(pads):
     check("swap: not with a pad missing, player 1 keeps theirs", ports(pads[0]) == [1], ports(pads[0]))
     pads[1] = Pad(2)
     time.sleep(1.5)
-    replug(0)  # as open_pads left them: player 1's pad connected last, so it has port 0 without co-op
+    replug(0)
+    # both pads are plugged in again while co-op is off: they are there at once, without a button press
+    ev("(begin (coop-stop) 0)")
+    time.sleep(1)
+    for i in (0, 1):
+        pads[i].close()
+        time.sleep(1.5)
+        pads[i] = None
+    for i in (1, 0):  # as open_pads does: player 1's pad connects last, so it has port 0 without co-op
+        pads[i] = Pad(i + 1)
+        time.sleep(1.5)
+    ev("(begin (coop-start) 0)")
+    time.sleep(2)
+    bits = ev('(format #t "@B ~D ~D~%" (logand 4 (pc-coop-slot-status 0)) (logand 4 (pc-coop-slot-status 1)))')
+    check("replug with co-op off: both ports are connected", "@B 4 4" in bits, bits)
+    for p in pads:
+        wake(p)
+    check("replug with co-op off: each pad drives one player", sorted(owners()) == [[1], [2]], owners())
+    ev("(begin (pc-coop-auto-assign!) 0)")  # which pad got which slot is open: back to the start for the next checks
 
 
 def test_friendly_fire(pads):

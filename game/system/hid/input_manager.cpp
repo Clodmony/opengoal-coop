@@ -158,13 +158,13 @@ void InputManager::refresh_device_list() {
       for (const auto& controller : m_available_controllers) {
         m_coop_controllers.push_back({controller->get_sdl_instance_id(), controller->get_guid()});
       }
+      // Claims follow the pads with co-op off too, else a replugged pad is already "known" and never
+      // refills its slot. The mapping only applies with co-op on.
+      if (m_coop_slots.on_controllers_changed(m_coop_controllers)) {
+        lg::info("[coop] controller assignment changed after hotplug");
+      }
       if (m_coop_enabled) {
-        if (m_coop_slots.on_controllers_changed(m_coop_controllers)) {
-          lg::info("[coop] controller assignment changed after hotplug");
-        }
         coop_apply_mapping();
-      } else {
-        m_coop_slots.note_controllers(m_coop_controllers);
       }
     }
   }
