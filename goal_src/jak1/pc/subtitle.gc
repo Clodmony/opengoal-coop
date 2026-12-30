@@ -572,6 +572,7 @@
       ;; og:preserve-this coop: on split-screen frames the subtitle goes to the view of the player who
       ;; hears it (coop-subtitle-views): only the bucket group is switched, the player context stays
       (let ((views (coop-subtitle-views)))
+        (set! *coop-subtitle-views* (if (and (-> self want-subtitle) (subtitle? (-> self hint-subtitle?))) views 0))
         (if (zero? views)
           (subtitle-post-draw)
           (let* ((frame (-> *display* frames (-> *display* on-screen) frame))
