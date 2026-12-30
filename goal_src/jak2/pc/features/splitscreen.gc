@@ -1494,6 +1494,14 @@
 (defun coop-start ()
   "Start local co-op: install the kernel hooks and spawn player 2 beside player 1."
   (when (and (not (coop-active?)) *target* *camera*)
+    ;; og:preserve-this coop: joining during a solo dive releases only rates still set by that dive.
+    (when (and (-> *target* state) (= (-> *target* state name) 'target-darkjak-bomb0) (-> *target* darkjak clock-on))
+      (let ((rate (-> *target* darkjak clock-pos)))
+        (if (= (-> *display* target-clock clock-ratio) rate) (update-rates! (-> *display* target-clock) 1.0))
+        (if (= (-> *display* entity-clock clock-ratio) rate) (update-rates! (-> *display* entity-clock) 1.0))
+        (if (= (-> *display* bg-clock clock-ratio) rate) (update-rates! (-> *display* bg-clock) 1.0))
+        )
+      )
     (coop-init-p2-context)
     (set! (-> *coop-p2-target-pool* mask) (-> *target-pool* mask))
     (set! (-> *coop-p2-camera-pool* mask) (-> *camera-pool* mask))
