@@ -1786,6 +1786,48 @@ def test_moves(pads):
     ev("(begin (set! (-> *pc-settings* coop-friendly-fire?) #t) 0)")
 
 
+def test_lightning(pads):
+    """Both players' Dark Jak lightning at once: it fires over many frames, so each needs a list of victims of its own."""
+    ev("(begin (set! (-> *pc-settings* coop-friendly-fire?) #f) 0)")
+    go("atoll-start")
+    ev("""(begin (coop-stop) (logclear! (-> *game-info* features) (game-feature gun)) (logior! (-> *game-info* features) (game-feature darkjak darkjak-bomb1))
+      (coop-start) 0)""")
+    time.sleep(6)
+    ev("""(dotimes (i 2) (let ((prev (coop-switch-context i))) (set! (-> *game-info* eco-pill-dark) 100.0) (coop-switch-context prev)))""")
+    # every shot goes through this function: note its list, per player, and the time
+    ev("(define *shot-list* (new 'global 'array 'int32 2))")
+    ev("(define *shot-time* (new 'global 'array 'int64 4))")
+    ev("(dotimes (i 2) (set! (-> *shot-list* i) 0) (set! (-> *shot-time* i) 0) (set! (-> *shot-time* (+ i 2)) 0))")
+    ev("(define *shot-real* target-bomb1-fire-shot)")
+    ev("""(set! target-bomb1-fire-shot (lambda :behavior target ((a (pointer handle)) (b int) (c int) (d int)) (let ((i (the-as int *coop-player*)))
+      (set! (-> *shot-list* i) (the-as int a)) (if (zero? (-> *shot-time* i)) (set! (-> *shot-time* i) (current-time)))
+      (set! (-> *shot-time* (+ i 2)) (current-time))) (*shot-real* a b c d) (none)))""")
+    try:
+        for pad in pads:
+            pad.button("l2", True)
+        time.sleep(1.2)
+        for pad in pads:
+            pad.button("l2", False)
+        time.sleep(2)
+        for pad in pads:
+            pad.button("l1", True)
+        time.sleep(0.4)
+        for pad in pads:
+            press(pad, "square")
+        time.sleep(3)
+    finally:
+        for pad in pads:
+            pad.neutral()
+            pad.button("l1", False)
+        ev("(set! target-bomb1-fire-shot *shot-real*)")
+    out = ev("""(format #t "@L ~D ~D ~D ~D ~D ~D~%" (-> *shot-list* 0) (-> *shot-list* 1) (-> *shot-time* 0) (-> *shot-time* 1) (-> *shot-time* 2) (-> *shot-time* 3))""")
+    m = re.search("@L" + r" (-?\d+)" * 6, out)
+    a, b, start1, start2, end1, end2 = map(int, m.groups()) if m else (0,) * 6
+    check("both players' lightning runs at the same time", a and b and start1 < end2 and start2 < end1, out)
+    check("each player's lightning has its own victims", a and b and a != b, out)
+    ev("(begin (logior! (-> *game-info* features) (game-feature gun)) (set! (-> *pc-settings* coop-friendly-fire?) #t) 0)")
+
+
 def test_menu(pads):
     """Options > Game Options > Miscellaneous > Local co-op: the last choice counts, once the menu is closed."""
     def tap(*buttons):

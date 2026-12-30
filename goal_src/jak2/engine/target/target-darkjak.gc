@@ -1621,6 +1621,10 @@
                 )
               )
             )
+        ;; og:preserve-this coop: player 2 needs a separate list while both attacks suspend between shots.
+        (when (nonzero? *coop-player*)
+          (set! sv-60 (new 'static 'array handle 128))
+          )
         (set! (-> sv-56 r)
               (if (and (focus-test? self dark)
                        (and (nonzero? (-> self darkjak)) (logtest? (-> self darkjak stage) (darkjak-stage giant)))

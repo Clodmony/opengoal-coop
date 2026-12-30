@@ -339,7 +339,7 @@
 
 
 (deftype rigid-body-queue (structure)
-  ((count  int8)
+  ((count  uint8) ;; og:preserve-this coop: a full queue must represent 128.
    (array  handle  128 :offset   8)
    )
   (:methods
