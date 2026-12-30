@@ -9,7 +9,7 @@
   jak2_test.py quit
 
 Needs cc, nm, build/game/gk, build/goalc/goalc and the Jak 2 data in this worktree. Logs, settings and pictures go to
-build/jak2-test/<instance>/, so two instances can test at once (boot one after the other). Instances use the
+build/jak2-test/<instance>/ (the game's HOME is home/ in there), so two instances can test at once (boot one after the other). Instances use the
 ports and pad ids of the Jak 1 test tools' instances: never use the same number in both at once. One game with its compiler needs about 4 GB of memory.
 """
 import getpass, glob, os, re, shutil, signal, socket, subprocess, sys, time
@@ -86,6 +86,7 @@ def serve():
     if os.path.exists(settings):  # the game writes it; test games stay out of the Discord status
         text = open(settings).read()
         open(settings, "w").write(text.replace("(discord-rpc? #t)", "(discord-rpc? #f)"))
+    os.makedirs(f"{RUN}/home", exist_ok=True)
     env = dict(os.environ, SDL_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT=f"0x045e/0x{PRODUCT:04x}")
     screen = ["gamescope", "--backend", "headless", "-W", "1920", "-H", "1080", "-r", "60", "--"]
     for n in ("gk", "goalc"):
@@ -117,7 +118,9 @@ def serve():
             if line == "boot":
                 stop(gk, signal.SIGKILL)
                 open(PAD_CMDS, "w").close()
-                gk = start("gk", screen + pad_env() + ["./build/game/gk", "--proj-path", ROOT, "-v", "--game", "jak2", "--port",
+                # its own home: every start writes a Discord .desktop entry with its path there
+                home = [f"HOME={RUN}/home", f"XDG_DATA_HOME={RUN}/home/.local/share"]
+                gk = start("gk", screen + pad_env() + home + ["./build/game/gk", "--proj-path", ROOT, "-v", "--game", "jak2", "--port",
                                            str(GK_PORT), "--config-path", f"{RUN}/config", "--", "-boot", "-fakeiso",
                                            "-debug"], stdin=subprocess.DEVNULL)
             else:
