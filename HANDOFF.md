@@ -11,7 +11,7 @@ This note is about Jak 1 and what both games share (tools, release, lessons). **
 `HANDOFF-JAK2.md` on `jak2-coop` (`git show origin/jak2-coop:HANDOFF-JAK2.md`). Rewrite the one of the
 game you worked on.
 
-Last updated 2026-12-30 (controller fixes, #245; the v0.2.0 beta is being prepared).
+Last updated 2026-12-30 (the v0.2.0 beta is out; the autopilot beats enemies that need eco, #180).
 
 ## Upstream sync (2026-12-28, #184)
 
@@ -47,8 +47,8 @@ Owner decisions:
   together shows a small co-op mark, which blocks nothing. The co-op saves already made are copied over, never lost.
 - Players extracting their level data again and shipping the ffmpeg libraries are fine (#184).
 - #8: one controller worked as far as the owner remembers; the second controller is still open.
-- 2026-12-30: prepare v0.2.0 as a public **beta** now (Linux, Windows marked untested), without waiting for the playtest: whole
-  suite, dry run, notes; publishing needs a separate final OK. Before that it was postponed. Jak 2 is worked on before the release, on
+- 2026-12-30: v0.2.0 published as a public **beta** (Linux, Windows marked untested), without waiting for the playtest. Every
+  release needs its own final OK. After it: an entry in the Co-op Anything directory, text shown to the owner first. Jak 2 is worked on before the release, on
   `jak2-coop`; a Jak 1 problem found later goes first.
 - Jak 2: in this repository on its own branch; its decisions are in its note.
 
@@ -172,8 +172,7 @@ on a detached HEAD at `origin/jak1-coop`, then
 
 ## Next
 
-1. **v0.2.0 as a public beta** (owner 2026-12-30): whole suite on `25d2722a0`, a dry run of `cut-release`, notes, then the
-   owner's final OK before publishing. The notes should name the Visual C++ Redistributable for Windows.
+1. **Reports on the v0.2.0 beta** (published 2026-12-30 from `19eeae99f`): look at new issues first, Windows above all (#3).
 2. **The owner plays the package** (no date) (`builds/jak1-coop.tar.gz` in the tools checkout, from `25d2722a0`, with #240
    and #245; its predecessor was played in a normal start on 2026-12-30, not through the launcher's own window; older
    packages in dated folders). One session can cover #163 (sky black? which view, time of day), #11 (non-debug
@@ -185,8 +184,9 @@ on a detached HEAD at `origin/jak1-coop`, then
    on Sentinel Beach, in Forbidden Jungle, on Misty Island and Geyser Rock (scenarios `autopilot-beach`, `-fights`,
    `-west`, `-apart`, `-jungle`, `-misty`, `-geyser`;
    the harness README says how it works). Next: routes in other areas (the owner's recording, or
-   `demo/ground_route.py`: it measures the ground and finds a walk), then the rest of part 3: snakes, driller lurkers and bullies are done (`autopilot-snake`, `-driller`, `-bully`), enemies
-   that need eco or a shot (gnawers, puffers, quicksand lurkers) and bosses are not. A recording goes through
+   `demo/ground_route.py`: it measures the ground and finds a walk), then the rest of part 3: snakes, driller lurkers and bullies are done (`autopilot-snake`, `-driller`, `-bully`), and so are
+   gnawers, puffers and quicksand lurkers (`autopilot-gnawer`, `-puffer`, `-quicksand`); bosses are not. `autopilot-bully` is
+   flaky (3 of 5): the follower walks the leader's knock-back trail into the dark eco. A recording goes through
    `demo/route.py <log> -o ...`. Develop with a scratch copy of `autopilot.gc`; after a change to its types
    `restart_compiler`, or the old code keeps running without a clear error.
    Boggy Swamp: no route yet. On foot from `swamp-start` only the west side is reachable, to about (283, -1923); rat

@@ -10,7 +10,7 @@ This is an unofficial fork of [OpenGOAL](https://github.com/open-goal/jak-projec
 ## Download and install
 
 1. Install the official Jak 1 in the OpenGOAL Launcher.
-2. Download the archive for your system from the [latest release](https://github.com/Clodmony/opengoal-coop/releases/latest) and rename it to `jak1-coop.tar.gz` (Linux; macOS up to v0.1.1, newer releases have no macOS version) or `jak1-coop.zip` (Windows).
+2. Download the archive for your system from the [latest release](https://github.com/Clodmony/opengoal-coop/releases/latest) and rename it to `jak1-coop.tar.gz` (Linux) or `jak1-coop.zip` (Windows; if it does not start, install Microsoft's Visual C++ Redistributable x64). It is a beta; there is no macOS version since v0.2.0.
 3. In the launcher: Jak 1 > Features > Mods > **Add from File**, then pick the renamed file. The launcher builds the mod from your game files (about as long as a Jak 1 install).
 4. Start the mod from the mods list. Its settings and saves are separate from your normal Jak 1.
 
