@@ -553,7 +553,7 @@ def test_passenger(pads):
 def test_own_cars(pads):
     """Two empty cars, one player at each: both get into their own (the carc outbids the cara for the prompt)."""
     cars = ["(the-as vehicle (ppointer->process *coop-own-a*))", "(the-as vehicle (ppointer->process *coop-own-b*))"]
-    for kinds, order in ((("cara", "carc"), (2, 1)), (("carc", "cara"), (1, 2))):
+    for kinds, order in ((("cara", "carc"), (1, 2)), (("carc", "cara"), (2, 1))):  # the cara's player presses first
         go("ctysluma-start")
         for name, car, ahead in zip(("*coop-own-a*", "*coop-own-b*"), kinds, (0, 12)):
             ev(f"""(let ((p (new 'static 'traffic-object-spawn-params)) (c (-> (coop-player-target 0) control)))
