@@ -1089,12 +1089,6 @@ def game_runs():
     return "@UP" in ev('(format #t "@UP~%")', 5)
 
 
-def drop_mission(manager):
-    """Without its fail screen, which would ask to try again when a test goes somewhere else"""
-    ev(f"""(let ((m (process-by-name "{manager}" *active-pool*)) (f (get-proc *fail-mission-control*)))
-      (if m (deactivate m)) (if f (deactivate f)) 0)""")
-
-
 def test_race_first(_pads):
     """The first race after its code was loaded starts with co-op on. The game crashed in the harbor's race."""
     import jak2_missions as missions
@@ -1103,7 +1097,9 @@ def test_race_first(_pads):
     time.sleep(5)
     ok = game_runs()
     check("the city race starts with co-op on", ok and missions.watch(25)[1]["settled"], f"(the game runs: {ok})")
-    drop_mission("city-burning-bush-race-port-resolution")
+    if ok:  # an open mission fails when a test goes somewhere else, and asks to try again
+        ev("(begin (task-node-close! (game-task-node city-burning-bush-race-port-resolution)) 0)")
+        missions.watch(25, 3)
 
 
 def test_race_early(_pads):
@@ -1129,7 +1125,6 @@ def test_race_early(_pads):
         check(f"a race ends in its first frame, {'co-op' if coop else 'alone'}", ok and reached, f"(reached {reached}, the game runs: {ok})")
         if not ok:
             break
-        drop_mission("stadium-race-class3-race")
 
 
 def test_races(pads):
