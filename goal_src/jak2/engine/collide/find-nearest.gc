@@ -274,7 +274,12 @@
                             )
                            (else
                              (if (< (vector-dot s0-0 (-> gp-0 rot-base)) (cos (-> gp-0 rot-range)))
-                                 (return (the-as basic #f))
+                                 ;; og:preserve-this coop: every actor is alive with co-op, so a crate is nearly always
+                                 ;; behind the player in a crowded place: skip it. The game alone gives up the search.
+                                 (if (coop-active?)
+                                     (goto cfg-89)
+                                     (return (the-as basic #f))
+                                     )
                                  )
                              )
                            )
