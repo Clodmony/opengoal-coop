@@ -249,6 +249,12 @@
 
 (define *coop-race* (new 'static 'coop-race))
 
+;; og:preserve-this coop: nobody's yet. A mission asks for the racers, and a race can end, before initialize-race-state has run.
+(set! (-> *coop-race* racer 1) -1)
+(dotimes (i 10)
+  (set! (-> *coop-race* hud i) (the-as handle #f))
+  )
+
 (defun coop-race-two? ()
   "Do both players have a racer?"
   (and (coop-active?) (>= (-> *coop-race* racer 1) 0))
