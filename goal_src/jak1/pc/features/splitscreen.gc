@@ -899,7 +899,9 @@
 
 (defun coop-racer-respawn-point ((idx int) (pos vector) (quat quaternion))
   "Where player idx respawns after dying on a vehicle: a flut flut rider at the pad they got on at,
-   a zoomer rider at their own last checkpoint. Returns the name of the place."
+   a zoomer rider at their own last checkpoint, or on the pad next to it: they get on there
+   (coop-racer-remount), and from the checkpoint they slid up to 30 m to it with the camera behind.
+   Returns the name of the place."
   (let ((pad (the-as process-drawable (handle->process (-> *coop-racer* pad)))))
     (cond
       ((and pad (= (-> pad type symbol) 'flutflut))
@@ -910,6 +912,11 @@
        (let ((cp (coop-racer-checkpoint idx)))
          (set! (-> pos quad) (-> cp trans quad))
          (quaternion-copy! quat (-> cp quat))
+         (when (= (-> *coop-racer* died-racing idx) 'racer)
+           (let ((near (the-as process-drawable (coop-racer-pad-near (-> cp trans) (meters 30) 'racer))))
+             (when near
+               (set! (-> pos quad) (-> near root trans quad))
+               (quaternion-copy! quat (-> near root quat)))))
          (coop-wants-checkpoint idx cp)
          (-> cp name))))))
 

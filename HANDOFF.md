@@ -178,7 +178,8 @@ on a detached HEAD at `origin/jak1-coop`, then
 
 1. **Reports on the v0.2.1 beta** (published 2026-12-31 from `0d8ff9b38`): look at new issues first, Windows above all (#3).
    New since v0.2.0: player 2's camera overhead below sea level (#269), the crash when both die next to a closed eco
-   door, and player 2 on foot when co-op starts while player 1 rides (#278; TESTING 75, 77, 78). No game code has changed since.
+   door, and player 2 on foot when co-op starts while player 1 rides (#278; TESTING 75, 77, 78). Changed since, not in a release or package yet: after a
+   zoomer death near a pad the rider comes back on the pad, the camera with them (TESTING 78).
    The README's download badge counts all releases, which are Jak 1 only so far:
    split it per game when Jak 2 gets its first release.
 2. **The owner plays the package** (no date) (`builds/jak1-coop.tar.gz` in the tools checkout, from `0d8ff9b38`, the code of
