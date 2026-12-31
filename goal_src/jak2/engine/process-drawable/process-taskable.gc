@@ -157,7 +157,7 @@
              (go-virtual hide)
              )
          )
-        ((or (not *target*) *scene-player*)
+        ((or (not *target*) *scene-player* (coop-restart-pending?)) ;; og:preserve-this coop
          )
         ((not (-> self will-talk))
          (if (>= (- (-> *display* game-clock frame-counter) (-> self last-talk)) (seconds 5))

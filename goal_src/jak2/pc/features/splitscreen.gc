@@ -873,6 +873,14 @@
   (none)
   )
 
+(defun coop-restart-pending? ()
+  "A failed mission has killed its player and has not started again yet. The partner is only held and still counts as
+   someone to talk to: a scene that began now would outlive the restart, and player 1 would come back inside it."
+  (let ((tgt (if (coop-active?) (coop-player-target (coop-mission-player)) (the-as target #f))))
+    (the-as symbol (and tgt (focus-test? tgt dead) (= (-> tgt attack-info mode) 'bot)))
+    )
+  )
+
 (defun coop-hold-update ()
   "Once per frame: a scene, which grabs only player 1, and a failed mission, which grabs or kills only the
    player it counts on, hold the partner too and give them back when they are over. The partner of a player in a section
