@@ -174,7 +174,8 @@ on a detached HEAD at `origin/jak1-coop`, then
 ## Next
 
 1. **Reports on the v0.2.0 beta** (published 2026-12-30 from `19eeae99f`): look at new issues first, Windows above all (#3).
-   #248 (docs, eco enemies), #249 (README, downloads) and #253 (two bosses) are merged. The README's download badge counts all releases, which are Jak 1 only so far:
+   #248 (docs, eco enemies), #249 (README, downloads), #253 and #257 (the bosses) are merged.
+   A worker adds walks in Spider Cave, Lost Precursor City and the Citadel (`spec-j1-area-walks.md` in the workers' scratch folder). The README's download badge counts all releases, which are Jak 1 only so far:
    split it per game when Jak 2 gets its first release.
 2. **The owner plays the package** (no date) (`builds/jak1-coop.tar.gz` in the tools checkout, from `25d2722a0`, with #240
    and #245; its predecessor was played in a normal start on 2026-12-30, not through the launcher's own window; older
