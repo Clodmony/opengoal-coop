@@ -2102,7 +2102,7 @@ def test_mission_rules(pads):
 def test_scene_skip(pads):
     """Triangle on either pad skips a scene. Both are held meanwhile, and player 2 follows where the scene moves player 1."""
     for me, pad in ((1, pads[0]), (2, pads[1])):
-        for scene, moves in (("wascity-gun-intro", False), ("wascity-leaper-race-intro", True)):
+        for scene, moves in (("wascity-gun-intro", False), ("wascity-pre-game-intro", True)):
             both("wascityb-gungame")
             ev("(begin (set! (-> (coop-player-target 1) fact health) 5.0) 0)")
             time.sleep(0.5)

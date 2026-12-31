@@ -153,8 +153,46 @@ def close(task, pads):
     return not problems, "; ".join(problems)
 
 
+def meter():
+    """The highest use of a frame's drawing buffer in KB since the last call, and the free global memory in KB. A process
+    in the game looks at every frame: the worst one follows a restart and lasts a moment."""
+    form = """(begin
+      (when (not (handle->process *test-meter*))
+        (set! *test-meter* (ppointer->handle (process-spawn-function process (lambda :behavior process ()
+          (loop (let ((b (-> *display* frames (-> *display* last-screen) global-buf)))
+              (set! *test-peak* (max *test-peak* (the-as int (&- (-> b base) (the-as uint (-> b data))))))) (suspend)) (none))
+          :name "test-meter" :to *display-pool*))))
+      (format #t "@B ~D ~D~%" (/ *test-peak* 1024) (/ (&- (-> global top) (the-as uint (-> global current))) 1024))
+      (set! *test-peak* 0) 0)"""
+    if "@DEF #t" not in t.ev("(format #t \"@DEF ~A~%\" (if (nonzero? (-> '*test-meter* value)) #t #f))"):
+        t.ev("(define *test-peak* 0)")
+        t.ev("(define *test-meter* (the-as handle #f))")
+    found = re.search(r"@B (\d+) (\d+)", t.ev(form))
+    return (int(found[1]), int(found[2])) if found else (0, 0)
+
+
+def check(task, pads, result):
+    meter()
+    try:
+        jak2_check(task, pads, result)
+    finally:
+        peak, free = meter()
+        if peak:
+            result["buffer KB"] = (True, f"{peak} KB drawing buffer at most, {free} KB global memory free")
+            print(f"     {task}: {result['buffer KB'][1]}", flush=True)
+
+
+def write_table(results):
+    """As in Jak 2, with the drawing buffer's peak per mission"""
+    jak2_write_table({task: {k: v for k, v in r.items() if k != "buffer KB"} for task, r in results.items()})
+    use = {task: r["buffer KB"][1] for task, r in results.items() if "buffer KB" in r}
+    with open(m.TABLE, "a") as f:
+        f.write("\nDrawing buffer:\n\n" + "".join(f"- {task}: {text}\n" for task, text in use.items()))
+
+
 # the functions of jak2_missions.py look these up in their own module
-jak2_lone_death, m_pads = m.lone_death, None
+jak2_lone_death, jak2_check, jak2_write_table, m_pads = m.lone_death, m.check, m.write_table, None
+m.check, m.write_table = check, write_table
 m.TABLE = os.path.join(t.RUN, "missions.md")
 m.STATUS, m.TASKS = STATUS, parse_tasks()
 m.MAIN = [name for name, task in m.TASKS.items() if task["continue"] and "bbush" not in name and "for-fun" not in name]
@@ -180,7 +218,7 @@ def main(cmd, args):
             print(f"started {args[0]}: {describe(start(args[0]))}")
         elif cmd == "check":
             results = {args[0]: {}}
-            m.check(args[0], pads, results[args[0]])
+            check(args[0], pads, results[args[0]])
         else:
             results = m.sweep(args or m.MAIN, pads)
     except (CouldNotStart, Crashed, KeyError) as e:  # KeyError: a player went missing in the middle of a step
