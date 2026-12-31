@@ -371,6 +371,12 @@ bool Tie3::set_up_common_data_from_dma(DmaFollower& dma, SharedRenderState* rend
  * Does common setup for all category, but only renderers default_category.
  */
 void Tie3::render(DmaFollower& dma, SharedRenderState* render_state, ScopedProfilerNode& prof) {
+  // og:preserve-this coop: both views have the same frame index. If the second setup bucket
+  // is empty, its later categories must not reuse the first camera's visibility and matrices.
+  if (render_state->version == GameVersion::Jak3 &&
+      m_common_data.frame_idx == render_state->frame_idx) {
+    m_common_data.frame_idx = -1;
+  }
   if (!m_enabled) {
     while (dma.current_tag_offset() != render_state->next_bucket) {
       dma.read_and_advance();
@@ -789,12 +795,16 @@ math::Vector4f vector_max(const math::Vector4f& v, float val) {
   return result;
 }
 
-void do_wind_math(u16 wind_idx,
-                  float* wind_vector_data,
-                  const Tie3::WindWork& wind_work,
-                  float stiffness,
-                  std::array<math::Vector4f, 4>& mat) {
+// og:preserve-this coop: only the projection below depends on the camera.
+math::Vector4f do_wind_math(u16 wind_idx,
+                             float* wind_vector_data,
+                             const Tie3::WindWork& wind_work,
+                             float stiffness,
+                             bool reuse) {
   float* my_vector = wind_vector_data + (4 * wind_idx);
+  if (reuse && !wind_work.paused) {
+    return math::Vector4f(my_vector[0], 0.f, my_vector[1], 0.f);
+  }
   const auto& work_vector = wind_work.wind_array[(wind_work.wind_time + wind_idx) & 63];
   constexpr float cx = 0.5;
   constexpr float cy = 100.0;
@@ -850,19 +860,22 @@ void do_wind_math(u16 wind_idx,
   // vmulw.xyzw vf27, vf27, vf15
   vf27 *= stiffness;
 
-  // vmulax.yw acc, vf0, vf0
-  // vmulay.xz acc, vf27, vf10
-  // vmadd.xyzw vf10, vf1, vf10
-  mat[0].x() += vf27.x() * mat[0].y();
-  mat[0].z() += vf27.z() * mat[0].y();
-
-  // qmfc2.i s2, vf27
+  // og:preserve-this coop
   if (!wind_work.paused) {
     my_vector[0] = vf27.x();
     my_vector[1] = vf27.z();
     my_vector[2] = vf18.x();
     my_vector[3] = vf18.z();
   }
+  return vf27;
+}
+
+static void apply_wind(const math::Vector4f& vf27, std::array<math::Vector4f, 4>& mat) {
+  // vmulax.yw acc, vf0, vf0
+  // vmulay.xz acc, vf27, vf10
+  // vmadd.xyzw vf10, vf1, vf10
+  mat[0].x() += vf27.x() * mat[0].y();
+  mat[0].z() += vf27.z() * mat[0].y();
 
   // vmulax.yw acc, vf0, vf0
   // vmulay.xz acc, vf27, vf11
@@ -902,6 +915,10 @@ void Tie3::render_tree_wind(int idx,
     cam[i] = cam_bad[i];
   }
 
+  // og:preserve-this coop: matrices include this view's camera, but the wind is shared.
+  const bool reuse_wind = render_state->version == GameVersion::Jak3 &&
+                          tree.wind_frame == render_state->frame_idx;
+  tree.wind_frame = render_state->frame_idx;
   for (size_t inst_id = 0; inst_id < tree.instance_info->size(); inst_id++) {
     auto& info = tree.instance_info->operator[](inst_id);
     auto& out = tree.wind_matrix_cache[inst_id];
@@ -909,8 +926,10 @@ void Tie3::render_tree_wind(int idx,
     auto mat = info.matrix;
 
     ASSERT(info.wind_idx * 4 <= m_wind_vectors.size());
-    do_wind_math(info.wind_idx, m_wind_vectors.data(), m_wind_data,
-                 info.stiffness * m_wind_multiplier, mat);
+    // og:preserve-this coop
+    apply_wind(do_wind_math(info.wind_idx, m_wind_vectors.data(), m_wind_data,
+                            info.stiffness * m_wind_multiplier, reuse_wind),
+               mat);
 
     // vmulax.xyzw acc, vf20, vf10
     // vmadday.xyzw acc, vf21, vf10

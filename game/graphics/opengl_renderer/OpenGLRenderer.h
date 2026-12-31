@@ -12,6 +12,7 @@
 #include "game/graphics/opengl_renderer/MovieRenderer.h"
 #include "game/graphics/opengl_renderer/Profiler.h"
 #include "game/graphics/opengl_renderer/Shader.h"
+#include "game/graphics/opengl_renderer/SplitscreenLayout.h"  // og:preserve-this coop
 #include "game/graphics/opengl_renderer/TextureAnimator.h"
 #include "game/graphics/opengl_renderer/foreground/Generic2.h"
 #include "game/graphics/opengl_renderer/foreground/Merc2.h"
@@ -95,6 +96,7 @@ class OpenGLRenderer {
                              bool primary_view = true);
   int count_jak1_views(const DmaFollower& dma) const;
   int count_jak2_views(const DmaFollower& dma) const;
+  int count_jak3_views(const DmaFollower& dma) const;  // og:preserve-this coop
   void dispatch_split_views(DmaFollower& dma,
                                  ScopedProfilerNode& prof,
                                  const RenderOptions& settings,
@@ -103,7 +105,12 @@ class OpenGLRenderer {
                              ScopedProfilerNode& prof,
                              bool sync_after_buckets,
                              bool primary_view = true);
-  void dispatch_buckets_jak3(DmaFollower dma, ScopedProfilerNode& prof, bool sync_after_buckets);
+  // og:preserve-this coop
+  void dispatch_buckets_jak3(DmaFollower& dma,
+                             ScopedProfilerNode& prof,
+                             bool sync_after_buckets,
+                             bool primary_view = true,
+                             bool last_view = true);
   void dispatch_buckets_jakx(DmaFollower dma, ScopedProfilerNode& prof, bool sync_after_buckets);
 
   void do_pcrtc_effects(float alp,
@@ -185,6 +192,8 @@ class OpenGLRenderer {
   int m_frames_since_split = 0;
   // this frame's views are already resolved into resolve_buffer: pcrtc skips its resolve
   bool m_split_resolved = false;
+  // og:preserve-this coop: previous frame's rectangles for Jak 3 blur and menu captures.
+  std::array<splitscreen::Rect, splitscreen::kMaxViews> m_jak3_previous_views{};
 
   GLuint screen_vao = 0;  // vertex array object for a screen-space draw
   GLuint screen_vbo = 0;  // vertex buffer object for a screen-space draw

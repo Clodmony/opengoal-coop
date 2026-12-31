@@ -119,6 +119,7 @@ class Tie3 : public BucketRenderer {
     const tfrag3::PackedTimeOfDay* colors = nullptr;
     const tfrag3::BVH* vis = nullptr;
     const u32* index_data = nullptr;
+    u64 wind_frame = -1;  // og:preserve-this coop: integrate once, project for both Jak 3 views.
     std::vector<std::array<math::Vector4f, 4>> wind_matrix_cache;
     GLuint wind_vertex_index_buffer;
     std::vector<u32> wind_vertex_index_offsets;

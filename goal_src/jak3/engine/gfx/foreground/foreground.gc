@@ -1887,7 +1887,8 @@
   dma-buf
   )
 
-(defun foreground-draw ((dc draw-control) (dma-buf dma-buffer) (dist-in float))
+;; og:preserve-this coop
+(defun foreground-draw ((dc draw-control) (dma-buf dma-buffer) (dist-in float) (drawn-in-first-view? symbol))
   (local-vars (fg-work foreground-work) (a0-92 uint))
   (rlet ((vf1 :class vf)
          (vf2 :class vf)
@@ -2333,7 +2334,8 @@
                           )
                       )
                     (when (nonzero? (-> dc death-timer))
-                      (when (not (paused?))
+                      ;; og:preserve-this coop: advance in the first view that draws this character.
+                      (when (not (or drawn-in-first-view? (paused?)))
                         (+! (-> dc death-timer) -1)
                         (if (>= (the-as uint 1) (-> dc death-timer))
                             (send-event (-> dc process) 'death-end dc)

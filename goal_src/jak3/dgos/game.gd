@@ -365,6 +365,7 @@
   "subtitle3-h.o" ;; added
   "subtitle3.o" ;; added
   "main.o"
+  "splitscreen-view.o" ;; og:preserve-this coop
   "collide-cache.o"
   "collide-debug.o"
   "relocate.o"

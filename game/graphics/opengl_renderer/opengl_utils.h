@@ -2,6 +2,7 @@
 
 #include "common/math/Vector.h"
 
+#include "game/graphics/opengl_renderer/SplitscreenLayout.h"  // og:preserve-this coop
 #include "game/graphics/pipelines/opengl.h"
 
 struct SharedRenderState;
@@ -103,7 +104,8 @@ class FramebufferCopier {
   ~FramebufferCopier();
   FramebufferCopier(const FramebufferCopier&) = delete;
   FramebufferCopier& operator=(const FramebufferCopier&) = delete;
-  void copy_now(int render_fb_w, int render_fb_h, GLuint render_fb);
+  // og:preserve-this coop: an empty source rectangle means the entire framebuffer.
+  void copy_now(int render_fb_w, int render_fb_h, GLuint render_fb, splitscreen::Rect src = {});
   void copy_back_now(int render_fb_w, int render_fb_h, GLuint render_fb);
   u64 texture() const { return m_fbo_texture; }
   int width() const { return m_fbo_width; }
