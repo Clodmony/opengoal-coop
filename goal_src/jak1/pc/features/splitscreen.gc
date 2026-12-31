@@ -997,6 +997,9 @@
       (move-to-point! (-> self control) arg0)
       (rot->dir-targ! (-> self control))
       (set! (-> self control camera-pos quad) (-> self control trans quad))
+      ;; the camera stays above the shadow: until the first ground probe it was still at height 0, and in a
+      ;; level below that (Lost Precursor City) the camera started, and stayed, 40 m overhead
+      (set! (-> self control shadow-pos quad) (-> self control trans quad))
       ;; our own camera rig. We are a player 2 process, so this runs in player 2's context.
       (cam-start #f)
       (suspend)
@@ -1313,6 +1316,8 @@
           (move-to-point! (-> self control) pos)
           (rot->dir-targ! (-> self control))
           (set! (-> self control camera-pos quad) (-> self control trans quad))
+          ;; not where they died: the camera stays above the shadow (see target-coop-spawn)
+          (set! (-> self control shadow-pos quad) (-> self control trans quad))
           (set! (-> self control last-known-safe-ground quad) (-> pos quad))
           (coop-respawn-place-camera self cam-other cam-cp cam-offset)))
       ;; our own camera (we run in our own player context), started over from the combiner as a
