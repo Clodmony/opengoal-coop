@@ -4,7 +4,7 @@ The session note for Jak 2 co-op, on `jak2-coop`. Read it first when you work on
 every session. Jak 1, the release, the shared tools and the general lessons are in `HANDOFF.md` on `jak1-coop`; the
 copy of that file on this branch is old. Design, results and known gaps: `docs/splitscreen/JAK2.md`.
 
-Last updated 2026-12-30 (Dark Jak skin and eyes per player merged, new package; next: the owner plays it).
+Last updated 2026-12-31 (six fixes merged, harbor race crash among them; next: story missions step by step, final boss first).
 
 ## State
 
@@ -40,8 +40,13 @@ Last updated 2026-12-30 (Dark Jak skin and eyes per player merged, new package; 
 - Each Jak keeps his own Dark Jak skin in both views (#247, C++ renderer). Not tested:
   the transformation in motion, giant Dark Jak's skin, cutscenes, frame time, Jak 1 and Jak 3 with this renderer.
 - Each Jak and Daxter has his own eyes (#250, C++ renderer too). Whole list 359 of 360 checks.
-- In work: the passenger sits with hands in the lap (`Clodmony/j2-seat`, by Codex, not compiled yet; report in the workers' scratch
-  folder), and the test `moves`, which fails about 3 of 143 checks on any version (`Clodmony/j2-movestest`, cause not known yet).
+- Merged on 2026-12-31: steady `moves` test (#251), the passenger's pose (#252), a prompt for each player's own car (#254), the harbor
+  race (`city-burning-bush-race-port`) no longer crashes at its start with co-op on (#255), crowded places and street danger count
+  both players (#256), people walk around player 2 and jump shots lock on in crowds (#258). The whole list passed on the first
+  five together (403 checks); the tests around #258 ran on all six.
+- Six test games crashed on 2026-12-31, all from test scripts: keep processes by handle, never by address or ppointer.
+- Coverage of the 64 story missions: all start with two players, 25 have a test of some part of them, none was played from start
+  to finish by two people. No test for the final boss (`nest-boss`) yet.
 
 ## Owner decisions
 
@@ -56,10 +61,10 @@ Last updated 2026-12-30 (Dark Jak skin and eyes per player merged, new package; 
 ## Next
 
 1. The owner plays the package. Fix what that finds.
-2. Found by reading, not seen in play: the 256-actor hash may favour one player in crowds; the city's danger spheres.
+2. The 39 story missions without a test of their own, step by step with two players, the final boss first.
 3. Starting `title-start` from the compiler while the title menu is already up ends the game, also in older versions. Not
    seen in play.
-4. Later, small: the partner's Dark Jak skin colour (C++), a hint of who is player 1 and 2.
+4. Later, small: Dark Jak's lightning slows the world for both, a hint of who is player 1 and 2.
 
 ## Working on it
 
