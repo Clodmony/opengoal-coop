@@ -138,6 +138,8 @@
   )
 
 (define *vehicle-hud-chooser* (new 'static 'vehicle-hud-chooser))
+;; og:preserve-this coop: player 2's own, else only one player's car is picked and the other one gets no prompt
+(define *coop-vehicle-hud-chooser* (new 'static 'vehicle-hud-chooser))
 
 (define *pilot-edge-grab-info* (new 'static 'pilot-edge-grab-info))
 
@@ -416,8 +418,13 @@
                 )
               )
             (set! s3-0 (or s4-1 s3-0))
-            (when (and s3-0 (and (vehicle-hud-chooser-method-9 *vehicle-hud-chooser* (process->handle this) (-> s5-0 floats 3))
-                                 (can-display-query? this (the-as string #f) (/ 1.0 (-> s5-0 floats 3)))
+            (when (and s3-0 (and (vehicle-hud-chooser-method-9
+                                   (if (zero? *coop-player*) *vehicle-hud-chooser* *coop-vehicle-hud-chooser*) ;; og:preserve-this coop
+                                   (process->handle this)
+                                   (-> s5-0 floats 3)
+                                   )
+                                 ;; og:preserve-this coop: there is one query channel; player 2 does without it, in their own view
+                                 (or (= *coop-player* 1) (can-display-query? this (the-as string #f) (/ 1.0 (-> s5-0 floats 3))))
                                  )
                        (not (coop-partner-offers-seat?)) ;; og:preserve-this coop: the partner's vehicle goes first
                        )
