@@ -592,11 +592,15 @@
   ((pad        handle)       ;; the zoomer or flut flut pad the players got on at (a handle: in a structure, not a symbol)
    (left-pad   symbol 2)   ;; has each player moved away from the pad since they last got on
    (checkpoint continue-point 2)   ;; the last checkpoint each player drove past (where they respawn)
-   (died-racing symbol 2)))        ;; did each player's last death happen on a zoomer or flut flut
+   (died-racing symbol 2)          ;; did each player's last death happen on a zoomer or flut flut
+   (in-place   symbol 2)))        ;; is each player to get on the next zoomer where they stand, not on the pad
 
 (define *coop-racer* (new 'global 'coop-racer-state))
 
 (set! (-> *coop-racer* pad) (the-as handle #f))
+
+(dotimes (i 2)
+  (set! (-> *coop-racer* in-place i) #f))
 
 (set! (-> *coop-racer* left-pad 0) #f)
 
@@ -644,7 +648,9 @@
   (and (coop-vehicle-section?) (not (coop-flut-section?))))
 
 (defun coop-racer-note-mount ((tgt target))
-  (if tgt (set! (-> *coop-racer* left-pad (coop-process-player tgt)) #f))
+  (when tgt
+    (set! (-> *coop-racer* left-pad (coop-process-player tgt)) #f)
+    (set! (-> *coop-racer* in-place (coop-process-player tgt)) #f))
   (none))
 
 (defun coop-racer-may-get-off? ((proc process))
@@ -695,14 +701,14 @@
 
 (defun coop-racer-mount-other ((pad process) (mounted target))
   "A player got on a zoomer or flut flut at pad: the other player gets their own next to them, so
-   both ride at the same time."
-  (when (and (coop-active?) mounted)
+   both ride at the same time. Noted without co-op too: co-op may start during the ride."
+  (when mounted
     (set! (-> *coop-racer* pad) (process->handle pad))
     ;; a new zoomer section: both start from the game's checkpoint
     (set! (-> *coop-racer* checkpoint 0) (-> *game-info* current-continue))
     (set! (-> *coop-racer* checkpoint 1) (-> *game-info* current-continue))
     (coop-racer-note-mount mounted)
-    (let ((other (coop-other-player-target mounted)))
+    (let ((other (if (coop-active?) (coop-other-player-target mounted) (the-as target #f))))
       (when (and other (coop-player-in-play? other) (not (coop-player-riding? other)))
         (move-to-point! (-> other control) (coop-safe-position-near mounted (new 'stack-no-clear 'vector)))
         (coop-racer-note-mount other)
@@ -836,34 +842,43 @@
 
 (defun coop-racer-remount ((tgt target) (kind symbol))
   "After a spawn or a vehicle death, called from tgt's own code: tgt gets a vehicle of kind (racer or
-   flutflut, after a death on one), or with kind #f the vehicle the other player rides from the
-   section's pad, if any.
+   flutflut, after a death on one), or with kind #f the vehicle the other player rides, if any: a
+   zoomer beside them, not on the pad, where they may still be.
    Getting on moves the rider onto the pad it uses, so use the pad at the respawn point; with no pad
-   nearby a zoomer rider gets on where they stand, with no zoomer loaded at all they stay on foot. A
-   flut flut always needs a pad (its model is found through the pad's level), away from it the rider
-   gets on where they stand (coop-flut-mount-at-pad?).
+   nearby the rider gets on where they stand (coop-racer-mount-in-place?, coop-flut-mount-at-pad?). That
+   needs a pad too, however far: the model is found through its level. With no zoomer loaded at all they
+   stay on foot.
    (The spawn/respawn states don't take 'change-mode events, so this switches state directly.)"
   (let* ((other (coop-other-player-target tgt))
-         (section-pad (handle->process (-> *coop-racer* pad)))
          (want (cond
                  (kind kind)
-                 ((not (and section-pad (coop-player-riding? other))) #f)
+                 ((not (coop-player-riding? other)) #f)
                  ((coop-player-on-flut? other) 'flutflut)
-                 (else 'racer))))
+                 (else 'racer)))
+         (section-pad (handle->process (-> *coop-racer* pad))))
+    ;; the other player rides, but got on at no pad we know: a checkpoint in a zoomer section puts them
+    ;; on one (lava tube). The section is the one of the pad closest to them
+    (when (and want (not kind) (not (and section-pad (= (-> section-pad type symbol) want))))
+      (set! section-pad (coop-racer-pad-near (-> other control trans) (meters 100000) want))
+      (set! (-> *coop-racer* pad) (process->handle section-pad))
+      (set! (-> *coop-racer* checkpoint 0) (-> *game-info* current-continue))
+      (set! (-> *coop-racer* checkpoint 1) (-> *game-info* current-continue)))
     (when (and want (not (coop-player-riding? tgt)))
       (let* ((flut? (= want 'flutflut))
-             (pad (coop-racer-pad-near (-> tgt control trans) (if flut? (meters 8) (meters 30)) want)))
-        (when (and flut? (not pad))
-          (set! pad (if (and section-pad (= (-> section-pad type symbol) 'flutflut))
+             (pad (coop-racer-pad-near (-> tgt control trans) (if flut? (meters 8) (meters 30)) want))
+             (in-place (or (not pad) (not kind))))
+        (if (not pad)
+          (set! pad (if (and section-pad (= (-> section-pad type symbol) want))
                       section-pad
-                      (coop-racer-pad-near (-> tgt control trans) (meters 100000) 'flutflut))))
+                      (coop-racer-pad-near (-> tgt control trans) (meters 100000) want))))
         (cond
           ;; no zoomer in the loaded levels: the zoomer states went with their level
-          ((and (not flut?) (not pad) (not (coop-racer-pad-near (-> tgt control trans) (meters 100000) 'racer)))
+          ((and (not flut?) (not pad))
            (format 0 "[coop] player ~D stays on foot: no zoomer in the loaded levels~%" (+ (coop-process-player tgt) 1)))
           ((not flut?)
            (coop-racer-note-mount tgt)
-           (go-process tgt target-racing-start (if pad (process->handle pad) (the-as handle #f))))
+           (set! (-> *coop-racer* in-place (coop-process-player tgt)) in-place)
+           (go-process tgt target-racing-start (process->handle pad)))
           (pad
            (coop-racer-note-mount tgt)
            (go-process tgt target-flut-start (process->handle pad)))))))
@@ -873,6 +888,14 @@
   "Does tgt get onto the flut flut at pad (moving onto it), or where they stand? Only a co-op
    (re)spawn more than 8 m from the pad gets on where they stand."
   (or (not (coop-active?)) (>= (meters 8) (vector-vector-distance (-> tgt control trans) (-> pad root trans)))))
+
+(defun coop-racer-mount-in-place? ((tgt target))
+  "Does tgt, getting on a zoomer, get on where they stand (coop-racer-remount) instead of moving onto the
+   pad? Asked once per ride."
+  (let* ((idx (coop-process-player tgt))
+         (in-place (and (coop-active?) (-> *coop-racer* in-place idx))))
+    (set! (-> *coop-racer* in-place idx) #f)
+    in-place))
 
 (defun coop-racer-respawn-point ((idx int) (pos vector) (quat quaternion))
   "Where player idx respawns after dying on a vehicle: a flut flut rider at the pad they got on at,

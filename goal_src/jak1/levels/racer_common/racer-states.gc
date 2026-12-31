@@ -780,13 +780,20 @@
           (set! (-> self control unknown-uint20) (the-as uint (-> self control draw-offset y)))
           (let* ((s3-0 (handle->process arg0))
                  (s4-1 (if (and (nonzero? s3-0) (type-type? (-> s3-0 type) process-drawable)) (the-as racer s3-0))))
-            (when s4-1
-              (set! (-> s5-0 quad) (-> s4-1 root trans quad))
-              (quaternion-copy! (-> self control unknown-quaternion03) (-> s4-1 root quat))
-              (send-event s4-1 'trans (-> self racer bike-trans))
-              (quaternion-copy! (the-as quaternion (-> self racer bike-quat)) (-> s4-1 root quat))
-              (set! (-> self racer bike-scale quad) (-> s4-1 root scale quad))
-              (set! (-> self control did-move-to-pole-or-max-jump-height) (the-as int (-> self racer bike-trans y)))))
+            (cond
+              ;; og:preserve-this coop: a co-op (re)spawn away from the pad gets on where the rider stands
+              ((and s4-1 (coop-racer-mount-in-place? self))
+               (set! (-> self racer bike-trans quad) (-> self control trans quad))
+               (quaternion-copy! (the-as quaternion (-> self racer bike-quat)) (-> self control quat))
+               (set! (-> self racer bike-scale quad) (-> self control scale quad))
+               (set! (-> self control did-move-to-pole-or-max-jump-height) (the-as int (-> self racer bike-trans y))))
+              (s4-1
+               (set! (-> s5-0 quad) (-> s4-1 root trans quad))
+               (quaternion-copy! (-> self control unknown-quaternion03) (-> s4-1 root quat))
+               (send-event s4-1 'trans (-> self racer bike-trans))
+               (quaternion-copy! (the-as quaternion (-> self racer bike-quat)) (-> s4-1 root quat))
+               (set! (-> self racer bike-scale quad) (-> s4-1 root scale quad))
+               (set! (-> self control did-move-to-pole-or-max-jump-height) (the-as int (-> self racer bike-trans y))))))
           (set! (-> self control unknown-vector102 quad) (-> gp-0 quad))
           (set! (-> self control unknown-vector103 quad) (-> s5-0 quad))))
       (let ((s5-1 #f)

@@ -486,6 +486,12 @@
   :trans
     (behavior ()
       (load-level-subtitle-files 0)
+      ;; og:preserve-this coop: a hint removed by a checkpoint reload before its first frame (a closed eco
+      ;; door starts one every frame) never ran its :exit and left the pointer on whatever process got its
+      ;; memory next: reading that crashed the game after both players died, and no new hint could start
+      (when *hint-semaphore*
+        (let ((hint (ppointer->process *hint-semaphore*)))
+          (if (not (and hint (= (-> hint type) level-hint))) (set! *hint-semaphore* (the-as (pointer level-hint) #f)))))
       ;; reset params
       (set! (-> self want-subtitle) (the subtitle-keyframe #f))
       (set! (-> self hint-subtitle?) #f)
