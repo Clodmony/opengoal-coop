@@ -3525,7 +3525,7 @@ def test_third_missions(pads):
         kill(i, "endlessfall")
     time.sleep(3)
     m.watch(20, pads=pads)
-    judge = lambda: "@#t" in ev("""(begin (define *test-judge* #f) (iterate-process-tree *active-pool* (lambda ((o process)) (if (and (type? o judge) (-> o next-state) (!= (-> o next-state name) 'wait)) (set! *test-judge* #t)) #t) *null-kernel-context*) (format #t "@~A~%" *test-judge*))""")  # noqa: E731
+    judge = lambda: "@#t" in ev("""(begin (define *test-judged* #f) (iterate-process-tree *active-pool* (lambda ((o process)) (if (and (type? o judge) (-> o next-state) (!= (-> o next-state name) 'wait)) (set! *test-judged* #t)) #t) *null-kernel-context*) (format #t "@~A~%" *test-judged*))""")  # noqa: E731
     time.sleep(6)
     m.protect()
     put((1, 70, -12, -530), (2, 60, -12, -530))
