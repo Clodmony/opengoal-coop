@@ -24,6 +24,12 @@
 
 (define *resetter-control* (new 'static 'resetter-control :handle-init-hack #f))
 
+;; og:preserve-this coop
+(defun coop-mission-failing? ()
+  "Has a mission failed, until it starts again or is given up?"
+  (if (handle->process (-> *resetter-control* process)) #t #f)
+  )
+
 (defmethod print ((this resetter-spec))
   (format
     #t
@@ -2403,20 +2409,17 @@
     (case (-> self params message)
       (((resetter-message mission-fail) (resetter-message mission-retry))
        (until #f
-         (when (or (and (logtest? (-> self params flags) (resetter-flag auto-reset))
+         (when (or (coop-cpad-take? confirm) ;; og:preserve-this coop
+                   (and (logtest? (-> self params flags) (resetter-flag auto-reset))
                         (>= (- (-> *display* real-clock frame-counter) (-> self grabbed-time))
                             (the-as time-frame (-> self params reset-delay))
                             )
                         )
-                   (or (cpad-pressed? 0 confirm)
-                       (and (kiosk?)
-                            (>= (- (-> *display* real-clock frame-counter) (-> self start-time)) (seconds 60))
-                            (>= (- (-> *display* real-clock frame-counter) (-> *cpad-list* cpads 0 real-change-time)) (seconds 60))
-                            )
-                       )
+                   (and (kiosk?)
+                        (>= (- (-> *display* real-clock frame-counter) (-> self start-time)) (seconds 60))
+                        (>= (- (-> *display* real-clock frame-counter) (-> *cpad-list* cpads 0 real-change-time)) (seconds 60))
+                        )
                    )
-           (logclear! (-> *cpad-list* cpads 0 button0-abs 0) (pad-buttons confirm))
-           (logclear! (-> *cpad-list* cpads 0 button0-rel 0) (pad-buttons confirm))
            (if (= (-> self params message) (resetter-message mission-retry))
                (set! (-> self retry?) #t)
                )
@@ -2430,10 +2433,8 @@
        )
       (((resetter-message mission-fail-or-retry))
        (until #f
-         (when (cpad-pressed? 0 confirm)
+         (when (coop-cpad-take? confirm) ;; og:preserve-this coop
            (sound-play "mission-retry")
-           (logclear! (-> *cpad-list* cpads 0 button0-abs 0) (pad-buttons confirm))
-           (logclear! (-> *cpad-list* cpads 0 button0-rel 0) (pad-buttons confirm))
            (set! (-> self retry?) #t)
            (cond
              ((not *target*)
@@ -2448,7 +2449,7 @@
            (persist-with-delay *setting-control* 'fail (seconds 10) 'bg-a 'abs 1.0 0)
            (go-virtual resetting)
            )
-         (let ((v1-147 (when (cpad-pressed? 0 triangle)
+         (let ((v1-147 (when (coop-cpad-take? triangle) ;; og:preserve-this coop
                          (sound-play "mission-quit")
                          #t
                          )
@@ -2460,8 +2461,6 @@
                           (>= (- (-> *display* real-clock frame-counter) (-> *cpad-list* cpads 0 real-change-time)) (seconds 60))
                           )
                      )
-             (logclear! (-> *cpad-list* cpads 0 button0-abs 0) (pad-buttons triangle))
-             (logclear! (-> *cpad-list* cpads 0 button0-rel 0) (pad-buttons triangle))
              (set! (-> self retry?) #f)
              (cond
                ((not *target*)
@@ -2888,7 +2887,8 @@
     (let ((v1-3 (handle->process (-> this hud-timer))))
       (if (and *target* (not v1-3))
           (set! (-> this hud-timer)
-                (ppointer->handle (process-spawn hud-timer :init hud-init-by-other :name "hud-timer" :to *target*))
+                (ppointer->handle (process-spawn hud-timer :init hud-init-by-other :name "hud-timer"
+                                                 :to (if (coop-active?) this *target*))) ;; og:preserve-this coop: it outlives a player
                 )
           )
       )

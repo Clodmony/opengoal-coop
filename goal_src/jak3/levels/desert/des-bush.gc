@@ -635,7 +635,8 @@
          (let ((v1-8 (handle->process (-> this hud-timer))))
            (if (and *target* (not v1-8))
                (set! (-> this hud-timer)
-                     (ppointer->handle (process-spawn hud-timer :init hud-init-by-other :name "hud-timer" :to *target*))
+                     (ppointer->handle (process-spawn hud-timer :init hud-init-by-other :name "hud-timer"
+                                                       :to (if (coop-active?) this *target*))) ;; og:preserve-this coop: it outlives a player
                      )
                )
            )

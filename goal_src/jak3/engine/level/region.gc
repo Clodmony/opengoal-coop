@@ -481,6 +481,7 @@
 ;; og:preserve-this coop
 (define-extern coop-region-script (function pair region pair))
 (define-extern coop-region-partner (function none))
+(define-extern coop-region-player (function int))
 
 (defun region-tree-execute ((arg0 symbol) (arg1 vector) (arg2 vector))
   (let ((sv-32 (vector-average! (new 'stack-no-clear 'vector) arg1 arg2)))
@@ -598,6 +599,7 @@
   )
 
 (defun region-execute ()
+  (let ((coop-prev (coop-switch-context (coop-region-player)))) ;; og:preserve-this coop: the player in a section for one is the one who moves
   (vector-copy! (-> *level* camera-pos 1) (-> *level* camera-pos 0))
   (set! (-> *level* camera-pos 0 quad) (-> (camera-pos) quad))
   (vector-copy! (-> *level* target-pos 1) (-> *level* target-pos 0))
@@ -606,6 +608,8 @@
     (region-tree-execute 'camera (-> *level* camera-pos 1) (-> *level* camera-pos 0))
     (region-tree-execute 'target (-> *level* target-pos 1) (-> *level* target-pos 0))
     (if (coop-active?) (coop-region-partner)) ;; og:preserve-this coop
+    )
+    (coop-switch-context coop-prev) ;; og:preserve-this coop
     )
   0
   (none)

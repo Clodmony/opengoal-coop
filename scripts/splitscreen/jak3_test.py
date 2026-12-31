@@ -1981,6 +1981,196 @@ def test_use(pads):
     check("train: both arrive", used("air-train-1")[3] == 0 and len(s) == 2 and abs(s[1][1][0] - before[1][1][0]) > 200 and abs(s[1][1][0] - s[2][1][0]) < 20, (before, s))
 
 
+def mission():
+    """What the running mission, its failure, the scene and the players do"""
+    text = ev("""(let ((c (-> *task-manager-engine* alive-list next0)) (f (get-resetter *resetter-control*)))
+      (format #t "@M ~A" (if (!= c (-> *task-manager-engine* alive-list-end)) (-> (the-as process (-> (the-as connection c) param1)) state name) #f))
+      (format #t " ~A ~A ~A" (if f (-> f state name) #f) *master-mode* (if *scene-player* (-> *scene-player* 0 state name) #f))
+      (format #t " ~D ~D ~D" (-> *game-info* total-deaths) (-> *game-info* total-trys) (-> *coop* views))
+      (dotimes (i 2) (let ((p (coop-player-target i))) (format #t " ~A" (cond ((not p) 'gone) ((focus-test? p dead) 'dead)
+        ((focus-test? p grabbed) 'held) (else 'free))))) (format #t " ~D~%" (-> *coop-hold* solo)))""")
+    keys = ("manager", "fail", "mode", "scene", "deaths", "tries", "views", "p1", "p2", "solo")
+    return dict(zip(keys, (re.search(r"@M (.*)", text) or ["", ""])[1].split()))
+
+
+def until(limit, ok):
+    """The mission as soon as ok(mission), or after `limit` seconds"""
+    end = time.monotonic() + limit
+    while True:
+        m = mission()
+        if (m and ok(m)) or time.monotonic() > end:
+            return m
+        time.sleep(0.1)
+
+
+def play(task):
+    """Start a mission as the debug menu does, both players at its checkpoint"""
+    import jak3_missions
+    jak3_missions.start(task)
+    m = until(5, lambda m: m["manager"] == "active")
+    check(f"{task} runs", m.get("manager") == "active", m)
+
+
+def gap(s):
+    return dist({1: s[1]}, {1: s[2]}, 1) if len(s) == 2 else -1
+
+
+def test_mission_rules(pads):
+    """One dead: the mission goes on. Both dead, or failed for another reason: it starts again once, with both."""
+    asks, tells = "wascity-gungame", "forest-kill-plants"  # fails with the question to try again; with a message only
+
+    def event(what):
+        ev(f"""(begin (send-event (the-as process (-> (the-as connection (-> *task-manager-engine* alive-list next0)) param1)) '{what}) 0)""")
+
+    def pid():
+        return int(re.search(r"@I (\d+)", ev('(let ((p (coop-player-target 0))) (format #t "@I ~D~%" (if p (-> p pid) 0)))'))[1])
+
+    def again(what, before, limit=12):
+        """The mission has started again: once, both are free, beside each other"""
+        seen, end = [], time.monotonic() + limit
+        while time.monotonic() < end:
+            if (now := pid()) not in (0, before, *seen):
+                seen.append(now)
+            m = mission()
+            if seen and m["fail"] == "#f" and m["p1"] == m["p2"] == "free":
+                break
+            time.sleep(0.1)
+        s = standing(5, 1, 2)
+        time.sleep(1)
+        m, now = mission(), pid()
+        check(f"{what}: starts again once, both together", seen == [now] and m["fail"] == "#f" and 0 <= gap(s) < 3, f"({gap(s):.1f} m apart, {m})")
+        check(f"{what}: settings back", settings()[:5] == NORMAL, settings())
+
+    timer = """(let* ((m (the-as task-manager (-> (the-as connection (-> *task-manager-engine* alive-list next0)) param1)))
+      (h (handle->process (-> m hud-timer)))) (format #t "@T ~D ~D ~D~%" (if h (-> h pid) 0) (if h (coop-owner-player h) 9) (-> m start-time)))"""
+    play("mine-blow")
+    time.sleep(1)
+    a = re.search(r"@T (\d+) (-?\d) (\d+)", ev(timer)).groups()
+    for me in (1, 2):
+        before = mission()
+        kill(me, "generic")
+        time.sleep(0.6)
+        m = mission()
+        check(f"player {me} dies: the mission goes on", (m["manager"], m["fail"], m[f"p{me}"], m[f"p{3 - me}"]) == ("active", "#f", "dead", "free"), m)
+        standing(8, 1, 2)
+        m = mission()
+        check(f"player {me} is back: the mission still runs", (m["manager"], m["p1"], m["p2"]) == ("active", "free", "free") and
+              (m["deaths"], m["tries"]) == (before["deaths"], before["tries"]), m)
+    b = re.search(r"@T (\d+) (-?\d) (\d+)", ev(timer)).groups()
+    check("the mission's timer is the same one, in player 1's view", a == b and a[0] != "0" and a[1] == "-1", f"{a} -> {b}")
+
+    play(asks)
+    before = pid()
+    kill(1, "generic")
+    time.sleep(0.5)
+    kill(2, "generic")
+    m = until(12, lambda m: m["mode"] == "freeze" or m["fail"] == "idle")
+    time.sleep(1)
+    press(pads[1], "cross")
+    again("both dead, retry with pad 2", before)
+
+    for pad, name in enumerate(("cross", "triangle")):
+        play(asks)
+        before = pid()
+        event("fail")
+        m = until(4, lambda m: m["mode"] == "freeze")
+        check("failed: both are held, one view", (m["p1"], m["p2"], m["mode"], m["views"]) == ("held", "held", "freeze", "1"), m)
+        press(pads[1 - pad], name)  # pad 2 tries again, pad 1 gives up
+        again(f"failed, {name} on pad {2 - pad}", before)
+    play(asks)
+    before = pid()
+    event("fail")
+    until(4, lambda m: m["mode"] == "freeze")
+    press(pads[1], "triangle")
+    again("given up with pad 2", before)
+
+    play(tells)
+    before = pid()
+    event("fail")
+    m = until(4, lambda m: m["p2"] == "held")
+    check("failed without a question: player 2 is held", (m["p1"], m["p2"]) == ("dead", "held"), m)
+    again("failed without a question", before)
+
+    play(tells)
+    kill(1, "generic")
+    time.sleep(0.5)
+    before = pid()
+    event("fail")
+    again("failed while player 1 dies alone", before, 14)
+
+
+def test_scene_skip(pads):
+    """Triangle on either pad skips a scene. Both are held meanwhile, and player 2 follows where the scene moves player 1."""
+    for me, pad in ((1, pads[0]), (2, pads[1])):
+        for scene, moves in (("wascity-gun-intro", False), ("wascity-leaper-race-intro", True)):
+            both("wascityb-gungame")
+            ev("(begin (set! (-> (coop-player-target 1) fact health) 5.0) 0)")
+            time.sleep(0.5)
+            a = state()
+            ev(f"""(begin (process-spawn scene-player :init scene-player-init "{scene}" #t #f :name "scene-player") 0)""")
+            m = until(25, lambda m: m["scene"] == "play-anim" and m["p2"] == "held")
+            check(f"{scene}: both are held, one view", (m["scene"], m["p1"], m["p2"], m["views"]) == ("play-anim", "held", "held", "1"), m)
+            time.sleep(1.5)
+            press(pad, "triangle")
+            m = until(12, lambda m: m["scene"] == "#f" and m["p1"] == m["p2"] == "free")
+            standing(8, 1, 2)
+            time.sleep(1)
+            b = standing(5, 1, 2)
+            check(f"{scene}, pad {me} skips it: both are free", (m["scene"], m["p1"], m["p2"]) == ("#f", "free", "free"), m)
+            if moves:
+                check(f"{scene}: player 2 follows", dist(a, b, 1) > 30 and 0 <= gap(b) < 10, f"(moved {dist(a, b, 1):.1f} m, {gap(b):.1f} m apart)")
+            else:
+                check(f"{scene}: both are where they were", 0 <= dist(a, b, 1) < 1 and 0 <= dist(a, b, 2) < 1, f"({dist(a, b, 1):.1f} m, {dist(a, b, 2):.1f} m)")
+                seen = ev("""(format #t "@D ~A ~f~%" (logtest? (-> (coop-player-target 1) draw status) (draw-control-status no-draw))
+                  (-> (coop-player-target 1) fact health))""")
+                check(f"{scene}: player 2 is visible again, with their health", "@D #f 5.0000" in seen, seen.split("\n")[0])
+
+
+def test_one_player(pads):
+    """A section for one player (Daxter): the partner waits out of play at their side, is beside them at the end, and a death starts both again."""
+    def end(player):
+        ev(f"(begin (send-event (coop-player-target {player - 1}) 'end-mode 'indax) 0)")
+
+    def begin(player):
+        ev(f"(begin (send-event (coop-player-target {player - 1}) 'change-mode 'indax #f #f) 0)")
+        return until(4, lambda m: m["solo"] == str(player - 1) and m[f"p{3 - player}"] == "held")
+
+    import jak3_missions
+    jak3_missions.start("factory-assault")
+    if mission()["solo"] != "-1":
+        end(int(mission()["solo"]) + 1)
+        until(4, lambda m: m["solo"] == "-1")
+    for me in (1, 2):
+        other = 3 - me
+        m = begin(me)
+        check(f"player {me} is Daxter: the partner is held", m["solo"] == str(me - 1) and m[f"p{other}"] == "held", m)
+        time.sleep(1)
+        a = state()
+        pads[me - 1].stick("l", 0.0, 1.0)
+        time.sleep(1)
+        pads[me - 1].neutral()
+        time.sleep(0.5)
+        b = state()
+        hidden = "@D #t" in ev(f'(format #t "@D ~A~%" (logtest? (-> (coop-player-target {other - 1}) draw status) (draw-control-status no-draw)))')
+        check(f"player {me} is Daxter: the partner is hidden and comes along", hidden and dist(a, b, me) > 1 and 0 <= gap(b) < 1,
+              f"(walked {dist(a, b, me):.1f} m, {gap(b):.1f} m apart, hidden {hidden})")
+        end(me)
+        m = until(5, lambda m: m["solo"] == "-1" and m["p1"] == m["p2"] == "free")
+        s = standing(4, 1, 2)
+        check(f"player {me} is Jak again: both are free, together", (m["p1"], m["p2"]) == ("free", "free") and 0 <= gap(s) < 3, f"({gap(s):.1f} m apart, {m})")
+    begin(2)
+    time.sleep(1)
+    seen = {1: set(), 2: set()}
+    kill(2, "generic")
+    limit = time.monotonic() + 15
+    while time.monotonic() < limit:
+        for i, pid in re.findall(r"@I (\d) (\d+)", ev('(dotimes (i 2) (let ((p (coop-player-target i))) (if p (format #t "@I ~D ~D~%" (+ i 1) (-> p pid)))))')):
+            seen[int(i)].add(pid)
+        time.sleep(0.2)
+    s = state()
+    check("Daxter dies as player 2: both start again once", len(seen[1]) == 2 and len(s) == 2 and 0 <= gap(s) < 5, f"({seen}, {gap(s):.1f} m apart)")
+
+
 TESTS = {k[5:]: v for k, v in globals().items() if k.startswith("test_")}
 
 

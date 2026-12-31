@@ -106,7 +106,8 @@
     ((logtest? (-> this flags) (task-arrow-flags taf0))
      (if (and (not (handle->process (-> this hud-dist))) *target*)
          (set! (-> this hud-dist)
-               (ppointer->handle (process-spawn hud-progress :init hud-init-by-other :name "hud-progress" :to *target*))
+               (ppointer->handle (process-spawn hud-progress :init hud-init-by-other :name "hud-progress"
+                                                :to (if (coop-active?) this *target*))) ;; og:preserve-this coop: it outlives a player
                )
          )
      (let ((s5-1 (get-trail-for-connection *minimap* (-> this minimap) #f)))
