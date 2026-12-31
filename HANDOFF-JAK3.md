@@ -4,7 +4,7 @@ The session note for Jak 3 co-op, on `jak3-coop`. Read it first when you work on
 Findings, design and plan: `docs/splitscreen/JAK3.md`. Shared tools, builds and lessons: `HANDOFF.md` on `jak1-coop`; the design this one
 follows: `docs/splitscreen/JAK2.md` and `HANDOFF-JAK2.md`.
 
-Last updated 2026-12-31 (free roam merged, own skins and eyes too; missions in work).
+Last updated 2026-12-31 (free roam, own skins and eyes, mission rules merged; faults, races and fights in work).
 
 ## State
 
@@ -29,15 +29,19 @@ The decisions for Jak 1 and 2 (`HANDOFF-JAK2.md`) are the default. For Jak 3, 20
 
 ## In work
 
-- Missions (#266): the rules for two with a tool that starts every mission, and goals that count either player.
+- `j3-faults`: what the sweep of all missions found, and the border between two districts (#267, #265).
+- `j3-races`: races for two. `j3-fights`: bosses, turrets, minigames, pads and rumble (#267). Both write code only, the coordinator tests.
 - Merged with the owner's OK on 2026-12-31: #268, #270, #272, #273, and together #274 (cameras, time freeze), #276 (menu, saves, friendly
-  fire), #277 (vehicles, turrets), #279 (crowds, traffic), #280 (using the world), then #282 (own skin and eyes).
+  fire), #277 (vehicles, turrets), #279 (crowds, traffic), #280 (using the world), then #282 (own skin and eyes) and #286 (mission
+  rules, goals for either player, `jak3_missions.py`; drawing buffer 5 MB).
 - #282 changes `Merc2` in the shared renderer: build `gk` again. Jak 2 passes 136 checks on it (solo, eyes, moves, views, pads, coop_off, hud,
   cameras, lightning, menu).
 
 ## Next
 
-1. Missions (#266), then bosses, races and minigames (#267).
+1. Missions (#267): of 61, 48 pass every automatic step with one player, 42 with two. Open: `desert-course-race` fails with one death,
+   `city-blow-tower` and `desert-beast-battle` start the two far apart, the latter crashes on a restart with one player, too,
+   `factory-sky-battle` crashed when the tool closed it. No mission was played to its end with two.
 2. Rest of free roam (#265): levels load around player 1 only. Between the slums and the war zone the ground is missing from 25 m on for a
    player 2 who walks ahead (measured, numbers in the issue). First bring them back instead of letting them fall.
 3. Not tested yet: real controllers, guards that hunt both, talking to people, other lifts and gates, a weak graphics card.
@@ -45,6 +49,7 @@ The decisions for Jak 1 and 2 (`HANDOFF-JAK2.md`) are the default. For Jak 3, 20
 
 ## Working on it
 
+- Mission tests leave their mission open: start the game again before `looks`, `same_picture` or `death`.
 - A test run that is stopped goes on in the background: look for it before the next one, two runs in one game spoil each other.
 - `*coop-player*` 1 may be gone after a test: ask `(coop-player-target 1)` for #f before using it, or the game ends.
 
