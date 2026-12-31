@@ -38,6 +38,8 @@ def player():
 
 def go(place):
     """Player 1 alone at a continue point."""
+    # a start while the last one still loads the clothes hangs: the loader waits for the old player (the game's own fault)
+    wait("player 1 ready", """(format #t "@R~A~%" (if (and *target* (!= (-> *target* state name) 'target-continue)) 'yes 'no))""", "@Ryes", 30)
     ev(f"""(begin (coop-stop) (set-master-mode 'game) (start 'play (get-continue-by-name *game-info* "{place}")) 0)""")
     time.sleep(1)
     wait(f"player 1 at {place}", '(format #t "@~A~%" (if *target* (-> *target* state name) #f))', "@target-stance", 60)
@@ -342,6 +344,111 @@ def test_walk(pads):
         b = player()
         d = sum((p - q) ** 2 for p, q in zip(a[1], b[1])) ** 0.5
         check(f"{place}: player 1 walks", d > 1, f"({d:.1f} m, {a[0]} -> {b[0]})")
+
+
+def test_views(_pads):
+    """Two views in the four places, one view while paused and after co-op. Pictures go to the instance's folder."""
+    views = '(format #t "@V ~D ~A ~A~%" (-> *coop* views) (if (coop-player-target 1) #t #f) (-> *display* dma-buffer-overflow))'
+    frames = '(format #t "@T ~D ~D~%" (-> *display* real-clock integral-frame-counter) (-> *display* frames (-> *display* last-screen) global-buf base))'
+    for place in ("waspala-start", "wascitya-start", "ctyslumb-start", "desert-start"):
+        both(place)
+        time.sleep(1)
+        check(f"{place}: two views, no drawing buffer overflow", "@V 2 #t #f" in ev(views), ev(views))
+        count = lambda: int(re.search(r"@T (\d+)", ev(frames))[1])  # noqa: E731
+        a, start = count(), time.monotonic()
+        time.sleep(3)
+        fps = (count() - a) / (time.monotonic() - start)
+        check(f"{place}: full speed", fps > 57, f"({fps:.1f} fps; other load on the computer lowers it)")
+        t.shot(f"{t.RUN}/views-{place}.png")
+    ev("(begin (set-master-mode 'pause) 0)")
+    time.sleep(0.5)
+    check("one view while paused", "@V 1 #t" in ev(views), ev(views))
+    ev("(begin (set-master-mode 'game) 0)")
+    time.sleep(0.5)
+    check("two views again", "@V 2 #t" in ev(views), ev(views))
+    ev("(begin (coop-stop) 0)")
+    time.sleep(0.5)
+    check("one view and no player 2 after co-op", "@V 1 #f" in ev(views), ev(views))
+
+
+def screen(name):
+    """The picture on the test game's hidden display. The game's own picture (t.shot) is drawn into new buffers, so
+    the effects that mix in the last frame (zoom blur, slow time) are missing in it."""
+    import glob, subprocess
+    out = f"{t.RUN}/{name}.png"
+    if os.path.exists(out):
+        os.unlink(out)
+    for env in glob.glob("/proc/[0-9]*/environ"):
+        try:
+            args = open(env.replace("environ", "cmdline")).read().split("\0")
+            if args[0].endswith("build/game/gk") and str(t.GK_PORT) in args:
+                display = re.search(r"GAMESCOPE_WAYLAND_DISPLAY=([^\0]+)", open(env).read())[1]
+        except OSError:
+            continue
+    subprocess.run(["gamescopectl", "screenshot", out], env=dict(os.environ, GAMESCOPE_WAYLAND_DISPLAY=display),
+                   stdout=subprocess.DEVNULL, timeout=10)
+    for _ in range(30):
+        time.sleep(0.1)
+        if os.path.exists(out) and os.path.getsize(out) and open(out, "rb").read()[-8:-4] == b"IEND":
+            return out
+    sys.exit("FAIL screen: no picture")
+
+
+def changed(a, b):
+    """The part of the pixels that differ between two saved pictures"""
+    from PIL import Image, ImageChops
+    a, b = (Image.open(f"{t.RUN}/{n}.png").convert("RGB") for n in (a, b))
+    return ImageChops.difference(a, b).convert("L").point(lambda x: 255 if x > 15 else 0).histogram()[255] / (a.width * a.height)
+
+
+def halves(name):
+    """The part of the picture's pixels in which the two views differ, without the map, the version text
+    and the profile bars, which are drawn over player 1's view only"""
+    from PIL import Image, ImageChops
+    im = Image.open(screen(name)).convert("RGB")
+    w, h = im.size
+    v = (w - max(4, w // 320)) // 2
+    left, right = im.crop((0, 0, v, h)), im.crop((w - v, 0, w, h))
+    diff = ImageChops.difference(left, right).convert("L").point(lambda x: 255 if x > 15 else 0)
+    diff.paste(0, (int(v * 0.75), int(h * 0.6), v, h))
+    diff.paste(0, (0, int(h * 0.95), v, h))
+    if "bars" in name:
+        diff.paste(0, (0, 0, v, int(h * 0.12)))
+    return diff.histogram()[255] / (v * h)
+
+
+def test_same_picture(_pads):
+    """Both views drawn from player 1's camera must be the same picture, whatever effect is on."""
+    ev("""(begin (define *test-draw* coop-draw-player2-view) (set! coop-draw-player2-view (lambda () (let ((own (-> *coop-context-p2* combiner-handle)))
+      (set! (-> *coop-context-p2* combiner-handle) (process->handle *camera-combiner*)) (*test-draw*)
+      (set! (-> *coop-context-p2* combiner-handle) own)) (none))) 0)""")
+    msaa = int(re.search(r"@M (\d+)", ev('(format #t "@M ~D~%" (-> *pc-settings* gfx-msaa))'))[1])
+    slow = "(process-spawn-function process (lambda :behavior process () (set-setting! 'slow-time #f 0.5 0) (loop (suspend))) :name \"test-slow\")"
+    blur = "(process-spawn-function process (lambda :behavior process () (loop (setup-zoom-blur-2d *blit-displays-work* (-> *target* control trans) 12 0.2 #f) (suspend))) :name \"test-blur\")"
+    kill = lambda name: f'(let ((p (process-by-name "{name}" *active-pool*))) (if p (deactivate p)))'  # noqa: E731
+    cases = (("anti-aliasing changed", f"(set! (-> *pc-settings* gfx-msaa) {1 if msaa > 1 else 4})", f"(set! (-> *pc-settings* gfx-msaa) {msaa})"),
+             ("profile bars", "(set! *display-profile* #t)", "(set! *display-profile* #f)"),
+             ("slow time", slow, kill("test-slow")), ("zoom blur", blur, kill("test-blur") + "(setup-zoom-blur-2d *blit-displays-work* (new 'static 'vector) 0 1.0 #f)"))
+    try:
+        for place in ("waspala-start", "wascitya-start", "ctyslumb-start", "desert-start"):
+            both(place)
+            time.sleep(1)
+            d = halves(f"same-{place}")
+            check(f"{place}: both views show the same from one camera", d < 0.01, f"({d:.2%} of the pixels differ)")
+        for name, on, off in cases:
+            ev(f"(begin {on} 0)")
+            time.sleep(0.7)
+            d = halves(f"same-{name.replace(' ', '-')}")
+            ev(f"(begin {off} 0)")
+            time.sleep(0.4)
+            check(f"{name}: both views show the same", d < 0.01, f"({d:.2%} of the pixels differ)")
+        d = halves("same-after")
+        check("after the effects both views are normal", d < 0.01, f"({d:.2%} of the pixels differ)")
+        for name in ("profile bars", "slow time", "zoom blur"):
+            c = changed(f"same-{name.replace(' ', '-')}", "same-after")
+            check(f"{name}: was visible in the picture", c > 0.01, f"({c:.2%} changed)")
+    finally:
+        ev("(begin (set! coop-draw-player2-view *test-draw*) 0)")
 
 
 TESTS = {k[5:]: v for k, v in globals().items() if k.startswith("test_")}

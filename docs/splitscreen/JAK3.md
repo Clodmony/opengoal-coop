@@ -1,7 +1,7 @@
 # Jak 3 local co-op: findings and plan
 
-Branch `jak3-coop`, made from `jak2-coop`. Written 2026-12-31 (AI-assisted). No co-op code for Jak 3 exists yet; this is what was
-found out before starting. The design to carry over is Jak 2's: [JAK2.md](JAK2.md), which builds on [ARCHITECTURE.md](ARCHITECTURE.md).
+Branch `jak3-coop`, made from `jak2-coop`. Written 2026-12-31 (AI-assisted). The proof of concept is
+done: two players, two pads, two views. The design to carry over is Jak 2's: [JAK2.md](JAK2.md), which builds on [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## State of Jak 3 itself
 
@@ -16,7 +16,39 @@ found out before starting. The design to carry over is Jak 2's: [JAK2.md](JAK2.m
 | Free global memory | 13.8 MB | 13.8 MB | 13.8 MB |
 | Drawing buffer used, of 1.25 MB | 21% | 21% | 20% |
 
-Frame time and memory with two players are not measured yet.
+## Two players: how it works
+
+**Players.** `(coop-start)` and `(coop-stop)` in `goal_src/jak3/pc/features/splitscreen.gc`, with Jak 2's names and design: the player
+globals are swapped around every process and event. New in the context: light eco, the weapon in hand, three gun globals, and
+`*target-anim-control*`.
+
+**Animations are streamed.** Only one of Jak's four sets (normal, hoverboard, dark, light) is loaded at a time and linked into the shared
+art groups `jakb` and `daxter`. Player 2 has a buffer of their own (315 KB) and shallow copies of both groups: `coop-own-art` gives them
+to player 2's processes, `coop-link-art` links their sets, `coop-sync-art` follows levels and scenes. New code that links art into a
+master group has to call `coop-sync-art`.
+
+**Views.** One simulation makes two groups of 586 buckets (`splitscreen-view.gc`); only the last has the end marker `#x24b`. The second
+camera only draws. Player 1 decides which levels load. Colour filter, zoom blur and slow time are applied per view before the views are
+put together, with the last frame read from the view's own part of the picture. Menus, scenes and films are one full view of player 1.
+An effect must set its own blending: a view without HUD ends with additive sprites (slow time made player 2's view white).
+
+| Measured, one / two players, debug build | Palace | City | Desert |
+| --- | --- | --- | --- |
+| Drawing buffer used, of 1280 KB | 275 / 640 KB | 345 / 729 KB | 263 / 634 KB |
+| Game code per frame (rough) | 1.2 / 1.6 ms | 1.1 / 1.5 ms | 1.0 / 1.3 ms |
+
+Player 2 costs 495 KB of global memory once; 13.6 MB stay free. Both views run at 60 fps in all four places on the test computer; a weak
+graphics card was not tried.
+
+## Left out so far
+
+- When player 2 dies they are gone until co-op is started again. When player 1 dies both go and player 1 comes back alone.
+- The red gun, hoverboard or Dark Jak of one player also changes the other's camera.
+- Light Jak's time freeze slows both players. Squads hunt player 1, sounds are heard from player 1.
+- No rules for vehicles, turrets and held players. Crates, warp gates, talking, HUD and first person view read pad 0.
+- The collision list still holds 32 shapes and 64 parts; Jak 2 went to 64 and 128.
+- In water player 2 can appear exactly where player 1 is. The title screen does not end co-op. HUD only in player 1's view.
+- `start` while the last start still loads the clothes hangs: the loader waits for the old player. The game's own fault, seen in a test.
 
 ## Carries over from Jak 2
 
@@ -51,4 +83,7 @@ Frame time and memory with two players are not measured yet.
 ## Testing
 
 `scripts/splitscreen/jak3_test.py` (its docstring says how) uses the tools of `jak2_test.py`: instances 8 to 11, ports from 8400 on,
-pads inside the hidden game, a HOME of its own in `build/jak3-test/<instance>/`.
+pads inside the hidden game, a HOME of its own in `build/jak3-test/<instance>/`. `test solo views pads moves modes coop_off same_picture`
+checks the proof of concept, `solo` first after a boot; `long` plays five minutes, `measure` prints the numbers. `same_picture` draws both
+views from one camera and compares them. It photographs the hidden display (`screen`): the game's own picture is drawn into new buffers
+and lacks the effects that mix in the last frame. Plug in both pads or none: a single pad goes to player 2.

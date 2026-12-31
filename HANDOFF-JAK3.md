@@ -4,19 +4,22 @@ The session note for Jak 3 co-op, on `jak3-coop`. Read it first when you work on
 Findings, design and plan: `docs/splitscreen/JAK3.md`. Shared tools, builds and lessons: `HANDOFF.md` on `jak1-coop`; the design this one
 follows: `docs/splitscreen/JAK2.md` and `HANDOFF-JAK2.md`.
 
-Last updated 2026-12-31 (branch started; the game runs, no co-op code yet).
+Last updated 2026-12-31 (proof of concept done: two players, two pads, two views).
 
 ## State
 
-- Jak 3 is extracted and compiled in the coordinator's workspace, and starts hidden in about 20 s. One player walks in four places.
+- Jak 3 is extracted and compiled in the coordinator's workspace, and starts hidden in about 20 s. Two players walk, fight and
+  shoot in the palace, Spargus, the city and the desert at 60 fps, each with their own pad, camera, view, weapon and eco powers.
+- Jak 2 passes its solo, pads, views, eyes, cameras, lightning, menu and coop_off tests on the new game program. Jak 1 was not run on it.
+- Known gaps: the list "Left out so far" in `JAK3.md`.
 - The branch was made from `jak2-coop` at `6f6bfed16`. Later Jak 2 work (crowds, boarding, crashes, the passenger's pose) comes in when it is
   merged there. Shared C++ fixes are not made a second time here.
 - The open issues with "Jak 3" in the title are the task list.
 
 ## Next
 
-1. Proof of concept: player contexts and pads first, then the two views, then the desert.
-2. Then free roam, then missions.
+1. Free roam: death, respawn and the distance limit (#261), then cars (#262), weapons and powers (#263), HUD, menu and saves (#264), traffic (#265).
+2. Then missions (#266, #267).
 
 ## Working on it
 
