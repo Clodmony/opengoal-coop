@@ -591,7 +591,13 @@
        (set! (-> self camera-state) 2)
        )
       )
-    (when (and *target* (< (-> (target-pos 0) y) -294912.0))
+    ;; og:preserve-this coop: only when no player is up there any more (the way in is below this height too), and never while one is grabbed
+    (when (and *target*
+               (< (-> (target-pos 0) y) -294912.0)
+               (or (not (coop-active?))
+                   (and (>= (-> self camera-state) 3) (not (coop-either? (>= (-> (target-pos 0) y) -294912.0))))
+                   )
+               )
       (set-action!
         *gui-control*
         (gui-action stop)
