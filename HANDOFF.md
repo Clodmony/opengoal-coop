@@ -11,7 +11,7 @@ This note is about Jak 1 and what both games share (tools, release, lessons). **
 `HANDOFF-JAK2.md` on `jak2-coop` (`git show origin/jak2-coop:HANDOFF-JAK2.md`). Rewrite the one of the
 game you worked on.
 
-Last updated 2026-12-31 (player 2's camera far overhead in Lost Precursor City fixed; walks in three more areas, #180).
+Last updated 2026-12-31 (player 2 joining at every checkpoint: a crash after both die by an eco door and player 2 on foot in vehicle sections fixed).
 
 ## Upstream sync (2026-12-28, #184)
 
@@ -177,6 +177,9 @@ on a detached HEAD at `origin/jak1-coop`, then
 
 1. **Reports on the v0.2.0 beta** (published 2026-12-30 from `19eeae99f`): look at new issues first, Windows above all (#3).
    #248 (docs, eco enemies), #249 (README, downloads), #253 and #257 (the bosses) are merged.
+   The beta has three bugs fixed since: player 2's camera overhead below sea level (#269), the crash when both die
+   next to a closed eco door, and player 2 on foot when co-op starts while player 1 rides (TESTING 75, 77, 78). A
+   v0.2.1 with them needs the whole suite and the owner's OK.
    The README's download badge counts all releases, which are Jak 1 only so far:
    split it per game when Jak 2 gets its first release.
 2. **The owner plays the package** (no date) (`builds/jak1-coop.tar.gz` in the tools checkout, from `25d2722a0`, with #240

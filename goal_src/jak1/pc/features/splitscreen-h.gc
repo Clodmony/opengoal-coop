@@ -493,6 +493,7 @@
 (define-extern coop-racer-forget-death (function target none))
 (define-extern coop-flut-rider (function target))
 (define-extern coop-flut-mount-at-pad? (function process-drawable target symbol))
+(define-extern coop-racer-mount-in-place? (function target symbol))
 (define-extern coop-flut-cell-ready? (function process-drawable symbol))
 (define-extern coop-elevator-called? (function process-drawable float symbol))
 (define-extern coop-put-onto-platform (function process-drawable target none))
