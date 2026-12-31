@@ -414,7 +414,7 @@
       )
     (set! (-> this hit-actor?) #f)
     (vector-copy! (-> this tail-pos) (-> this root trans))
-    (cpad-set-buzz! (-> *cpad-list* cpads 0) 1 204 (seconds 0.1))
+    (cpad-set-buzz! (coop-player-cpad) 1 204 (seconds 0.1)) ;; og:preserve-this coop
     (set! (-> this attack-mode) 'eco-yellow)
     (set! (-> this max-speed) 327680.0)
     (set! (-> this move) mh-flyer-shot-move)
@@ -428,7 +428,8 @@
     (set! (-> this particle-trail)
           (new 'process 'sparticle-subsampler *sp-particle-system-2d* (-> *part-id-table* 1715) 8.0)
           )
-    (set! (-> this desired-target) (-> *vehicle-info* handle-by-vehicle-type 14))
+    (set! (-> this desired-target) (if (coop-active?) (process->handle (coop-boss-focus (-> *vehicle-info* handle-by-vehicle-type 14)))
+                                      (-> *vehicle-info* handle-by-vehicle-type 14))) ;; og:preserve-this coop
     (let ((s3-0 (as-type (handle->process (-> this desired-target)) process-focusable)))
       (if s3-0
           (vector+float*!

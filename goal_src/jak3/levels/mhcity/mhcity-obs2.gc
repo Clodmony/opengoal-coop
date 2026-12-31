@@ -163,53 +163,55 @@
           )
       (go (method-of-object this active))
       )
-  (let ((v1-9 (cond
-                (#f
-                  (and *target*
-                       (< (vector-vector-xz-distance (-> this root trans) (target-pos 0)) 8192.0)
-                       (< (fabs (- (-> this root trans y) (-> (target-pos 0) y))) 20480.0)
-                       )
-                  )
-                (else
-                  (when *target*
-                    (let ((s5-2 (vector-! (new 'stack-no-clear 'vector) (get-trans *target* 3) (-> this root trans)))
-                          (v1-19 (vector-y-quaternion! (new 'stack-no-clear 'vector) (-> this root quat)))
-                          )
-                      0.0
-                      0.0
-                      (let ((f0-7 (vector-dot s5-2 v1-19)))
-                        (if (and (< f0-7 32768.0) (>= f0-7 0.0))
-                            (< (sqrtf (- (square (vector-length s5-2)) (square f0-7))) 8192.0)
+  (with-coop-fighters ;; og:preserve-this coop
+    (let ((v1-9 (cond
+                  (#f
+                    (and *target*
+                         (< (vector-vector-xz-distance (-> this root trans) (target-pos 0)) 8192.0)
+                         (< (fabs (- (-> this root trans y) (-> (target-pos 0) y))) 20480.0)
+                         )
+                    )
+                  (else
+                    (when *target*
+                      (let ((s5-2 (vector-! (new 'stack-no-clear 'vector) (get-trans *target* 3) (-> this root trans)))
+                            (v1-19 (vector-y-quaternion! (new 'stack-no-clear 'vector) (-> this root quat)))
                             )
+                        0.0
+                        0.0
+                        (let ((f0-7 (vector-dot s5-2 v1-19)))
+                          (if (and (< f0-7 32768.0) (>= f0-7 0.0))
+                              (< (sqrtf (- (square (vector-length s5-2)) (square f0-7))) 8192.0)
+                              )
+                          )
                         )
                       )
                     )
                   )
                 )
-              )
-        )
-    (when v1-9
-      (let ((s5-3 (new 'stack-no-clear 'vector)))
-        (let ((s4-1 (new 'stack-no-clear 'vector)))
-          (vector-float*! s5-3 *up-vector* (-> this jump-y))
-          (vector-z-quaternion! s4-1 (-> this root quat))
-          (set! (-> s4-1 y) 0.0)
-          (vector-normalize! s4-1 1.0)
-          (vector+float*! s5-3 s5-3 s4-1 (-> this jump-z))
           )
-        (send-event
-          *target*
-          'launch-dir
-          (vector+!
-            (new 'stack-no-clear 'vector)
-            s5-3
-            (vector-! (new 'stack-no-clear 'vector) (-> this root trans) (target-pos 0))
+      (when v1-9
+        (let ((s5-3 (new 'stack-no-clear 'vector)))
+          (let ((s4-1 (new 'stack-no-clear 'vector)))
+            (vector-float*! s5-3 *up-vector* (-> this jump-y))
+            (vector-z-quaternion! s4-1 (-> this root quat))
+            (set! (-> s4-1 y) 0.0)
+            (vector-normalize! s4-1 1.0)
+            (vector+float*! s5-3 s5-3 s4-1 (-> this jump-z))
             )
-          300
-          -929038336
+          (send-event
+            *target*
+            'launch-dir
+            (vector+!
+              (new 'stack-no-clear 'vector)
+              s5-3
+              (vector-! (new 'stack-no-clear 'vector) (-> this root trans) (target-pos 0))
+              )
+            300
+            -929038336
+            )
           )
+        (persist-with-delay *setting-control* 'rapid-tracking (seconds 0.9) 'rapid-tracking #f 0.0 0)
         )
-      (persist-with-delay *setting-control* 'rapid-tracking (seconds 0.9) 'rapid-tracking #f 0.0 0)
       )
     )
   (spawn-from-mat (-> this part) (-> this node-list data 0 bone transform))

@@ -100,7 +100,7 @@
     (set! (-> self minimap) #f)
     )
   :trans (behavior ()
-    (when (< (vector-vector-xz-distance-squared (target-pos 0) (-> self root trans)) (square 24576.0))
+    (when (< (vector-vector-xz-distance-squared (coop-pos-near-xz (-> self root trans)) (-> self root trans)) (square 24576.0)) ;; og:preserve-this coop
       (let* ((v1-5 (-> *game-info* sub-task-list (game-task-node desert-beast-battle-resolution)))
              (a0-4 (handle->process (if (-> v1-5 manager)
                                         (-> v1-5 manager manager)
@@ -275,19 +275,21 @@
           (activate! *camera-smush-control* f0-6 37 600 1.0 0.1 (-> self clock))
           )
       )
-    (cpad-set-buzz!
-      (-> *cpad-list* cpads 0)
-      1
-      (the int (* 255.0 (lerp-scale
-                          1.0
-                          0.0
-                          (vector-vector-distance (target-pos 0) (-> self root trans))
-                          40960.0
-                          (-> self blast-radius)
-                          )
-                  )
-           )
-      (seconds 0.2)
+    (with-coop-fighters ;; og:preserve-this coop
+      (cpad-set-buzz!
+        (coop-player-cpad) ;; og:preserve-this coop
+        1
+        (the int (* 255.0 (lerp-scale
+                            1.0
+                            0.0
+                            (vector-vector-distance (target-pos 0) (-> self root trans))
+                            40960.0
+                            (-> self blast-radius)
+                            )
+                    )
+             )
+        (seconds 0.2)
+        )
       )
     (logior! (-> self draw status) (draw-control-status no-draw))
     (let ((v1-35 (-> self root root-prim)))
@@ -417,7 +419,9 @@
   (set! (-> this max-speed) 122880.0)
   (set! (-> this timeout) (seconds 6))
   (set! (-> this gravity) 36864.0)
-  (set! (-> this desired-target) (-> *vehicle-info* handle-by-vehicle-type 14))
+  (set! (-> this desired-target) (if (coop-active?)
+                                  (process->handle (coop-boss-focus (-> *vehicle-info* handle-by-vehicle-type 14)))
+                                  (-> *vehicle-info* handle-by-vehicle-type 14))) ;; og:preserve-this coop
   (set! (-> this blast-damage) (the-as basic #t))
   (set! (-> this vehicle-damage-factor) 0.333)
   (light-trail-tracker-spawn
@@ -451,6 +455,7 @@
 (defstate hostile (des-beast-2)
   :virtual #t
   :enter (behavior ()
+    (coop-pin self) ;; og:preserve-this coop
     (if (!= (-> self run-start-frame) 0.0)
         (quaternion-rotate-local-y! (-> self root quat) (-> self root quat) 32768.0)
         )
@@ -463,6 +468,7 @@
     (logclear! (-> self enemy-flags) (enemy-flag actor-pause-backup))
     )
   :exit (behavior ()
+    (coop-unpin self) ;; og:preserve-this coop
     '()
     )
   :trans (behavior ()
@@ -498,6 +504,7 @@
         (set! (-> self next-shoot) (+ (current-time) (cond
                                                        ((< (the-as uint 2) (-> self shot-count))
                                                         (set! (-> self shot-count) (the-as uint 0))
+                                                        (coop-pin self) ;; og:preserve-this coop
                                                         (if (-> self last-beast)
                                                             900
                                                             1500
@@ -632,7 +639,7 @@
         (vector-length-max! (-> self shot-velocity) 122880.0)
         )
       )
-    (when (>= 1638400.0 (vector-vector-xz-distance (-> self root trans) (target-pos 0)))
+    (when (>= 1638400.0 (vector-vector-xz-distance (-> self root trans) (coop-pos-near-xz (-> self root trans)))) ;; og:preserve-this coop
       (let ((gp-4 (new 'stack-no-clear 'vector)))
         (transform-point-vector! gp-4 (-> self root trans))
         (+! (-> gp-4 x) -2048.0)
@@ -860,7 +867,8 @@
   (if (not (-> this vehicle-handle))
       (set! (-> this vehicle-handle) (-> *vehicle-info* handle-by-vehicle-type 14))
       )
-  (let ((s5-0 (as-type (handle->process (-> this vehicle-handle)) process-focusable)))
+  (let ((s5-0 (if (coop-active?) (coop-boss-focus (-> *vehicle-info* handle-by-vehicle-type 14))
+                  (as-type (handle->process (-> this vehicle-handle)) process-focusable)))) ;; og:preserve-this coop
     (when s5-0
       (set-focus! this (the-as process-focusable s5-0) (modify-awareness this (enemy-aware hostile)))
       s5-0
@@ -872,6 +880,11 @@
 (defmethod update-focus ((this des-beast-2))
   "Potentially update the focus, if there is something better to focus on."
   (call-parent-method this)
+  ;; og:preserve-this coop: switch focus between volleys or on the death of the selected player.
+  (when (and (coop-active?) (!= (coop-boss-focus (-> *vehicle-info* handle-by-vehicle-type 14)) (handle->process (-> this focus handle))))
+    (find-best-focus this)
+    (vector-reset! (-> this focus-vel))
+    )
   (let ((s4-0 (the-as process-focusable (handle->process (-> this focus handle)))))
     (when s4-0
       (vector-copy! (-> this focus-pos) (get-trans s4-0 3))

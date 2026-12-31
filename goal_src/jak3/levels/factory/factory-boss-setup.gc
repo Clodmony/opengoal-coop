@@ -542,7 +542,7 @@
   (let* ((t9-0 (method-of-type projectile deal-damage!))
          (s5-0 (t9-0 this arg0 arg1))
          )
-    (if (and s5-0 (= arg0 *target*))
+    (if (and s5-0 (coop-combatant? arg0)) ;; og:preserve-this coop
         (factory-boss-play-speech 2 (the-as factory-boss this))
         )
     s5-0
@@ -943,14 +943,16 @@
           )
       (vector-copy! s5-0 (-> self root trans))
       (+! (-> s5-0 y) 409.6)
-      (when *target*
-        (let* ((gp-1 (vector-! (new 'stack-no-clear 'vector) (target-pos 0) s5-0))
-               (v1-16 gp-1)
-               (f0-12 (sqrtf (+ (* (-> v1-16 x) (-> v1-16 x)) (* (-> v1-16 z) (-> v1-16 z)))))
-               )
-          (if (and (< f0-12 (+ 4096.0 f30-1)) (< (+ -4096.0 f28-1) f0-12) (< (-> gp-1 y) 1638.4) (< -8192.0 (-> gp-1 y)))
-              (deal-damage! self *target* (the-as event-message-block #f))
-              )
+      (with-coop-fighters ;; og:preserve-this coop
+        (when *target*
+          (let* ((gp-1 (vector-! (new 'stack-no-clear 'vector) (target-pos 0) s5-0))
+                 (v1-16 gp-1)
+                 (f0-12 (sqrtf (+ (* (-> v1-16 x) (-> v1-16 x)) (* (-> v1-16 z) (-> v1-16 z)))))
+                 )
+            (if (and (< f0-12 (+ 4096.0 f30-1)) (< (+ -4096.0 f28-1) f0-12) (< (-> gp-1 y) 1638.4) (< -8192.0 (-> gp-1 y)))
+                (deal-damage! self *target* (the-as event-message-block #f))
+                )
+            )
           )
         )
       )

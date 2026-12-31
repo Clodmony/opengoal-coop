@@ -119,9 +119,9 @@
   :event (behavior ((proc process) (argc int) (message symbol) (block event-message-block))
     (case message
       (('touch 'bonk)
-       (if (and (= proc *target*) (not (logtest? (focus-status dark) (-> *target* focus-status))))
+       (if (and (coop-combatant? proc) (not (logtest? (focus-status dark) (-> (the-as target proc) focus-status)))) ;; og:preserve-this coop
            (send-event
-             *target*
+             proc ;; og:preserve-this coop
              'attack
              #f
              (static-attack-info :mask (vehicle-impulse-factor) ((id (new-attack-id))
@@ -137,9 +137,9 @@
        #t
        )
       (('attack)
-       (when (and (= proc *target*) (not (logtest? (focus-status dark) (-> *target* focus-status))))
+       (when (and (coop-combatant? proc) (not (logtest? (focus-status dark) (-> (the-as target proc) focus-status)))) ;; og:preserve-this coop
          (send-event
-           *target*
+           proc ;; og:preserve-this coop
            'attack
            #f
            (static-attack-info :mask (vehicle-impulse-factor) ((id (new-attack-id))
@@ -350,9 +350,9 @@
   :event (behavior ((proc process) (argc int) (message symbol) (block event-message-block))
     (case message
       (('touch 'bonk)
-       (if (and (= proc *target*) (not (logtest? (focus-status dark) (-> *target* focus-status))))
+       (if (and (coop-combatant? proc) (not (logtest? (focus-status dark) (-> (the-as target proc) focus-status)))) ;; og:preserve-this coop
            (send-event
-             *target*
+             proc ;; og:preserve-this coop
              'attack
              #f
              (static-attack-info :mask (vehicle-impulse-factor) ((id (new-attack-id))
@@ -368,9 +368,9 @@
        #t
        )
       (('attack)
-       (when (and (= proc *target*) (not (logtest? (focus-status dark) (-> *target* focus-status))))
+       (when (and (coop-combatant? proc) (not (logtest? (focus-status dark) (-> (the-as target proc) focus-status)))) ;; og:preserve-this coop
          (send-event
-           *target*
+           proc ;; og:preserve-this coop
            'attack
            #f
            (static-attack-info :mask (vehicle-impulse-factor) ((id (new-attack-id))
@@ -506,6 +506,7 @@
       )
     )
   :enter (behavior ()
+    (coop-pin self) ;; og:preserve-this coop
     (set-time! (-> self state-time))
     )
   :trans (behavior ()
@@ -848,7 +849,7 @@
        (set! (-> self ragdoll mode) (the-as uint 3))
        )
       ((< (square 81920.0)
-          (vector-vector-xz-distance-squared (target-pos 0) (-> self ragdoll ragdoll-joints 0 position))
+          (vector-vector-xz-distance-squared (coop-pos-near-xz (-> self ragdoll ragdoll-joints 0 position)) (-> self ragdoll ragdoll-joints 0 position)) ;; og:preserve-this coop
           )
        (set! (-> self ragdoll mode) (the-as uint 0))
        0
@@ -1002,7 +1003,7 @@
                                                                         )
                                         )
                     )
-                  (= arg0 *target*)
+                  (coop-combatant? arg0) ;; og:preserve-this coop
                   )
          (logclear! (-> self flags) (dm-tentacle-flag dt4))
          (dm-tentacle-adjust-collision 0 12)
@@ -1097,6 +1098,7 @@
       )
     )
   :enter (behavior ()
+    (coop-unpin self) ;; og:preserve-this coop
     (set! (-> self collision-timer) 0)
     (dm-tentacle-adjust-collision 0 0)
     (when (not (logtest? (-> self flags) (dm-tentacle-flag dt7)))
@@ -1244,6 +1246,7 @@
   :virtual #t
   :event dm-tentacle-handler
   :enter (behavior ()
+    (coop-pin self) ;; og:preserve-this coop
     (let ((a0-1 (the-as dm-tentacle-ragdoll-proc (handle->process (-> self ragdoll-proc)))))
       (when a0-1
         (disable-for-duration a0-1 (seconds 0.5))
@@ -1297,6 +1300,7 @@
   :virtual #t
   :event dm-tentacle-handler
   :enter (behavior ()
+    (coop-pin self) ;; og:preserve-this coop
     (let ((a0-1 (the-as dm-tentacle-ragdoll-proc (handle->process (-> self ragdoll-proc)))))
       (when a0-1
         (disable-for-duration a0-1 (seconds 0.5))
@@ -1347,6 +1351,7 @@
   :virtual #t
   :event dm-tentacle-handler
   :enter (behavior ()
+    (coop-pin self) ;; og:preserve-this coop
     (let ((a0-1 (the-as dm-tentacle-ragdoll-proc (handle->process (-> self ragdoll-proc)))))
       (when a0-1
         (disable-for-duration a0-1 (seconds 0.5))
@@ -1412,6 +1417,7 @@
   :virtual #t
   :event dm-tentacle-handler
   :enter (behavior ()
+    (coop-pin self) ;; og:preserve-this coop
     (let ((a0-1 (the-as dm-tentacle-ragdoll-proc (handle->process (-> self ragdoll-proc)))))
       (when a0-1
         (disable-for-duration a0-1 (seconds 0.5))
@@ -1522,6 +1528,7 @@
   :virtual #t
   :event dm-tentacle-handler
   :enter (behavior ()
+    (coop-unpin self) ;; og:preserve-this coop
     (sound-play "snake-spawn" :position (-> self initial-position))
     (let ((gp-1 (new 'stack-no-clear 'matrix)))
       (matrix-identity! gp-1)
@@ -1616,6 +1623,7 @@
   :virtual #t
   :event dm-tentacle-handler
   :enter (behavior ()
+    (coop-unpin self) ;; og:preserve-this coop
     (let ((f30-0 300.0))
       (set! (-> self attack-timer) (the-as time-frame (+ (the int (* f30-0 (rand-float-gen))) 1500 (current-time))))
       )

@@ -394,7 +394,7 @@
                                                                                                 )
                                                                 )
                             )
-                (= proc *target*)
+                (coop-combatant? proc) ;; og:preserve-this coop
                 )
            (sound-play "sword-hit-jak" :position (-> (the-as process-drawable proc) root trans))
            )
@@ -552,9 +552,9 @@
   :event (behavior ((proc process) (argc int) (message symbol) (block event-message-block))
     (case message
       (('touch 'bonk)
-       (if (= proc *target*)
+       (if (coop-combatant? proc) ;; og:preserve-this coop
            (send-event
-             *target*
+             proc ;; og:preserve-this coop
              'attack
              #f
              (static-attack-info :mask (vehicle-impulse-factor) ((id (new-attack-id))
@@ -633,7 +633,7 @@
           )
         (if (>= (probe-using-line-sphere *collide-cache* gp-0) 0.0)
             (send-event
-              *target*
+              (coop-probe-victim gp-0) ;; og:preserve-this coop
               'attack
               #f
               (static-attack-info :mask (vehicle-impulse-factor) ((id (new-attack-id))
@@ -1000,9 +1000,9 @@
 (defbehavior prebot-eco-pillar-handler prebot-eco-pillar ((arg0 process) (arg1 int) (arg2 symbol) (arg3 event-message-block))
   (case arg2
     (('touch 'bonk)
-     (when (and (= arg0 *target*) (-> self hot))
+     (when (and (coop-combatant? arg0) (-> self hot)) ;; og:preserve-this coop
        (if (send-event
-             *target*
+             arg0 ;; og:preserve-this coop
              'attack-or-shove
              #f
              (static-attack-info :mask (vehicle-impulse-factor) ((id (new-attack-id))
@@ -1251,7 +1251,7 @@
     (transform-post)
     )
   :trans (behavior ()
-    (if (< (vector-vector-distance-squared (-> self root trans) (target-pos 0)) (square 16384.0))
+    (if (< (vector-vector-distance-squared (-> self root trans) (coop-pos-near (-> self root trans))) (square 16384.0)) ;; og:preserve-this coop
         (go-virtual rise)
         )
     )

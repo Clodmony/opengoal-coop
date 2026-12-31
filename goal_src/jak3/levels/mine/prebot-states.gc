@@ -308,7 +308,9 @@
                                       (or (= v1-21 'watch-pillars) (= v1-21 'destroy-pillars))
                                       )
                )
-          (< (+ 32358.4 (-> self entity extra trans y)) (-> (target-pos 0) y))
+          (if (coop-active?)
+              (coop-either? tgt (< (+ 32358.4 (-> self entity extra trans y)) (-> tgt control trans y)))
+              (< (+ 32358.4 (-> self entity extra trans y)) (-> (target-pos 0) y))) ;; og:preserve-this coop
           )
      )
     (('attack)
@@ -407,12 +409,14 @@
 (defstate play-hit-movie (prebot)
   :virtual #t
   :enter (behavior ()
+    (coop-unpin self) ;; og:preserve-this coop
     (kill-by-type eco-pill *active-pool*)
     (kill-by-type ammo-collectable *active-pool*)
     (prebot-light-pulse-off)
     )
   :exit (behavior ()
-    (process-release? *target*)
+    (with-coop-fighters
+      (if (or (not (coop-active?)) (coop-grabbed-by? self *coop-player*)) (process-release? *target*))) ;; og:preserve-this coop
     )
   :trans (behavior ()
     (remove-setting! 'point-of-interest)
@@ -420,11 +424,12 @@
     (set-letterbox-frames (seconds 0.007))
     (cond
       ((ja-group? prebot-mine-boss-train-1-ja prebot-mine-boss-train-2-ja prebot-mine-boss-train-3-ja)
-       (process-grab? *target* #f)
+       (with-coop-fighters (process-grab? *target* #f)) ;; og:preserve-this coop
        (ja :num! (seek!))
        (when (ja-done? 0)
          (vector-copy! (-> self root trans) (-> self entity extra trans))
-         (process-release? *target*)
+         (with-coop-fighters
+           (if (or (not (coop-active?)) (coop-grabbed-by? self *coop-player*)) (process-release? *target*))) ;; og:preserve-this coop
          (go-virtual play-fma)
          )
        )
@@ -450,7 +455,7 @@
                 )
               )
             )
-          (process-grab? *target* #f)
+          (with-coop-fighters (process-grab? *target* #f)) ;; og:preserve-this coop
           (let ((s5-3 (process-spawn
                         manipy
                         :init manipy-init
@@ -522,6 +527,7 @@
   :virtual #t
   :event prebot-handler
   :enter (behavior ()
+    (coop-unpin self) ;; og:preserve-this coop
     (set! (-> self state-time) 0)
     (set! (-> self num-attacks) (the-as uint 0))
     (set-setting! 'entity-name "camera-312" 0.0 0)
@@ -616,6 +622,7 @@
 
 ;; WARN: Return type mismatch float vs object.
 (defbehavior prebot-setup-shot-offsets prebot ()
+  (coop-pin self) ;; og:preserve-this coop
   (let ((f30-0 -2048.0)
         (f28-0 12288.0)
         )
@@ -1202,6 +1209,7 @@
   :virtual #t
   :event prebot-handler
   :enter (behavior ()
+    (coop-pin self) ;; og:preserve-this coop
     (case (-> self stage)
       ((1)
        (set! (-> self critters-to-launch) 2)
@@ -1265,6 +1273,7 @@
   :virtual #t
   :event prebot-handler
   :enter (behavior ()
+    (coop-unpin self) ;; og:preserve-this coop
     (set! (-> self position target quad) (-> self original-position quad))
     (set! (-> self position target y) (-> self original-position y))
     )
@@ -1361,6 +1370,7 @@
   :virtual #t
   :event prebot-handler
   :enter (behavior ()
+    (coop-pin self) ;; og:preserve-this coop
     (prebot-method-46 self)
     (case (-> self stage)
       ((1)
@@ -1505,6 +1515,7 @@
            (send-event (handle->process (-> self swords gp-13)) 'scale #x3f800000)
            )
          (+! (-> self num-attacks) -1)
+         (coop-pin self) ;; og:preserve-this coop
          (if (<= (-> self num-attacks) 0)
              (go-virtual sweep-done)
              )
@@ -1624,6 +1635,7 @@
   :virtual #t
   :event prebot-handler
   :enter (behavior ()
+    (coop-unpin self) ;; og:preserve-this coop
     (case (-> self stage)
       ((1)
        (set! (-> self position target x) (+ -94208.0 (-> self original-position x)))
@@ -1802,6 +1814,7 @@
   :virtual #t
   :event prebot-handler
   :enter (behavior ()
+    (coop-pin self) ;; og:preserve-this coop
     (set! (-> self position target x) (-> self original-position x))
     (set! (-> self position target y) (+ 6144.0 (-> self original-position y)))
     (set! (-> self position target z) (+ 61440.0 (-> self original-position z)))
@@ -1959,6 +1972,7 @@
            (when (ja-done? 0)
              (prebot-spawn-shockwave)
              (+! (-> self num-attacks) -1)
+             (coop-pin self) ;; og:preserve-this coop
              (cond
                ((zero? (-> self num-attacks))
                 (go-virtual slam-done)

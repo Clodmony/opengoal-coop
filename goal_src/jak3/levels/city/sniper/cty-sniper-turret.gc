@@ -2520,6 +2520,7 @@
 (defstate asleep (cty-sniper-turret)
   :virtual #t
   :enter (behavior ()
+    (coop-unpin self) ;; og:preserve-this coop
     (send-event self 'pov-cam-off)
     (send-event (handle->process (-> self reticle)) 'unlock)
     )
@@ -2641,6 +2642,7 @@
   :virtual #t
   :event cty-sniper-turret-handler
   :enter (behavior ((arg0 symbol))
+    (coop-unpin self) ;; og:preserve-this coop
     (logior! (-> self flags) (cty-sniper-turret-flag cst0))
     (set-time! (-> self gun-timer))
     (send-event (handle->process (-> self reticle)) 'unlock)
@@ -2680,6 +2682,7 @@
   :virtual #t
   :event cty-sniper-turret-handler
   :enter (behavior ()
+    (coop-pin self) ;; og:preserve-this coop
     (logior! (-> self flags) (cty-sniper-turret-flag cst8))
     (send-event (handle->process (-> self reticle)) 'unlock)
     (logclear! (-> self flags) (cty-sniper-turret-flag cst11))

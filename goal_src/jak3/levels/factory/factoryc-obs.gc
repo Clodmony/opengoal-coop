@@ -713,8 +713,8 @@
      (let ((v1-1 (the-as object (-> arg3 param 0))))
        (when (< 40960.0 (-> (the-as rigid-body-impact v1-1) impulse))
          (logior! (-> self root penetrated-by) (penetrate vehicle))
-         (cpad-set-buzz! (-> *cpad-list* cpads 0) 1 255 (seconds 0.15))
-         (cpad-set-buzz! (-> *cpad-list* cpads 0) 0 192 (seconds 0.1))
+         (cpad-set-buzz! (coop-victim-pad arg0) 1 255 (seconds 0.15)) ;; og:preserve-this coop
+         (cpad-set-buzz! (coop-victim-pad arg0) 0 192 (seconds 0.1)) ;; og:preserve-this coop
          (go-virtual die)
          #t
          )

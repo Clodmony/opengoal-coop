@@ -457,78 +457,80 @@
         )
       (set! (-> self next-lightning-time) (the-as uint (+ (current-time) (seconds 0.1))))
       )
-    (when (< (vector-vector-xz-distance (target-pos 0) (-> self root trans)) (-> self shock-distance))
-      (send-event
-        *target*
-        'attack
-        #f
-        (static-attack-info
-          :mask (vehicle-impulse-factor)
-          ((id (-> self attack-id)) (damage 2.0) (vehicle-damage-factor 1.0) (vehicle-impulse-factor 1.0))
-          )
-        )
-      (let ((gp-1 (new 'stack-no-clear 'vector)))
-        (vector-copy! gp-1 (-> self root trans))
-        (vector-! gp-1 (target-pos 0) (-> self root trans))
-        (set! (-> gp-1 y) 0.0)
-        (vector-normalize! gp-1 1.0)
-        (cpad-set-buzz! (coop-player-cpad) 1 127 (seconds 0.3)) ;; og:preserve-this coop
+    (with-coop-fighters ;; og:preserve-this coop
+      (when (< (vector-vector-xz-distance (target-pos 0) (-> self root trans)) (-> self shock-distance))
         (send-event
           *target*
-          'shove
+          'attack
           #f
-          (static-attack-info :mask (vehicle-impulse-factor) ((id (-> self shove-id))
-                                                              (damage 2.0)
-                                                              (vehicle-damage-factor 1.0)
-                                                              (vehicle-impulse-factor 1.0)
-                                                              (vector gp-1)
-                                                              (shove-back (meters 2))
-                                                              (shove-up (meters 1.5))
-                                                              )
-                              )
-          )
-        )
-      (let ((gp-2 (get-process *default-dead-pool* lightning-tracker #x4000 0)))
-        (when gp-2
-          (let ((t9-10 (method-of-type lightning-tracker activate)))
-            (t9-10 (the-as lightning-tracker gp-2) *entity-pool* "lightning-tracker" (the-as pointer #x70004000))
+          (static-attack-info
+            :mask (vehicle-impulse-factor)
+            ((id (-> self attack-id)) (damage 2.0) (vehicle-damage-factor 1.0) (vehicle-impulse-factor 1.0))
             )
-          (let ((s5-2 run-function-in-process)
-                (s4-0 gp-2)
-                (s3-0 lightning-tracker-init)
-                (s2-0 (-> *lightning-spec-id-table* 37))
-                (s1-0 90)
-                (s0-0 #f)
-                (sv-128 (the-as symbol #f))
-                (sv-144 (new 'stack-no-clear 'vector))
-                )
-            (set! (-> sv-144 x) (-> (target-pos 0) x))
-            (let ((f30-0 (-> (target-pos 0) y))
-                  (f28-0 4096.0)
-                  (f26-0 1.0)
-                  (f24-0 4.0)
-                  )
-              (set! (-> sv-144 y) (+ f30-0 (* f28-0 (+ f26-0 (* f24-0 (rand-float-gen))))))
+          )
+        (let ((gp-1 (new 'stack-no-clear 'vector)))
+          (vector-copy! gp-1 (-> self root trans))
+          (vector-! gp-1 (target-pos 0) (-> self root trans))
+          (set! (-> gp-1 y) 0.0)
+          (vector-normalize! gp-1 1.0)
+          (cpad-set-buzz! (coop-player-cpad) 1 127 (seconds 0.3)) ;; og:preserve-this coop
+          (send-event
+            *target*
+            'shove
+            #f
+            (static-attack-info :mask (vehicle-impulse-factor) ((id (-> self shove-id))
+                                                                (damage 2.0)
+                                                                (vehicle-damage-factor 1.0)
+                                                                (vehicle-impulse-factor 1.0)
+                                                                (vector gp-1)
+                                                                (shove-back (meters 2))
+                                                                (shove-up (meters 1.5))
+                                                                )
+                                )
+            )
+          )
+        (let ((gp-2 (get-process *default-dead-pool* lightning-tracker #x4000 0)))
+          (when gp-2
+            (let ((t9-10 (method-of-type lightning-tracker activate)))
+              (t9-10 (the-as lightning-tracker gp-2) *entity-pool* "lightning-tracker" (the-as pointer #x70004000))
               )
-            (set! (-> sv-144 z) (-> (target-pos 0) z))
-            (set! (-> sv-144 w) 1.0)
-            ((the-as (function object object object object object object object object none) s5-2)
-             s4-0
-             s3-0
-             s2-0
-             s1-0
-             s0-0
-             sv-128
-             sv-144
-             (-> self root trans)
-             )
+            (let ((s5-2 run-function-in-process)
+                  (s4-0 gp-2)
+                  (s3-0 lightning-tracker-init)
+                  (s2-0 (-> *lightning-spec-id-table* 37))
+                  (s1-0 90)
+                  (s0-0 #f)
+                  (sv-128 (the-as symbol #f))
+                  (sv-144 (new 'stack-no-clear 'vector))
+                  )
+              (set! (-> sv-144 x) (-> (target-pos 0) x))
+              (let ((f30-0 (-> (target-pos 0) y))
+                    (f28-0 4096.0)
+                    (f26-0 1.0)
+                    (f24-0 4.0)
+                    )
+                (set! (-> sv-144 y) (+ f30-0 (* f28-0 (+ f26-0 (* f24-0 (rand-float-gen))))))
+                )
+              (set! (-> sv-144 z) (-> (target-pos 0) z))
+              (set! (-> sv-144 w) 1.0)
+              ((the-as (function object object object object object object object object none) s5-2)
+               s4-0
+               s3-0
+               s2-0
+               s1-0
+               s0-0
+               sv-128
+               sv-144
+               (-> self root trans)
+               )
+              )
+            (-> gp-2 ppointer)
             )
-          (-> gp-2 ppointer)
           )
+        (if *target*
+            (spawn-mech-shock-effect)
+            )
         )
-      (if *target*
-          (spawn-mech-shock-effect)
-          )
       )
     )
   :code sleep-code
@@ -1046,7 +1048,7 @@
       )
     (when (res-lump-struct (-> self entity) 'art-name structure)
       (logclear! (-> self mask) (process-mask actor-pause))
-      (process-grab? *target* #f)
+      (with-coop-fighters (process-grab? *target* #f)) ;; og:preserve-this coop
       (set-setting! 'entity-name "camera-359" 0.0 0)
       (suspend-for (seconds 2)
         )
@@ -1056,7 +1058,8 @@
         )
       (set-setting! 'interp-time 'abs 450.0 0)
       (remove-setting! 'entity-name)
-      (process-release? *target*)
+      (with-coop-fighters
+        (if (or (not (coop-active?)) (coop-grabbed-by? self *coop-player*)) (process-release? *target*))) ;; og:preserve-this coop
       (suspend)
       0
       )
@@ -2441,7 +2444,7 @@
           (suspend-for (seconds 1.5)
             )
           (set-setting! 'entity-name "camera-420" 0.0 0)
-          (process-grab? *target* #f)
+          (with-coop-fighters (process-grab? *target* #f)) ;; og:preserve-this coop
           (process-entity-status! self (entity-perm-status subtask-complete) #t)
           )
         (go-virtual open)
@@ -2516,7 +2519,8 @@
       (suspend-for (seconds 2.5)
         )
       (remove-setting! 'entity-name)
-      (process-release? *target*)
+      (with-coop-fighters
+        (if (or (not (coop-active?)) (coop-grabbed-by? self *coop-player*)) (process-release? *target*))) ;; og:preserve-this coop
       )
     (sleep-code)
     )

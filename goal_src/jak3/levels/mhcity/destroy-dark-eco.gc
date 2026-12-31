@@ -241,7 +241,9 @@
     (task-node-close! (game-task-node city-destroy-darkeco-dark-punch) 'event)
     (set-setting! 'airlock #f 0.0 0)
     (suspend)
-    (send-event *target* 'change-mode 'darkjak #f (darkjak-stage force-on active no-anim))
+    (with-coop-fighters ;; og:preserve-this coop
+      (send-event *target* 'change-mode 'darkjak #f (darkjak-stage force-on active no-anim))
+      )
     )
   )
 
@@ -1176,16 +1178,20 @@
           )
     )
   :exit (behavior ()
-    (send-event *target* 'end-mode 'darkjak)
+    (with-coop-fighters ;; og:preserve-this coop
+      (send-event *target* 'end-mode 'darkjak)
+      )
     )
   :trans (behavior ()
     (print-text self (text-id text-05e7))
-    (if (and (time-elapsed? (-> self state-time) (seconds 5))
-             *target*
-             (not (logtest? (focus-status dark) (-> *target* focus-status)))
-             )
-        (send-event *target* 'change-mode 'darkjak #f (darkjak-stage force-on active))
-        )
+    (with-coop-fighters ;; og:preserve-this coop
+      (if (and (time-elapsed? (-> self state-time) (seconds 5))
+               *target*
+               (not (logtest? (focus-status dark) (-> *target* focus-status)))
+               )
+          (send-event *target* 'change-mode 'darkjak #f (darkjak-stage force-on active))
+          )
+      )
     (call-parent-state-handler trans)
     )
   )

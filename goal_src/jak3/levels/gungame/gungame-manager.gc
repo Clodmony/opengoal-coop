@@ -1473,71 +1473,85 @@
       ((!= (-> self info index) -1)
        (set! (-> self activated-course) (-> *gun-course-info* (-> self course-list 0)))
        (set! (-> self activated-course-id) (the-as uint (-> self course-list 0)))
+       ;; og:preserve-this coop: training starts automatically at the assigned door.
+       (let ((door (-> self actor-group 1 data (-> self activated-course start-door) actor)))
+         (coop-begin-game self (if (and (coop-active?) door) (coop-fighter-near (-> door extra trans)) *coop-player*))
+         )
        (go-virtual active-door-opening)
        )
       (else
-        (let ((gp-1 (new 'static 'boxed-array :type int32 :length 0 :allocated-length 4)))
-          (set! (-> gp-1 length) 0)
-          (let ((v1-20 (level-get-target-inside *level*)))
-            (when (and v1-20
-                       (= (-> v1-20 name) 'gungame)
-                       *target*
-                       (not (logtest? (focus-status in-head pole flut light board dark) (-> *target* focus-status)))
-                       )
-              (dotimes (s5-0 (-> self course-list length))
-                (let ((v1-31 (-> *gun-course-info* (-> self course-list s5-0)))
-                      (a1-20 (new 'stack-no-clear 'event-message-block))
-                      )
-                  (set! (-> a1-20 from) (process->ppointer self))
-                  (set! (-> a1-20 num-params) 1)
-                  (set! (-> a1-20 message) 'player-near-door?)
-                  (set! (-> a1-20 param 0) (the-as uint #f))
-                  (let ((t9-6 send-event-function)
-                        (v1-36 (-> self actor-group 1 data (-> v1-31 start-door) actor))
-                        )
-                    (when (t9-6
-                            (if v1-36
-                                (-> v1-36 extra process)
-                                )
-                            a1-20
+        ;; og:preserve-this coop: test both viewpoints independently, including the door plane.
+        (dotimes (player (if (coop-active?) 2 1))
+          (let ((prev (coop-switch-context player)))
+            (let ((gp-1 (new 'static 'boxed-array :type int32 :length 0 :allocated-length 4)))
+              (set! (-> gp-1 length) 0)
+              (let ((v1-20 (level-get-target-inside *level*)))
+                (when (and (or (and v1-20 (= (-> v1-20 name) 'gungame)) ;; og:preserve-this coop
+                               ;; The visibility level is shared. The door still tests each player's position and camera.
+                               (and (coop-active?) (= 'active (level-status? *level* 'gungame #f))))
+                           (or (not (coop-active?)) (coop-street-target player))
+                           *target*
+                           (not (logtest? (focus-status in-head pole flut light board dark) (-> *target* focus-status)))
+                           )
+                  (dotimes (s5-0 (-> self course-list length))
+                    (let ((v1-31 (-> *gun-course-info* (-> self course-list s5-0)))
+                          (a1-20 (new 'stack-no-clear 'event-message-block))
+                          )
+                      (set! (-> a1-20 from) (process->ppointer self))
+                      (set! (-> a1-20 num-params) 1)
+                      (set! (-> a1-20 message) 'player-near-door?)
+                      (set! (-> a1-20 param 0) (the-as uint #f))
+                      (let ((t9-6 send-event-function)
+                            (v1-36 (-> self actor-group 1 data (-> v1-31 start-door) actor))
                             )
-                      (set! (-> gp-1 (-> gp-1 length)) s5-0)
-                      (+! (-> gp-1 length) 1)
-                      )
-                    )
-                  )
-                )
-              )
-            )
-          (when (and (> (-> gp-1 length) 0) (can-display-query? self (the-as string #f) -99.0))
-            (let* ((t0-0 (- 380 (* 45 (-> gp-1 length))))
-                   (s5-1
-                     (new 'stack 'font-context *font-default-matrix* 32 t0-0 0.0 (font-color default) (font-flags shadow kerning))
-                     )
-                   )
-              (set-width! s5-1 440)
-              (set-height! s5-1 80)
-              (set-scale! s5-1 0.7)
-              (set! (-> s5-1 flags) (font-flags shadow kerning large))
-              (dotimes (s4-0 (-> gp-1 length))
-                (let ((s3-0 (-> *gun-course-info* (-> self course-list (-> gp-1 s4-0)))))
-                  (if (= s4-0 (+ (-> gp-1 length) -1))
-                      (print-game-text
-                        (lookup-text! *common-text* (-> s3-0 play-text) #f)
-                        s5-1
-                        #f
-                        44
-                        (bucket-id hud-draw-hud-alpha)
+                        (when (t9-6
+                                (if v1-36
+                                    (-> v1-36 extra process)
+                                    )
+                                a1-20
+                                )
+                          (set! (-> gp-1 (-> gp-1 length)) s5-0)
+                          (+! (-> gp-1 length) 1)
+                          )
                         )
                       )
-                  (when (> (the-as int (logand (the-as handle (-> *cpad-list* cpads 0 button0-rel 0)) (-> s3-0 play-button))) 0)
-                    (set! (-> self activated-course) s3-0)
-                    (set! (-> self activated-course-id) (the-as uint (-> self course-list (-> gp-1 s4-0))))
-                    (go-virtual active-door-opening)
+                    )
+                  )
+                )
+              (when (and (> (-> gp-1 length) 0) (can-display-query? self (the-as string #f) -99.0))
+                (let* ((t0-0 (- 380 (* 45 (-> gp-1 length))))
+                       (s5-1
+                         (new 'stack 'font-context *font-default-matrix* 32 t0-0 0.0 (font-color default) (font-flags shadow kerning))
+                         )
+                       )
+                  (set-width! s5-1 440)
+                  (set-height! s5-1 80)
+                  (set-scale! s5-1 0.7)
+                  (set! (-> s5-1 flags) (font-flags shadow kerning large))
+                  (dotimes (s4-0 (-> gp-1 length))
+                    (let ((s3-0 (-> *gun-course-info* (-> self course-list (-> gp-1 s4-0)))))
+                      (if (= s4-0 (+ (-> gp-1 length) -1))
+                          (coop-print-query ;; og:preserve-this coop
+                            (lookup-text! *common-text* (-> s3-0 play-text) #f)
+                            s5-1
+                            #f
+                            44
+                            (bucket-id hud-draw-hud-alpha)
+                            )
+                          )
+                      (when (> (the-as int (logand (the-as handle (-> (coop-player-cpad) button0-rel 0)) (-> s3-0 play-button))) 0) ;; og:preserve-this coop
+                        (set! (-> self activated-course) s3-0)
+                        (set! (-> self activated-course-id) (the-as uint (-> self course-list (-> gp-1 s4-0))))
+                        (coop-begin-game self *coop-player*) ;; og:preserve-this coop
+                        (coop-switch-context prev)
+                        (go-virtual active-door-opening)
+                        )
+                      )
                     )
                   )
                 )
               )
+            (coop-switch-context prev)
             )
           )
         )
@@ -1547,9 +1561,19 @@
 
 (defstate active-door-opening (gungame-task-manager)
   :virtual #t
+  ;; og:preserve-this coop
+  :event (behavior ((proc process) (argc int) (message symbol) (block event-message-block))
+    (if (= message 'coop-player-gone)
+        (coop-abort-course)
+        (task-manager-event-handler proc argc message block))
+    )
+  :trans (behavior () (if (coop-game-lost? self) (coop-abort-course)))
   :code (behavior ()
-    (logclear! (-> *cpad-list* cpads 0 button0-abs 0) (pad-buttons circle x confirm))
-    (logclear! (-> *cpad-list* cpads 0 button0-rel 0) (pad-buttons circle x confirm))
+    ;; og:preserve-this coop: a transition may run code before the next process hook.
+    (if (and (coop-active?) (!= *coop-player* (coop-game-player self))) (suspend))
+    (logclear! (-> (coop-player-cpad) button0-abs 0) (pad-buttons circle x confirm)) ;; og:preserve-this coop
+    (logclear! (-> (coop-player-cpad) button0-rel 0) (pad-buttons circle x confirm)) ;; og:preserve-this coop
+    (when (coop-active?) (cpad-clear! (coop-pad) square)) ;; og:preserve-this coop
     (set! (-> self state-time) 0)
     (adjust-player-ammo 500.0 (the-as pickup-type (-> self activated-course ammo-type)))
     (let ((t1-0 (logclear
@@ -1587,9 +1611,15 @@
         (let ((t9-3 (method-of-type process activate)))
           (t9-3 gp-2 *entity-pool* "gungame-manager" (the-as pointer #x70004000))
           )
+        (when (= self (handle->process (-> *coop-game* host)))
+          (set! (-> *coop-game* child) (process->handle gp-2)) ;; og:preserve-this coop
+          )
         (run-now-in-process gp-2 gungame-manager-init-by-other (process->handle self) (-> self activated-course-id))
         (-> gp-2 ppointer)
         )
+      )
+    (when (and (coop-active?) (not (handle->process (-> *coop-game* child))))
+      (coop-abort-course) ;; og:preserve-this coop
       )
     (go-virtual waiting)
     )
@@ -1599,13 +1629,16 @@
   :virtual #t
   :event (behavior ((proc process) (argc int) (message symbol) (block event-message-block))
     (case message
+      (('coop-player-gone) (coop-abort-course)) ;; og:preserve-this coop
       (('course-complete)
+       (coop-end-game self) ;; og:preserve-this coop
        (if (!= (-> self info index) -1)
            (send-event self 'complete)
            (go-virtual active)
            )
        )
       (('course-fail)
+       (coop-end-game self) ;; og:preserve-this coop
        (if (!= (-> self info index) -1)
            (send-event self 'fail)
            (go-virtual active)
@@ -1620,6 +1653,7 @@
     (set-setting! 'exclusive-task #f 0.0 (-> self node-info task))
     )
   :trans (behavior ()
+    (if (coop-game-lost? self) (coop-abort-course)) ;; og:preserve-this coop
     ((-> (method-of-type task-manager active) trans))
     )
   :code sleep-code

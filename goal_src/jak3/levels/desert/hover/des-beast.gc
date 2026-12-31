@@ -1414,6 +1414,7 @@
   :virtual #t
   :event enemy-event-handler
   :enter (behavior ()
+    (coop-pin self) ;; og:preserve-this coop
     (if (!= (-> self run-start-frame) 0.0)
         (quaternion-rotate-local-y! (-> self root quat) (-> self root quat) 32768.0)
         )
@@ -1422,6 +1423,7 @@
     (set-time! (-> self state-time))
     )
   :exit (behavior ()
+    (coop-unpin self) ;; og:preserve-this coop
     '()
     )
   :trans (behavior ()
@@ -1481,7 +1483,8 @@
     (when (nonzero? (-> self shoot-delay))
       (when (time-elapsed? (-> self next-shoot) (-> self shoot-delay))
         (set-time! (-> self next-shoot))
-        (if (< (vector-vector-distance (-> self root trans) (target-pos 0)) 614400.0)
+        (coop-pin self) ;; og:preserve-this coop
+        (if (< (vector-vector-distance (-> self root trans) (coop-pos-near (-> self root trans))) 614400.0) ;; og:preserve-this coop
             (des-beast-method-164 self)
             )
         )
@@ -1493,9 +1496,10 @@
     (until #f
       (cond
         ((and (= (-> self run-start-frame) 0.0)
-              (or (-> self attack-next?) (< (vector-vector-distance (-> self root trans) (target-pos 0)) 204800.0))
+              (or (-> self attack-next?) (< (vector-vector-distance (-> self root trans) (coop-pos-near (-> self root trans))) 204800.0)) ;; og:preserve-this coop
               )
          (set! (-> self attack-next?) #f)
+         (coop-pin self) ;; og:preserve-this coop
          (ja :group! des-beast-run-attack-ja :num! (identity (-> self run-start-frame)))
          )
         (else
@@ -1779,10 +1783,12 @@
      )
     (('event-foot)
      (sound-play "desbeast-step")
-     (let ((f30-0 (lerp-scale 3276.8 0.0 (vector-vector-distance (camera-pos) (-> this root trans)) 81920.0 573440.0)))
-       (when (!= f30-0 0.0)
-         (activate! *camera-smush-control* f30-0 37 600 1.0 0.1 (-> *display* camera-clock))
-         (cpad-set-buzz! (-> *cpad-list* cpads 0) 1 (the int (* 255.0 (/ f30-0 METER_LENGTH))) (seconds 0.2))
+     (with-coop-fighters ;; og:preserve-this coop
+       (let ((f30-0 (lerp-scale 3276.8 0.0 (vector-vector-distance (camera-pos) (-> this root trans)) 81920.0 573440.0)))
+         (when (!= f30-0 0.0)
+           (activate! *camera-smush-control* f30-0 37 600 1.0 0.1 (-> *display* camera-clock))
+           (cpad-set-buzz! (coop-player-cpad) 1 (the int (* 255.0 (/ f30-0 METER_LENGTH))) (seconds 0.2)) ;; og:preserve-this coop
+           )
          )
        )
      )
@@ -1894,7 +1900,7 @@
                                                                                )
                                                )
                            )
-                     (cpad-set-buzz! (-> *cpad-list* cpads 0) 1 255 (seconds 0.5))
+                     (cpad-set-buzz! (coop-victim-pad arg0) 1 255 (seconds 0.5)) ;; og:preserve-this coop
                      (when (< 204800.0 f30-2)
                        (add-process *gui-control* this (gui-channel beast) (gui-action play) "bstpitch" -99.0 0)
                        (persist-with-delay *setting-control* 'mode-name (seconds 3) 'mode-name 'cam-no-trans 0.0 0)

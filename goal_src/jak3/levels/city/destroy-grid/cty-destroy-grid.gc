@@ -1852,6 +1852,10 @@
           (set! (-> s5-1 directed?) #f)
           (set! (-> s5-1 no-initial-move-to-ground?) #t)
           (set! (-> s5-1 art-level) #f)
+          ;; og:preserve-this coop: the same car picks Jinx up again after each box.
+          (when (handle->process (-> self vehicle))
+            (coop-claim-seat (handle->process (-> self vehicle)) self)
+            )
           (set! (-> self jinx)
                 (process->handle
                   (ppointer->process (process-spawn jinx :init enemy-init-by-other self s5-1 :name "jinx" :to self))

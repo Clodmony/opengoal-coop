@@ -335,10 +335,17 @@
 (define *coop-hold* (new 'static 'coop-hold-info :scene? #f :moved? #f :solo -1))
 (set! (-> *coop-hold* player) (the-as handle #f))
 
+(define-extern coop-vehicle-boss? (function symbol)) ;; og:preserve-this coop
+;; og:preserve-this coop: definitions at the end, after the target and vehicle helpers.
+(define-extern coop-fight-solo? (function target symbol))
+(define-extern coop-fight-player (function process int))
+(define-extern coop-game-player (function process int))
+(define-extern coop-stop-fights (function none))
+
 (defun coop-in-solo? ((tgt target))
   "Mech, tube, Daxter, a vehicle without a second one or a seat for the partner, a leaper the mission does not let its rider leave,
    the ride on a bomb robot."
-  (or (focus-test? tgt mech indax tube)
+  (or (focus-test? tgt mech indax tube) (coop-fight-solo? tgt) ;; og:preserve-this coop
       (and (-> tgt state) (= (-> tgt state name) 'target-grab-ride))
       (and (focus-test? tgt flut) (not (-> *setting-control* user-current pilot-exit)))
       (and (focus-test? tgt pilot)
@@ -404,7 +411,9 @@
 (defun coop-player-for-process ((proc process))
   "The player whose globals proc runs with: the driver of a vehicle or the rider of a turret, else its owner,
    for a world process with a body the nearest."
-  (let ((owner (coop-owner-player proc)))
+  (let* ((owner (coop-owner-player proc))
+         (fight (if (< owner 0) (coop-fight-player proc) -1))
+         ) ;; og:preserve-this coop
     (dotimes (i 2)
       (let ((tgt (coop-player-target i)))
         (if (and tgt
@@ -428,6 +437,7 @@
       ((>= owner 0) owner)
       ;; a scene or a menu fills the picture with player 1's view
       ((or (type? proc scene-player) (type? proc progress)) 0)
+      ((>= fight 0) fight) ;; og:preserve-this coop
       ;; og:preserve-this coop: resetter is defined in task-control.gc
       ((or (type? proc task-manager) (= (-> proc type symbol) 'resetter)) (coop-mission-player))
       ;; the partner of a player in a section for one is held at the same place
@@ -459,6 +469,7 @@
   "Kernel hook: an event runs in the context of the player that owns the receiver, else the sender's,
    else the current one."
   (let ((want (coop-owner-player proc)))
+    (if (< want 0) (set! want (coop-game-player proc))) ;; og:preserve-this coop
     ;; og:preserve-this coop: another player's event must not transfer an active interaction.
     (if (and (< want 0) (not (type? proc scene-player))) (set! want (coop-use-player proc)))
     (if (and (< want 0) from (type? from process))
@@ -535,7 +546,7 @@
          (!= idx (-> *coop-hold* solo)) ;; og:preserve-this coop
          (not (coop-flies-warship? (the-as target tgt))) ;; og:preserve-this coop
          other
-         (or (not (focus-test? other dead)) (coop-wrecked? (the-as target tgt) other))
+         (or (not (focus-test? other dead)) (and (coop-wrecked? (the-as target tgt) other) (not (coop-vehicle-boss?)))) ;; og:preserve-this coop
          (not (and (= mode 'tentacle) (focus-test? other on-water under-water)))
          )
     )
@@ -1058,6 +1069,7 @@
           )
       )
     (coop-switch-context 1)
+    (coop-stop-fights) ;; og:preserve-this coop
     (coop-end-use) ;; og:preserve-this coop
     (if *target* (deactivate *target*))
     (set! *target* #f)
@@ -1239,13 +1251,18 @@
 
 (defun coop-camera-setting? ((proc process) (key object))
   "Filter at merge time, so an ignored mode never displaces the partner's own camera."
-  (let ((other (coop-player-target (- 1 *coop-player*))))
+  (let ((other (coop-player-target (- 1 *coop-player*)))
+        (game (coop-game-player proc))
+        ) ;; og:preserve-this coop
     (cond
+      ((>= game 0) (= game *coop-player*)) ;; og:preserve-this coop
       ;; Both riders get the vehicle, even if it was spawned under the other player's pool.
       ((= proc (coop-camera-vehicle *target*)) #t)
       ((or (= proc (coop-camera-vehicle other))
            ;; During a seat change neither player may be marked as piloting yet.
            (and (logtest? (-> proc mask) (process-mask vehicle)) (type? proc process-focusable))) #f)
+      ;; og:preserve-this coop: the enemy sniper's POV belongs to the marked player.
+      ((= (-> proc type symbol) 'cty-sniper-turret) (= *coop-player* (coop-player-for-process proc)))
       ((or (coop-turret? proc) (= (-> proc type symbol) 'scorpion-gun-manager) (= (-> proc type symbol) 'bt-gun-manager))
        (coop-holds-camera? proc))
       (else
@@ -1630,10 +1647,10 @@
       ((and (focus-test? p1 dead teleporting) (not (focus-test? p2 dead teleporting))) 1)
       ((and (focus-test? p2 dead teleporting) (not (focus-test? p1 dead teleporting))) 0)
       ((and (-> proc next-state) (= (-> proc next-state name) 'idle)
-            (or (type? proc process-taskable)
+            (or (type? proc process-taskable) (coop-turret? proc) ;; og:preserve-this coop
                 (case (-> proc type symbol)
                   (('warp-gate 'air-train 'burning-bush 'des-burning-bush 'wascity-burning-bush 'city-des-burning-bush
-                    'mech 'flut 'dark-maker-idol) #t)
+                    'mech 'flut 'dark-maker-idol 'power-game 'was-pre-game 'scorpion-gun-manager) #t) ;; og:preserve-this coop
                   (else #f)
                   )
                 )
@@ -1893,4 +1910,445 @@
            tgt)
       )
     )
+  )
+
+;;;;;;;;;;;;;;;;;;;;;;;;
+;; og:preserve-this coop: fights and single-player activities
+;;;;;;;;;;;;;;;;;;;;;;;;
+
+(defun coop-combatant? ((proc process))
+  "For contact and attacker checks use the actual participant, independent of whom the boss aimed at."
+  (if (coop-active?)
+      (and proc (or (= proc *target*) (= proc (coop-player-target (- 1 *coop-player*)))))
+      (= proc *target*)
+      )
+  )
+
+(defmacro with-coop-fighters (&rest body)
+  "Apply an area effect once per live player, with their pad, camera and target. Body must not suspend or return."
+  `(dotimes (coop-victim (if (coop-active?) 2 1))
+     (let ((coop-prev (coop-switch-context coop-victim)))
+       (when (or (not (coop-active?)) (and *target* (not (focus-test? *target* dead teleporting inactive))))
+         ,@body
+         )
+       (coop-switch-context coop-prev)
+       )
+     )
+  )
+
+(defun coop-victim-pad ((victim process))
+  "Events may run as the attacker. Follow the player, vehicle or turret that received the hit."
+  (if (and (coop-active?) victim)
+      (-> *cpad-list* cpads (coop-player-for-process victim))
+      (coop-player-cpad)
+      )
+  )
+
+;; A boss, several tentacles and several beasts can all have independent attacks in flight.
+;; Record handles, never pointers into a level or an old target pool.
+(deftype coop-attack-info (structure)
+  ((boss handle)
+   (player int32)
+   )
+  )
+
+(defconstant COOP_ATTACK_COUNT 32)
+(define *coop-attacks* (new 'global 'inline-array 'coop-attack-info COOP_ATTACK_COUNT))
+(dotimes (i COOP_ATTACK_COUNT)
+  (set! (-> *coop-attacks* i boss) (the-as handle #f))
+  )
+
+(defun coop-unpin ((boss process))
+  (when (coop-active?)
+    (dotimes (i COOP_ATTACK_COUNT)
+      (if (= (handle->process (-> *coop-attacks* i boss)) boss)
+          (set! (-> *coop-attacks* i boss) (the-as handle #f))
+          )
+      )
+    )
+  (none)
+  )
+
+(defun coop-fighter-near ((pos vector))
+  (when (>= (-> *coop-hold* solo) 0) (return (-> *coop-hold* solo)))
+  (let ((p1 (coop-player-target 0))
+        (p2 (coop-player-target 1))
+        )
+    (if (and p2 (not (focus-test? p2 dead teleporting inactive))
+             (or (not p1) (focus-test? p1 dead teleporting inactive)
+                 (< (vector-vector-distance-squared pos (-> p2 control trans))
+                    (vector-vector-distance-squared pos (-> p1 control trans)))))
+        1 0)
+    )
+  )
+
+(defun coop-pin ((boss process-drawable))
+  "Choose afresh at wind-up. The process hook installs the choice on subsequent runs."
+  (when (coop-active?)
+    (coop-unpin boss)
+    (let ((i 0))
+      (while (and (< i COOP_ATTACK_COUNT) (handle->process (-> *coop-attacks* i boss)))
+        (+! i 1)
+        )
+      (when (< i COOP_ATTACK_COUNT)
+        (set! (-> *coop-attacks* i boss) (process->handle boss))
+        (set! (-> *coop-attacks* i player) (coop-fighter-near (-> boss root trans)))
+        )
+      )
+    )
+  (none)
+  )
+
+(defun coop-attack-player ((proc process))
+  (case (-> proc type symbol)
+    (('prebot 'prebot-sword 'prebot-gun 'prebot-tentacle 'factory-boss 'terraformer 'terraformer-head 'dm-tentacle 'dm-tentacle-ragdoll-proc
+      'dm-tentacle-spores 'des-beast 'des-beast-2
+      'cty-sniper-turret 'cty-sniper-turret-reticle)
+     (when (>= (-> *coop-hold* solo) 0) (return (-> *coop-hold* solo)))
+     (dotimes (i COOP_ATTACK_COUNT)
+       (let* ((attack (-> *coop-attacks* i))
+              (boss (handle->process (-> attack boss)))
+              )
+         (when (and boss (or (= proc boss) (and (-> proc parent) (= boss (-> proc parent 0))
+                                                (case (-> proc type symbol)
+                                                  (('prebot-sword 'prebot-gun 'prebot-tentacle
+                                                    'dm-tentacle-ragdoll-proc 'cty-sniper-turret-reticle) #t)
+                                                  (else #f)))))
+           (let* ((player (-> attack player))
+                  (tgt (coop-player-target player))
+                  (other (coop-player-target (- 1 player)))
+                  )
+             (when (and (or (not tgt) (focus-test? tgt dead teleporting inactive))
+                        other (not (focus-test? other dead teleporting inactive)))
+               (set! (-> attack player) (- 1 player))
+               )
+             (return (-> attack player))
+             )
+           )
+         )
+       )
+     )
+    )
+  -1
+  )
+
+;; A minigame belongs to a particular life. Unlike a boss it must never transfer to the survivor.
+(deftype coop-game-info (structure)
+  ((host handle)
+   (child handle) ;; the gun course spawns separately under the entity pool
+   (starter handle) ;; burning bush to jetboard judge
+   (life handle)
+   (player int32)
+   )
+  )
+
+(define *coop-game* (new 'global 'coop-game-info))
+(set! (-> *coop-game* starter) (the-as handle #f))
+(set! (-> *coop-game* host) (the-as handle #f))
+(set! (-> *coop-game* child) (the-as handle #f))
+
+(defun coop-begin-game ((host process) (idx int))
+  ;; Remember a solo start as well. A late join must not move the game to the new player.
+  (when (and (not (handle->process (-> *coop-game* host))) (coop-player-target idx))
+    (set! (-> *coop-game* host) (process->handle host))
+    (set! (-> *coop-game* child) (the-as handle #f))
+    (set! (-> *coop-game* life) (process->handle (coop-player-target idx)))
+    (set! (-> *coop-game* player) idx)
+    )
+  (none)
+  )
+
+(defun coop-end-game ((host process))
+  (when (= host (handle->process (-> *coop-game* host)))
+    (set! (-> *coop-game* host) (the-as handle #f))
+    (set! (-> *coop-game* child) (the-as handle #f))
+    )
+  (none)
+  )
+
+(defun coop-game-lost? ((host process))
+  (and (coop-active?) (= host (handle->process (-> *coop-game* host)))
+       (let ((tgt (coop-player-target (-> *coop-game* player))))
+         (or (not tgt) (!= tgt (handle->process (-> *coop-game* life))) (focus-test? tgt dead teleporting))
+         )
+       )
+  )
+
+(defun coop-game-player ((proc process))
+  "The host, game pieces, judge, HUD and doors run for the same player."
+  (let ((host (handle->process (-> *coop-game* host))))
+    (when (and proc host)
+      (let ((child (handle->process (-> *coop-game* child)))
+            (node (the-as process-tree proc))
+            )
+        (if (and (= (-> host type symbol) 'gungame-task-manager) (= (-> proc type symbol) 'gungame-door))
+            (return (-> *coop-game* player)))
+        (while node
+          (if (or (= node host) (= node child)) (return (-> *coop-game* player)))
+          (set! node (if (-> node parent) (-> node parent 0) (the-as process-tree #f)))
+          )
+        )
+      )
+    )
+  -1
+  )
+
+(define-extern coop-rescue-pilot (function vector target))
+
+(defun coop-fight-player ((proc process))
+  (let ((idx (coop-game-player proc)))
+    (if (>= idx 0) (return idx))
+    )
+  (case (-> proc type symbol)
+    (('wland-passenger)
+     (let ((body (the-as process-drawable proc)))
+       (when (and (nonzero? (-> body root)) (-> body next-state)
+                  (case (-> body next-state name)
+                    (('active 'returning 'boarding) #t)
+                    (else #f)))
+         (let ((driver (coop-rescue-pilot (-> body root trans))))
+           (if driver (return (coop-owner-player driver)))
+           )
+         )
+       )
+     )
+    (('flut-wild)
+     (when (and (not (= (cpad-pressed? 0 triangle) (cpad-pressed? 1 triangle)))
+                (coop-street-target (if (cpad-pressed? 1 triangle) 1 0)))
+       (return (if (cpad-pressed? 1 triangle) 1 0)))
+     )
+    (('sig-rider)
+     (when (-> proc parent)
+       (dotimes (i 2)
+         (if (= (-> proc parent 0) (coop-camera-vehicle (coop-player-target i))) (return i))
+         )
+       )
+     )
+    (('scorpion-gun-manager)
+     (when (and (-> proc next-state) (= (-> proc next-state name) 'idle) (-> proc entity))
+       (return (coop-world-player proc (-> proc entity trans)))
+       )
+     )
+    )
+  (coop-attack-player proc)
+  )
+
+(defun coop-fight-solo? ((tgt target))
+  "The partner waits during a mounted turret ride and in the enclosed shooting course."
+  (or (and (-> tgt state)
+           (case (-> tgt state name)
+             (('target-turret-get-on 'target-turret-stance 'target-turret-stance-fire 'target-turret-get-off)
+              ;; The forest has several independent emplacements. Both players can mount one.
+              (and (nonzero? (-> tgt turret))
+                   (let ((gun (handle->process (-> (the-as pilot-info (-> tgt turret)) vehicle))))
+                     (and gun (!= (-> gun type symbol) 'for-turret))
+                     )
+                   )
+              )
+             (else #f)
+             ))
+      (let ((host (handle->process (-> *coop-game* host))))
+        (and host (= (-> host type symbol) 'gungame-task-manager) (= tgt (handle->process (-> *coop-game* life))))
+        )
+      )
+  )
+
+(defun coop-stop-fights ()
+  "Called while the departing player still has a pad and a camera."
+  (set! (-> *coop-game* starter) (the-as handle #f))
+  (let ((host (handle->process (-> *coop-game* host))))
+    (when (and host (= (-> *coop-game* player) 1))
+      (send-event host 'coop-player-gone)
+      (coop-end-game host)
+      )
+    )
+  (dotimes (i COOP_ATTACK_COUNT)
+    (set! (-> *coop-attacks* i boss) (the-as handle #f))
+    )
+  (none)
+  )
+
+(defun coop-probe-victim ((query collide-query))
+  "A line probe can hit the partner even if the boss is aiming at the other player."
+  (cond
+    ((not (coop-active?)) *target*)
+    ((and (>= (-> *coop-hold* solo) 0) *target* (focus-test? *target* mech)) *target*)
+    (else
+      (let ((prim (and (nonzero? (-> query best-other-tri collide-ptr))
+                       (as-type (-> query best-other-tri collide-ptr) collide-shape-prim))))
+        (if (and prim (-> (the-as collide-shape-prim prim) cshape)
+                 (coop-combatant? (-> (the-as collide-shape-prim prim) cshape process)))
+            (the-as target (-> (the-as collide-shape-prim prim) cshape process))
+            (the-as target #f))
+        )
+      )
+    )
+  )
+
+(defmacro with-coop-shock (query direction origin &rest body)
+  "Use the beam's actual contact for the direction, attack and attached effect."
+  `(let ((victim (coop-probe-victim ,query)))
+     (when (or (not (coop-active?)) victim)
+       (let ((prev (coop-switch-context (if (coop-active?) (coop-owner-player victim) 0))))
+         (when (coop-active?)
+           (vector-! ,direction (-> victim control trans) ,origin)
+           (set! (-> ,direction y) 0.0)
+           (vector-normalize! ,direction 1.0)
+           )
+         ,@body
+         (coop-switch-context prev)
+         )
+       )
+     )
+  )
+
+(defun coop-boss-focus ((scorpion handle))
+  "The AI drives the Scorpion while the player occupies its turret."
+  (let ((veh (as-type (if (>= (-> *coop-hold* solo) 0)
+                          (handle->process scorpion)
+                          (coop-camera-vehicle *target*))
+                      process-focusable)))
+    (if veh (the-as process-focusable veh) (the-as process-focusable *target*))
+    )
+  )
+
+(defun coop-player-gun ((idx int))
+  (if (= idx *coop-player*) (-> *game-info* gun-type) (-> (coop-context idx) gun-type))
+  )
+
+;; The mission car can be waiting for its passenger between stops. Hold its last passenger
+;; place until the NPC is actually seated. Use handles for Jinx and the wanderer.
+(deftype coop-seat-claim (structure)
+  ((vehicle handle)
+   (rider handle)
+   )
+  )
+
+(define *coop-seat-claims* (new 'global 'inline-array 'coop-seat-claim 2))
+(dotimes (idx 2)
+  (set! (-> *coop-seat-claims* idx vehicle) (the-as handle #f))
+  (set! (-> *coop-seat-claims* idx rider) (the-as handle #f))
+  )
+
+(defun coop-claim-seat ((car process) (rider process))
+  (let ((claim (-> *coop-seat-claims* (if (= (-> rider type symbol) 'wland-passenger) 1 0))))
+    (set! (-> claim vehicle) (process->handle car))
+    (set! (-> claim rider) (process->handle rider))
+    )
+  (none)
+  )
+
+(defun coop-seat-claimed? ((car process))
+  (dotimes (idx 2)
+    (let* ((claim (-> *coop-seat-claims* idx))
+           (rider (handle->process (-> claim rider)))
+           )
+      (when (and rider (= car (handle->process (-> claim vehicle)))
+                 (or (zero? idx)
+                     (and (-> rider next-state)
+                          (or (= (-> rider next-state name) 'boarding)
+                              (= (-> rider next-state name) 'board-vehicle)))))
+        (return #t)
+        )
+      )
+    )
+  #f
+  )
+
+(defun coop-rescue-pilot ((pos vector))
+  "A nearby pedestrian must not hide a stopped car from the wanderer."
+  (let ((driver (the-as target #f)))
+    (dotimes (i 2)
+      (let ((tgt (coop-player-target i)))
+        (if (and tgt (not (focus-test? tgt dead teleporting inactive)) (focus-test? tgt pilot-riding)
+                 (coop-camera-vehicle tgt) (not (-> tgt pilot passenger?))
+                 (or (not driver)
+                     (< (vector-vector-distance-squared pos (-> tgt control trans))
+                        (vector-vector-distance-squared pos (-> driver control trans)))))
+            (set! driver tgt)
+            )
+        )
+      )
+    driver
+    )
+  )
+
+(defun coop-mission-seat? ((veh process))
+  (and (coop-active?)
+       (or (coop-seat-claimed? veh)
+           ;; Sig can be spawned after the driver has taken the Scorpion.
+           (and (= (-> veh type symbol) 'v-scorpion)
+                (or (task-node-open? (game-task-node nest-eggs-resolution))
+                    (task-node-open? (game-task-node nest-eggs-gas))
+                    (task-node-open? (game-task-node nest-hunt-fight))
+                    (task-node-open? (game-task-node nest-hunt-get-crystal))
+                    (task-node-open? (game-task-node desert-beast-battle-introduction))
+                    (task-node-open? (game-task-node desert-beast-battle-kill-last-beast))
+                    (task-node-open? (game-task-node desert-beast-battle-resolution)))))
+       )
+  )
+
+(defmacro coop-make-room (veh)
+  "Reserve the last passenger place even if a player was getting in before the NPC appeared."
+  `(let ((passenger (coop-passenger ,veh)))
+     (when (and passenger
+                (or (not (focus-test? passenger pilot-riding))
+                    (= -1 (get-best-seat ,veh (-> ,veh root trans) (vehicle-seat-flag vsf1) 1))))
+       (send-event passenger 'end-mode 'pilot)
+       )
+     )
+  )
+
+(defmacro coop-abort-course ()
+  "Expand in the level, where the course and its cleanup method are defined."
+  `(begin
+     (let ((course (as-type (handle->process (-> *coop-game* child)) gungame-manager)))
+       (when course
+         (gungame-manager-method-27 (the-as gungame-manager course))
+         (deactivate course)
+         )
+       )
+     (dotimes (i 2)
+       (let ((door (-> self actor-group 1 data i actor)))
+         (if door (send-event (-> door extra process) 'force-close))
+         )
+       )
+     (remove-setting! 'features)
+     (coop-end-game self)
+     (if (= (-> self info index) -1) (go-virtual active) (send-event self 'fail))
+     #t
+     )
+  )
+
+(defun coop-fight-wreck? ((wreck process))
+  "Only fail for a wreck when nobody is still fighting outside it."
+  (when (and (coop-active?) (< (-> *coop-hold* solo) 0))
+    (dotimes (i 2)
+      (let ((tgt (coop-player-target i)))
+        (when (and tgt (not (focus-test? tgt dead teleporting inactive))
+                   (!= wreck (coop-camera-vehicle tgt)))
+          (return #f)
+          )
+        )
+      )
+    )
+  #t
+  )
+
+(defun coop-fail-machine ((node game-task-node))
+  "A scripted start needs the same failure signal as the original lose state on withdrawal."
+  (let ((info (-> *game-info* sub-task-list node)))
+    (when (-> info manager)
+      (send-event (handle->process (-> info manager manager)) 'fail)
+      )
+    )
+  (none)
+  )
+
+(defun coop-vehicle-boss? ()
+  "In these fights a shared wreck that kills both players must restart the encounter."
+  (or (task-node-open? (game-task-node desert-hover-resolution))
+      (task-node-open? (game-task-node desert-beast-battle-kill-last-beast))
+      (task-node-open? (game-task-node desert-final-boss-walker))
+      )
   )

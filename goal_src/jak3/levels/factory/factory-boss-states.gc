@@ -395,6 +395,10 @@
            )
          )
        (when (ja-done? 0)
+         (if (or (zero? (-> self bombs-to-drop)) (nonzero? arg0))
+             (coop-unpin self)
+             (coop-pin self)
+             ) ;; og:preserve-this coop
          (ja-channel-push! 1 (seconds 0.1))
          (if (or (zero? (-> self bombs-to-drop)) (nonzero? arg0))
              (ja :group! errol-lowres-idle30-ja :num! min)
@@ -413,6 +417,7 @@
          )
        )
       ((and (>= (- (current-time) (+ (-> self shot-timer) (seconds -1))) 0) (nonzero? (-> self bombs-to-drop)))
+       (coop-pin self) ;; og:preserve-this coop
        (ja-channel-push! 1 (seconds 0.1))
        (ja :group! errol-lowres-idle-throw-ja :num! min)
        )
@@ -457,7 +462,8 @@
 
 (defbehavior factory-boss-end-cutscene factory-boss ()
   (if (not (movie?))
-      (process-release? *target*)
+      (with-coop-fighters
+        (if (or (not (coop-active?)) (coop-grabbed-by? self *coop-player*)) (process-release? *target*))) ;; og:preserve-this coop
       )
   (remove-setting! 'entity-name)
   (set! (-> self camera-timer) 0)
@@ -1063,7 +1069,7 @@
         )
        ((zero? (-> self camera-timer))
         (set-time! (-> self camera-timer))
-        (process-grab? *target* #f)
+        (with-coop-fighters (process-grab? *target* #f)) ;; og:preserve-this coop
         (set! (-> self draw force-lod) 0)
         (let ((v1-10 (-> self chosen-machine)))
           (cond
@@ -1517,6 +1523,7 @@
   :virtual #t
   :event factory-boss-launch-critter-handler
   :enter (behavior ()
+    (coop-pin self) ;; og:preserve-this coop
     (set! (-> self command-index) 0)
     (set! (-> self command-timer) 0)
     (set! (-> self current-round) 0)
@@ -1528,6 +1535,7 @@
       )
     )
   :exit (behavior ()
+    (coop-unpin self) ;; og:preserve-this coop
     (if (zero? (-> self camera-timer))
         (factory-boss-end-cutscene)
         )
@@ -1598,6 +1606,7 @@
   :virtual #t
   :event factory-boss-handler
   :enter (behavior ()
+    (coop-pin self) ;; og:preserve-this coop
     (let ((v1-0 (-> self hits-taken)))
       (cond
         ((zero? v1-0)
@@ -1621,6 +1630,7 @@
     (factory-boss-pick-camera)
     )
   :exit (behavior ()
+    (coop-unpin self) ;; og:preserve-this coop
     (factory-boss-end-cutscene)
     (factory-boss-method-30 self)
     )

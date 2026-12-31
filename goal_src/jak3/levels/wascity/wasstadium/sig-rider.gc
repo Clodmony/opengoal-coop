@@ -228,7 +228,10 @@
     (the-as pair 0)
     )
   (logclear! (-> self mask) (process-mask actor-pause))
-  (let ((a1-9 (get-best-seat arg0 (-> self root trans) (vehicle-seat-flag vsf1) 0)))
+  ;; og:preserve-this coop: an earlier join can precede Sig's spawn.
+  (when (coop-active?) (coop-make-room arg0))
+  (let ((a1-9 (get-best-seat arg0 (-> self root trans) (vehicle-seat-flag vsf1)
+                             (if (coop-active?) 1 0))))
     (when (!= a1-9 -1)
       (put-rider-in-seat arg0 a1-9 self)
       (logior! (-> self focus-status) (focus-status pilot-riding))
