@@ -190,6 +190,12 @@ beside the partner could not cross any more (`coop-fallen-again`). The tank in t
 way. The 4 s without a player on Ashelin's platform count from the start of her battle. Not walked: the middle of `fortress-dump`, the
 way to the valve in `atoll-water`, the way up in `atoll-battle`, and most enemies on the ways.
 
+**The second group of missions:** `mountain-gear` to `forest-scouts` (seven missions) were taken to their ends with two players by script
+(test `second_missions`). Messages about passes, guns and missions are drawn into both views (`coop-both-views`). A player who comes back
+takes over the partner's `notify`, so a training goes on counting their tricks. A judged run on the hoverboard ends with 0 points when
+its player dies, and the 150 m rule waits for its end. The guard turrets of `city-power` look for the nearest player all the time. The
+platform between mountain and forest waits for a dead partner, takes both along and holds them. Not walked: some ways, most fights.
+
 **The story's end:** `nest-get-to-gun`, `nest-enter` and `nest-boss` were taken through to the credits with two players by script, with
 shortcuts (test `finale`). Either player can press the switch, start the scene at the gun and enter the arena. The boss attacks the
 nearest player and both can hit him. One who dies comes back beside the other and the boss keeps his stage and health; when both die the
