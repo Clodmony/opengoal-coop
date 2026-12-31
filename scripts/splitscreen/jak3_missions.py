@@ -71,6 +71,10 @@ def start(task):
     standing. Raises CouldNotStart or Crashed."""
     if task not in m.TASKS or not m.TASKS[task]["continue"]:
         raise CouldNotStart("no such task" if task not in m.TASKS else "the task has no continue point")
+    # a failure that is on its way to a restart goes first: without its screen the loader waits for the old player for ever
+    end = time.monotonic() + 15
+    while time.monotonic() < end and (s := m.status())["fail"] and s["message"] != 1:
+        time.sleep(0.3)
     t.ev(f"""(begin (set-master-mode 'game) {GONE} (let ((f (get-resetter *resetter-control*))) (if f (deactivate f)))
       (coop-stop) (set! (-> *game-info* current-vehicle) (vehicle-type-u8 vt27)) 0)""")
     # a start while the last one still loads the clothes hangs, see jak3_test.go
