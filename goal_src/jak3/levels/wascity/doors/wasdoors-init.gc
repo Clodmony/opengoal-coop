@@ -25,6 +25,12 @@
             (send-event s5-0 'go-die)
             )
         )
+      ;; og:preserve-this coop: player 2's
+      (let ((veh (the-as vehicle (handle->process (-> *coop-vehicle-info* handle-by-vehicle-type gp-0)))))
+        (if (and veh (wasdoors-point-inside? (-> veh root trans)))
+            (send-event veh 'go-die)
+            )
+        )
       (+! gp-0 1)
       )
     )
@@ -56,6 +62,12 @@
             (send-event s5-0 'repair f30-0)
             )
         )
+      ;; og:preserve-this coop: player 2's
+      (let ((veh (the-as vehicle (handle->process (-> *coop-vehicle-info* handle-by-vehicle-type gp-0)))))
+        (if (and veh (not (focus-test? veh dead)) (wasdoors-point-inside? (-> veh root trans)))
+            (send-event veh 'repair f30-0)
+            )
+        )
       (+! gp-0 1)
       )
     )
@@ -76,6 +88,7 @@
         (else
           (dotimes (gp-1 44)
             (send-event (handle->process (-> *vehicle-info* handle-by-vehicle-type gp-1)) 'go-die)
+            (send-event (handle->process (-> *coop-vehicle-info* handle-by-vehicle-type gp-1)) 'go-die) ;; og:preserve-this coop
             )
           )
         )

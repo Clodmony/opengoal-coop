@@ -318,8 +318,28 @@
   )
 
 (defun coop-player-for-process ((proc process))
-  "The player whose globals proc runs with: its owner, for a world process with a body the nearest."
+  "The player whose globals proc runs with: the driver of a vehicle or the rider of a turret, else its owner,
+   for a world process with a body the nearest."
   (let ((owner (coop-owner-player proc)))
+    (dotimes (i 2)
+      (let ((tgt (coop-player-target i)))
+        (if (and tgt
+                 (or (and (focus-test? tgt pilot)
+                          (nonzero? (-> tgt pilot))
+                          (= proc (handle->process (-> tgt pilot vehicle)))
+                          (not (-> tgt pilot passenger?))
+                          )
+                     ;; turret-info is defined in a level: its handle is at the same offset as pilot-info's vehicle
+                     (and (-> tgt state)
+                          (or (= (-> tgt state name) 'target-turret-stance) (= (-> tgt state name) 'target-turret-stance-fire))
+                          (= proc (handle->process (-> (the-as pilot-info (-> tgt turret)) vehicle)))
+                          )
+                     )
+                 )
+            (return i)
+            )
+        )
+      )
     (cond
       ((>= owner 0) owner)
       ;; a scene or a menu fills the picture with player 1's view
@@ -390,14 +410,28 @@
 
 (define *coop-continue* (new 'global 'continue-point))
 
+(defun coop-wrecked? ((tgt target) (other target))
+  "Has tgt died in a vehicle with other, who is still dying or already waits for a place to come back?"
+  (and (focus-test? tgt pilot)
+       (nonzero? (-> tgt pilot))
+       (or (and (focus-test? other pilot)
+                (nonzero? (-> other pilot))
+                (= (-> tgt pilot vehicle) (-> other pilot vehicle))
+                )
+           (and (-> other state) (= (-> other state name) 'target-coop-spawn))
+           )
+       )
+  )
+
 (defun coop-dies-alone? ((tgt process) (mode symbol))
   "Does the other player play on after tgt's death? Not after a failed mission ('bot): both start again. Nor when the sea's
-   tentacle takes one while the other swims, too: they would come back into the sea and be taken in turns for ever."
+   tentacle takes one while the other swims, too: they would come back into the sea and be taken in turns for ever.
+   Those who die in one vehicle both come back where it was."
   (let ((other (coop-player-target (if (= tgt (coop-player-target 0)) 1 0))))
     (and (coop-active?)
          (!= mode 'bot)
          other
-         (not (focus-test? other dead))
+         (or (not (focus-test? other dead)) (coop-wrecked? (the-as target tgt) other))
          (not (and (= mode 'tentacle) (focus-test? other on-water under-water)))
          )
     )
@@ -485,7 +519,7 @@
       )
     ;; a step to the side, if the way is free and there is ground or water
     (set! (-> side y) 0.0)
-    (vector-normalize! side (meters 1.5))
+    (vector-normalize! side (if (focus-test? other pilot-riding) (meters 3) (meters 1.5))) ;; clear of the vehicle's wheels
     (dotimes (i 2)
       (vector+! (-> query start-pos) result (new 'static 'vector :y (meters 1)))
       (vector-copy! (-> query move-dist) side)
@@ -500,6 +534,24 @@
       )
     )
   #t
+  )
+
+;; both are defined in the vehicles' levels
+(declare-type rigid-body-object process-focusable)
+(declare-type vehicle rigid-body-object)
+(define-extern coop-free-seat? (function target vehicle symbol))
+
+(defun coop-seat-beside ((other target))
+  "The vehicle other drives, if it has a free passenger seat, or #f."
+  (let ((veh (the-as vehicle (if (and (focus-test? other pilot-riding) (not (focus-test? other dead)) (not (-> other pilot passenger?)))
+                                 (handle->process (-> other pilot vehicle))
+                                 )
+                     )))
+    (if (and veh (-> *setting-control* user-current pilot) (coop-free-seat? other veh))
+        veh
+        (the-as vehicle #f)
+        )
+    )
   )
 
 (defstate target-coop-spawn (target)
@@ -549,7 +601,15 @@
     (let ((other (coop-player-target (- 1 *coop-player*)))
           (pos (new 'stack-no-clear 'vector))
           )
-      (while (not (and other (coop-place-beside other pos)))
+      (while (not (and other (or (coop-seat-beside other) (coop-place-beside other pos))))
+        ;; both died in one vehicle: player 1 comes back where it was, or at the checkpoint
+        (when (and (zero? *coop-player*) other (-> other state) (= (-> other state name) 'target-coop-spawn))
+          (if (coop-ground-at (-> self control trans) (meters 30) pos)
+              (goto found)
+              )
+          (initialize! *game-info* 'life (the-as game-save #f) (the-as string #f) (the-as resetter-spec #f))
+          (sleep-code)
+          )
         (suspend)
         ;; co-op was stopped meanwhile: the normal death
         (when (not (coop-active?))
@@ -558,6 +618,10 @@
           )
         (set! other (coop-player-target (- 1 *coop-player*)))
         )
+      (if (coop-seat-beside other)
+          (vector-copy! pos (-> other control trans))
+          )
+      (label found)
       ;; the clothes are streamed once for both: the other player is in play, so theirs are there
       (set! (-> self pending-ext-geo) (-> other pending-ext-geo))
       (set! (-> self ext-geo) (-> other ext-geo))
@@ -581,6 +645,13 @@
       )
     (cam-master-activate-slave #t)
     (target-timed-invulnerable (the-as time-frame (-> *TARGET-bank* hit-invulnerable-timeout)) self 1)
+    (let* ((other (coop-player-target (- 1 *coop-player*)))
+           (veh (if other (coop-seat-beside other)))
+           )
+      (if veh
+          (go target-pilot-start (process->handle veh) #t #f)
+          )
+      )
     (ja-channel-set! 1)
     (ja :group! jakb-stance-loop-ja)
     (suspend)
@@ -621,7 +692,11 @@
             )
         ;; gone when the other player's death has started both again
         (when tgt
-          (vector-copy! pos (-> tgt control trans))
+          ;; not back into the sea a car sank in
+          (vector-copy! pos (if (and (focus-test? tgt pilot) (= (-> tgt attack-info mode) 'drown-death))
+                                (-> tgt control last-trans-on-ground)
+                                (-> tgt control trans)
+                                ))
           (deactivate tgt)
           (coop-least-ammo idx)
           (coop-spawn-player idx pos)
@@ -633,6 +708,16 @@
     *coop-player*
     )
   (none)
+  )
+
+(defun coop-max-distance ((p1 target) (p2 target))
+  "How far apart the players may be."
+  (if (and (or (focus-test? p1 pilot-riding) (focus-test? p2 pilot-riding))
+           (= (level-status? *level* 'desert #f) 'active)
+           )
+      COOP_MAX_DRIVE_DISTANCE
+      COOP_MAX_DISTANCE
+      )
   )
 
 (defun coop-leash-loop ()
@@ -648,10 +733,10 @@
                    (not (focus-test? p1 dead teleporting grabbed))
                    (or (not p2)
                        (and (not (focus-test? p2 dead teleporting grabbed))
-                            (< COOP_MAX_DISTANCE (vector-vector-distance (-> p1 control trans) (-> p2 control trans)))
+                            (< (coop-max-distance p1 p2) (vector-vector-distance (-> p1 control trans) (-> p2 control trans)))
                             )
                        )
-                   (coop-place-beside p1 pos)
+                   (or (coop-seat-beside p1) (coop-place-beside p1 pos))
                    )
           (when p2
             (let ((prev (coop-switch-context 1)))
@@ -735,6 +820,12 @@
 (defun coop-stop ()
   "Stop local co-op: player 2 goes, player 1 plays on."
   (when (coop-active?)
+    (let ((p1 (coop-player-target 0)))
+      ;; the car loses its driver
+      (if (and p1 (nonzero? (-> p1 pilot)) (focus-test? p1 pilot) (-> p1 pilot passenger?))
+          (send-event p1 'end-mode 'pilot)
+          )
+      )
     (coop-switch-context 1)
     (if *target* (deactivate *target*))
     (set! *target* #f)

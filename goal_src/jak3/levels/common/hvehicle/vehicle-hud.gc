@@ -33,6 +33,12 @@
 
 (defmethod update-values! ((this hud-vehicle-health))
   (logclear! (-> this flags) (hud-flags disable))
+  ;; og:preserve-this coop: two cars write their values to one place, show those of this rider's
+  (when (and (coop-active?) *target* (nonzero? (-> *target* pilot)))
+    (let ((veh (the-as vehicle (handle->process (-> *target* pilot vehicle)))))
+      (if veh (set! (-> *game-info* health-bar-vehicle) (-> veh hit-points)))
+      )
+    )
   ((method-of-type hud update-values!) this)
   0
   (none)

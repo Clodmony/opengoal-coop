@@ -91,6 +91,7 @@
   (vf54 54)
   (vf55 55)
   (vf56 56)
+  (coop-taken 57) ;; og:preserve-this coop: a player has driven it off its parking spot
   )
 ;; ---vehicle-flag
 
@@ -777,3 +778,8 @@
    (prim-sphere2  sphere             :inline)
    )
   )
+
+;; og:preserve-this coop: in vehicle-util.gc
+(define-extern coop-passenger (function vehicle target))
+(define-extern coop-player-under (function vehicle target))
+(define-extern coop-passenger-check (function vehicle none))

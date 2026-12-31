@@ -78,7 +78,7 @@
          )
         ((>= f30-0 (-> s4-1 damage hit-deadly))
          (when (logtest? (vehicle-flag player-driving) (-> this v-flags))
-           (cpad-set-buzz! (-> *cpad-list* cpads 0) 1 255 (seconds 1))
+           (cpad-set-buzz! (coop-player-cpad) 1 255 (seconds 1)) ;; og:preserve-this coop
            0
            )
          (apply-damage this (* 2.0 (-> s4-1 damage hit-points)) arg0)
@@ -86,7 +86,7 @@
          )
         ((>= f30-0 (-> s4-1 damage hit-big))
          (when (logtest? (vehicle-flag player-driving) (-> this v-flags))
-           (cpad-set-buzz! (-> *cpad-list* cpads 0) 1 255 (seconds 0.5))
+           (cpad-set-buzz! (coop-player-cpad) 1 255 (seconds 0.5)) ;; og:preserve-this coop
            0
            )
          (apply-damage this (* 10.0 (-> s4-1 damage impact-damage-factor)) arg0)
@@ -94,7 +94,7 @@
          )
         ((>= f30-0 (-> s4-1 damage hit-small))
          (when (logtest? (vehicle-flag player-driving) (-> this v-flags))
-           (cpad-set-buzz! (-> *cpad-list* cpads 0) 1 255 (seconds 0.25))
+           (cpad-set-buzz! (coop-player-cpad) 1 255 (seconds 0.25)) ;; og:preserve-this coop
            0
            )
          (apply-damage this (* 5.0 (-> s4-1 damage impact-damage-factor)) arg0)
@@ -110,7 +110,7 @@
             )
           (when (< 32768.0 f30-0)
             (if (logtest? (vehicle-flag player-driving) (-> this v-flags))
-                (cpad-set-buzz! (-> *cpad-list* cpads 0) 1 255 (seconds 0.1))
+                (cpad-set-buzz! (coop-player-cpad) 1 255 (seconds 0.1)) ;; og:preserve-this coop
                 )
             )
           )
@@ -158,7 +158,7 @@
       (when (< (square 12288.0) f0-30)
         (set! (-> this scrape-sound-envelope) 1.0)
         (if (logtest? (vehicle-flag player-driving) (-> this v-flags))
-            (cpad-set-buzz! (-> *cpad-list* cpads 0) 0 255 (seconds 0.05))
+            (cpad-set-buzz! (coop-player-cpad) 0 255 (seconds 0.05)) ;; og:preserve-this coop
             )
         )
       )
@@ -1175,7 +1175,7 @@
      )
     (('get-offending-focusable)
      (if (logtest? (vehicle-flag player-driving) (-> this v-flags))
-         *target*
+         (if (coop-active?) (coop-player-target (coop-player-for-process this)) *target*) ;; og:preserve-this coop
          )
      )
     (('pilot-on)
@@ -1194,7 +1194,10 @@
        )
      )
     (('player-get-off)
-     (if (and (logtest? (vehicle-flag player-driving) (-> this v-flags)) (!= (-> this crash-level) 3))
+     (if (and (logtest? (vehicle-flag player-driving) (-> this v-flags))
+              (!= (-> this crash-level) 3)
+              (not (and arg0 (= arg0 (coop-passenger this)))) ;; og:preserve-this coop: the driver drives on
+              )
          (go (method-of-object this waiting))
          )
      )

@@ -204,17 +204,18 @@
             (send-event *traffic-manager* 'player-exit-vehicle (-> (the-as vehicle s5-0) info object-type))
             (remove-riders (the-as vehicle s5-0) (the-as handle self))
             (send-event s5-0 'player-get-off)
-            (when (nonzero? (-> gp-0 hud-health))
-              (send-event (handle->process (-> gp-0 hud-health)) 'hide-and-die)
-              (set! (-> gp-0 hud-health) (new 'static 'handle))
-              0
-              )
-            (when (nonzero? (-> gp-0 hud-turbo))
-              (send-event (handle->process (-> gp-0 hud-turbo)) 'hide-and-die)
-              (set! (-> gp-0 hud-turbo) (new 'static 'handle))
-              0
-              )
             )
+          )
+        ;; og:preserve-this coop: also when the vehicle is gone, with co-op they are the rider's
+        (when (nonzero? (-> gp-0 hud-health))
+          (send-event (handle->process (-> gp-0 hud-health)) 'hide-and-die)
+          (set! (-> gp-0 hud-health) (new 'static 'handle))
+          0
+          )
+        (when (nonzero? (-> gp-0 hud-turbo))
+          (send-event (handle->process (-> gp-0 hud-turbo)) 'hide-and-die)
+          (set! (-> gp-0 hud-turbo) (new 'static 'handle))
+          0
           )
         )
       )
@@ -247,6 +248,12 @@
     )
   )
 
+;; og:preserve-this coop
+(defbehavior coop-hud-parent target ((veh process))
+  "Whose child a vehicle's displays are: with co-op each rider has their own, in their view."
+  (if (coop-active?) self veh)
+  )
+
 ;; WARN: Return type mismatch water-flag vs object.
 (defbehavior target-pilot-init target ((arg0 handle) (arg1 symbol))
   (target-exit)
@@ -260,6 +267,7 @@
     (set! (-> s5-0 gun?) #t)
     (set! (-> s5-0 enable-cam-side-shift) #f)
     (set! (-> s5-0 as-daxter?) arg1)
+    (set! (-> s5-0 passenger?) #f) ;; og:preserve-this coop
     (set! (-> s5-0 entity) #f)
     (set! (-> s5-0 cam-side-shift) 0.0)
     (if (-> self pilot as-daxter?)
@@ -277,15 +285,18 @@
     (let ((s4-1 (handle->process (-> s5-0 vehicle))))
       (when s4-1
         (send-event *traffic-manager* 'player-enter-vehicle (-> (the-as vehicle s4-1) info object-type))
-        (set! (-> self game current-vehicle) (-> (the-as vehicle s4-1) info vehicle-type))
+        (logior! (-> (the-as vehicle s4-1) v-flags) (vehicle-flag coop-taken)) ;; og:preserve-this coop: also before co-op
+        (if (zero? *coop-player*) ;; og:preserve-this coop: the car to start with is player 1's
+            (set! (-> self game current-vehicle) (-> (the-as vehicle s4-1) info vehicle-type))
+            )
         (set! (-> s5-0 entity) (-> (the-as vehicle s4-1) entity))
         (set! (-> s5-0 gun?) (logtest? (-> (the-as vehicle s4-1) info flags) 32))
         (set! (-> s5-0 enable-cam-side-shift) (logtest? (-> (the-as vehicle s4-1) info flags) 128))
         (if (logtest? (-> (the-as vehicle s4-1) info flags) 256)
-            (set! (-> s5-0 hud-health) (process->handle (hud-vehicle-health-spawn (the-as vehicle s4-1))))
+            (set! (-> s5-0 hud-health) (process->handle (hud-vehicle-health-spawn (the-as vehicle (coop-hud-parent s4-1)))))
             )
         (if (logtest? (-> (the-as vehicle s4-1) info flags) 512)
-            (set! (-> s5-0 hud-turbo) (process->handle (hud-vehicle-turbo-spawn (the-as vehicle s4-1))))
+            (set! (-> s5-0 hud-turbo) (process->handle (hud-vehicle-turbo-spawn (coop-hud-parent s4-1)))) ;; og:preserve-this coop
             )
         (set! (-> s5-0 left-right-bias) (-> (the-as vehicle s4-1) info handling player-turn-anim-bias))
         (set! (-> s5-0 left-right-min) (-> (the-as vehicle s4-1) info handling player-turn-anim-min))
@@ -296,7 +307,13 @@
           (the-as vehicle s4-1)
           )
         (set! (-> s5-0 stance) (vehicle-method-70 (the-as vehicle s4-1)))
-        (let ((s3-0 (vehicle-method-65 (the-as vehicle s4-1))))
+        ;; og:preserve-this coop: a passenger if the partner drives it, then nobody is thrown out
+        (let ((partner (if (coop-active?) (coop-player-target (- 1 *coop-player*)) (the-as target #f))))
+          (set! (-> s5-0 passenger?)
+                (the-as symbol (and partner (focus-test? partner pilot-riding) (= s4-1 (handle->process (-> partner pilot vehicle)))))
+                )
+          )
+        (let ((s3-0 (if (-> s5-0 passenger?) 0 (vehicle-method-65 (the-as vehicle s4-1))))) ;; og:preserve-this coop
           (dotimes (s2-0 s3-0)
             (let ((a0-35 (get-rider-in-seat (the-as vehicle s4-1) s2-0)))
               (if (and a0-35 (send-event a0-35 'knocked-off))
@@ -305,7 +322,7 @@
               )
             )
           )
-        (let ((v1-68 (get-best-seat (the-as vehicle s4-1) (-> self control trans) (vehicle-seat-flag vsf0) 1)))
+        (let ((v1-68 (get-best-seat (the-as vehicle s4-1) (-> self control trans) (if (-> s5-0 passenger?) (vehicle-seat-flag vsf1) (vehicle-seat-flag vsf0)) 1))) ;; og:preserve-this coop
           (set! (-> s5-0 seat-index) (max 0 v1-68))
           )
         (cond
@@ -421,6 +438,15 @@
         )
       )
     (update-rates! (-> self clock) f30-0)
+    ;; og:preserve-this coop: the last dry ground, both come back there from a car that sinks
+    (let ((veh (the-as vehicle (if (coop-active?) (handle->process (-> self pilot vehicle))))))
+      (if (and veh
+               (logtest? (-> veh v-flags) (vehicle-flag on-ground))
+               (< (-> veh water-height) (-> veh root trans y))
+               )
+          (vector-copy! (-> self control last-trans-on-ground) (-> self control trans))
+          )
+      )
     )
   (let* ((gp-2 (-> self pilot))
          (s5-0 (handle->process (-> gp-2 vehicle)))
@@ -481,8 +507,23 @@
           )
         )
       (let ((s4-1 (new 'stack-no-clear 'matrix)))
-        (vehicle-method-113 (the-as vehicle s5-0) (-> s4-1 rvec) (-> gp-2 seat-index) 0)
-        (vehicle-method-113 (the-as vehicle s5-0) (-> s4-1 uvec) (-> gp-2 seat-index) 1)
+        ;; og:preserve-this coop: a passenger has no wheel, their hands rest over the lap, relative to the seat
+        (cond
+          ((-> gp-2 passenger?)
+           (let ((axes (-> (the-as vehicle s5-0) node-list data 0 bone transform))
+                 (lap (-> s4-1 fvec))
+                 )
+             (vector+float*! lap (-> self control trans) (-> axes uvec) (meters 0.18))
+             (vector+float*! lap lap (-> axes fvec) (meters -0.1))
+             (vector+float*! (-> s4-1 rvec) lap (-> axes rvec) (meters 0.27))
+             (vector+float*! (-> s4-1 uvec) lap (-> axes rvec) (meters -0.27))
+             )
+           )
+          (else
+            (vehicle-method-113 (the-as vehicle s5-0) (-> s4-1 rvec) (-> gp-2 seat-index) 0)
+            (vehicle-method-113 (the-as vehicle s5-0) (-> s4-1 uvec) (-> gp-2 seat-index) 1)
+            )
+          )
         (enable-set! (-> self arm-ik 0) #t)
         (enable-set! (-> self arm-ik 1) #t)
         (set-ik-target! (-> self arm-ik 0) (-> s4-1 rvec))

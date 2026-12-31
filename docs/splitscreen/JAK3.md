@@ -88,12 +88,29 @@ Tests: `death`, `death_desert`, `distance`, `places`, `hud_deaths`.
   (`coop-blast-partner`), without looking for walls between. Turning into Dark or Light Jak does not hurt the
   partner. No aim at the partner; players walk through each other. Test: `friendly_fire`.
 
+## Vehicles and turrets
+
+A vehicle or turret belongs to the player who drives it: pad, camera, settings, rumble. Triangle at the partner's car gets a player into
+its free passenger seat, triangle gets them out; when the driver leaves, both get out. Bikes, turtle, toad, fox and x-ride have no such seat.
+The passenger fires the gun of a desert car and the driver doesn't. The guns of scorpion and rhino turn to where the passenger looks. Snake
+and mirage fire forward and aim by themselves. Alone, the driver fires.
+
+Each player can take their own copy of a car from the garage. `*vehicle-info*` has player 1's cars, `*coop-vehicle-info*` player 2's.
+Missions ask for player 1's. Player 2's old copy goes when they take a new one.
+A car player 1 took before player 2 joined counts as taken (`coop-taken`), so one waits for player 2.
+
+Death: a passenger comes back into the seat. When the driver dies, both stand beside each other. When a car explodes or sinks with both, both
+come back at the last dry ground, not at the checkpoint. Player 2 joins into the free seat of a car player 1 drives, or stands beside it.
+In the desert the players may be 400 m apart while one of them drives, else 150 m. Player 2's car stops when they are brought back.
+
+Tests: `cars`, `cars_city`, `cars_off`, `cars_join`, `cars_distance`, `cars_touch`, `garage`, `car_deaths`, `wrecks`, `turrets`.
+
 ## Left out so far
 
-- Tube, mech and indax sections restart as for one player. Deaths in the flut and in a vehicle stop the world for a moment.
+- Tube, mech and indax sections restart as for one player.
 - When player 1 dies alone in a mission, displays and timers tied to their old target do not move to the new one.
-- Squads hunt player 1, sounds are heard from player 1. Scripted, sniper and minigame cameras have no owner.
-- No rules for vehicles (their health and turbo displays too), turrets and held players. Crates, warp gates, talking and first person view read pad 0.
+- Squads hunt player 1. Sounds are heard from player 1. Scripted, sniper and minigame cameras have no owner.
+- Marauders' cars and the catapult have not been looked at. Crates, warp gates, talking and first person view read pad 0.
 - The collision list still holds 32 shapes and 64 parts; Jak 2 went to 64 and 128.
 
 ## Carries over from Jak 2

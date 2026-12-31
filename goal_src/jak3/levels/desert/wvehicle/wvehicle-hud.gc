@@ -48,6 +48,15 @@
 
 (defmethod update-values! ((this hud-vehicle-turbo))
   (logclear! (-> this flags) (hud-flags disable))
+  ;; og:preserve-this coop: see hud-vehicle-health
+  (when (and (coop-active?) *target* (nonzero? (-> *target* pilot)))
+    (let ((veh (as-type (handle->process (-> *target* pilot vehicle)) wvehicle)))
+      (when veh
+        (set! (-> *game-info* race-number-turbos) (the int (-> veh turbo-supply)))
+        (set! (-> *game-info* vehicle-turbo-ready) (-> veh turbo-ready))
+        )
+      )
+    )
   ((method-of-type hud update-values!) this)
   0
   (none)

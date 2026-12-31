@@ -764,12 +764,14 @@
 (defmethod wvehicle-method-199 ((this wvehicle))
   (let ((s5-0 (new 'stack-no-clear 'wvehicle-stack-type3)))
     (set! (-> s5-0 float0) (vector-dot (-> this rbody lin-velocity) (-> this rbody matrix fvec)))
-    (if (and (cpad-hold? 0 square) (< (-> s5-0 float0) -20480.0))
+    ;; og:preserve-this coop: a passenger aims while the driver reverses, too
+    (if (and (cpad-hold? (coop-pad) square) (< (-> s5-0 float0) -20480.0) (not (coop-passenger this)))
         (set! (-> this lock-turret) (the-as basic #t))
         )
     (if (or (< 0.0 (-> s5-0 float0))
-            (or (< 0.25 (fabs (analog-input (the-as int (-> *cpad-list* cpads 0 rightx)) 128.0 48.0 110.0 1.0)))
+            (or (< 0.25 (fabs (analog-input (the-as int (-> (coop-player-cpad) rightx)) 128.0 48.0 110.0 1.0))) ;; og:preserve-this coop
                 (logtest? (vehicle-flag camera-look-mode) (-> this v-flags))
+                (coop-passenger this) ;; og:preserve-this coop
                 )
             )
         (set! (-> this lock-turret) #f)
@@ -780,7 +782,11 @@
        )
       (else
         (matrix-transpose! (-> s5-0 mat0) (-> this rbody matrix))
-        (matrix*! (-> s5-0 mat0) (camera-matrix) (-> s5-0 mat0))
+        ;; og:preserve-this coop: where the one who fires looks
+        (let ((prev (coop-switch-context (coop-gunner this))))
+          (matrix*! (-> s5-0 mat0) (camera-matrix) (-> s5-0 mat0))
+          (coop-switch-context prev)
+          )
         (vector-copy! (-> s5-0 vec0) (-> s5-0 mat0 fvec))
         (set! (-> this gun-aim-yaw) (atan (-> s5-0 vec0 x) (-> s5-0 vec0 z)))
         )

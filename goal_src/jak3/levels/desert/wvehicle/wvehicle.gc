@@ -172,12 +172,12 @@
            ;; og:preserve-this changed for high fps
            (when (< (the uint (/ 60.0 DISPLAY_FPS_RATIO)) (-> this overlap-player-counter))
              (send-event
-               *target*
+               (coop-player-under this) ;; og:preserve-this coop
                'attack-invinc
                #f
                (static-attack-info
                  :mask (vehicle-impulse-factor)
-                 ((id (new-attack-id)) (damage 1000.0) (vehicle-damage-factor 1.0) (vehicle-impulse-factor 1.0) (mode 'smush))
+                 ((id (new-attack-id)) (damage (if (coop-active?) 2.0 1000.0)) (vehicle-damage-factor 1.0) (vehicle-impulse-factor 1.0) (mode 'smush))
                  )
                )
              (set! (-> this overlap-player-counter) (the-as uint 0))
@@ -540,14 +540,14 @@
   )
 
 (defmethod vehicle-method-88 ((this wvehicle) (arg0 vehicle-controls))
-  (set! (-> arg0 steering) (analog-input (the-as int (-> *cpad-list* cpads 0 leftx)) 128.0 48.0 110.0 -1.0))
-  (set! (-> arg0 lean-z) (analog-input (the-as int (-> *cpad-list* cpads 0 lefty)) 128.0 48.0 110.0 -1.0))
-  (set! (-> arg0 throttle) (fmin 1.0 (* 0.023529412 (the float (-> *cpad-list* cpads 0 abutton (abutton-idx x)))))) ;; og:preserve-this abutton indexing
-  (set! (-> arg0 brake) (fmin 1.0 (* 0.023529412 (the float (-> *cpad-list* cpads 0 abutton (abutton-idx square)))))) ;; og:preserve-this abutton indexing
-  (set! (-> arg0 handbrake) (fmin 1.0 (* 0.023529412 (the float (-> *cpad-list* cpads 0 abutton (abutton-idx circle)))))) ;; og:preserve-this abutton indexing
+  (set! (-> arg0 steering) (analog-input (the-as int (-> *cpad-list* cpads (coop-pad) leftx)) 128.0 48.0 110.0 -1.0)) ;; og:preserve-this coop
+  (set! (-> arg0 lean-z) (analog-input (the-as int (-> *cpad-list* cpads (coop-pad) lefty)) 128.0 48.0 110.0 -1.0)) ;; og:preserve-this coop
+  (set! (-> arg0 throttle) (fmin 1.0 (* 0.023529412 (the float (-> *cpad-list* cpads (coop-pad) abutton (abutton-idx x)))))) ;; og:preserve-this abutton indexing, coop
+  (set! (-> arg0 brake) (fmin 1.0 (* 0.023529412 (the float (-> *cpad-list* cpads (coop-pad) abutton (abutton-idx square)))))) ;; og:preserve-this abutton indexing, coop
+  (set! (-> arg0 handbrake) (fmin 1.0 (* 0.023529412 (the float (-> *cpad-list* cpads (coop-pad) abutton (abutton-idx circle)))))) ;; og:preserve-this abutton indexing, coop
   (cond
     ((-> *setting-control* user-current jump)
-     (if (cpad-hold? 0 l1)
+     (if (cpad-hold? (coop-pad) l1) ;; og:preserve-this coop
          (logior! (-> arg0 flags) (vehicle-controls-flag vcf0))
          )
      )
@@ -556,13 +556,13 @@
       (logclear! (-> this controls prev-flags) (vehicle-controls-flag vcf0))
       )
     )
-  (if (and (cpad-hold? 0 r1) (-> *setting-control* user-current gun))
+  (if (and (cpad-hold? (coop-gunner this) r1) (-> *setting-control* user-current gun)) ;; og:preserve-this coop: the passenger's gun
       (logior! (-> arg0 flags) (vehicle-controls-flag vcf1))
       )
-  (if (and (cpad-hold? 0 r2) (-> *setting-control* user-current turbo))
+  (if (and (cpad-hold? (coop-pad) r2) (-> *setting-control* user-current turbo)) ;; og:preserve-this coop
       (logior! (-> arg0 flags) (vehicle-controls-flag vcf2))
       )
-  (if (cpad-pressed? 0 r3)
+  (if (cpad-pressed? (coop-pad) r3) ;; og:preserve-this coop
       (set! (-> this v-flags) (the-as vehicle-flag (logxor (shl #x8000 16) (the-as int (-> this v-flags)))))
       )
   (if (not (-> *setting-control* user-current allow-look-around))
@@ -572,13 +572,13 @@
   (if (logtest? (vehicle-flag camera-inside-view) (-> this v-flags))
       (set! (-> this v-flags) (the-as vehicle-flag (logior (vehicle-flag camera-look-mode) (-> this v-flags))))
       )
-  (if (cpad-pressed? 0 l2)
+  (if (cpad-pressed? (coop-pad) l2) ;; og:preserve-this coop
       (set! (-> this cam-view) 1)
       )
   (cond
-    ((cpad-hold? 0 l2)
-     (let ((f30-0 (analog-input (the-as int (-> *cpad-list* cpads 0 rightx)) 128.0 48.0 110.0 -1.0))
-           (f0-8 (analog-input (the-as int (-> *cpad-list* cpads 0 righty)) 128.0 48.0 110.0 -1.0))
+    ((cpad-hold? (coop-pad) l2) ;; og:preserve-this coop
+     (let ((f30-0 (analog-input (the-as int (-> *cpad-list* cpads (coop-pad) rightx)) 128.0 48.0 110.0 -1.0)) ;; og:preserve-this coop
+           (f0-8 (analog-input (the-as int (-> *cpad-list* cpads (coop-pad) righty)) 128.0 48.0 110.0 -1.0)) ;; og:preserve-this coop
            )
        (cond
          ((< (fabs f0-8) (fabs f30-0))
@@ -779,7 +779,7 @@
        (set! (-> this susp-spring-control) 0.5)
        (set! (-> this jump-control) 0.0)
        (if (logtest? (vehicle-flag player-driving) (-> this v-flags))
-           (cpad-set-buzz! (-> *cpad-list* cpads 0) 0 255 (seconds 0.05))
+           (cpad-set-buzz! (coop-player-cpad) 0 255 (seconds 0.05)) ;; og:preserve-this coop
            )
        (if (and (not (logtest? (-> this controls prev-flags) (vehicle-controls-flag vcf0)))
                 (logtest? (-> this v-flags) (vehicle-flag on-ground))

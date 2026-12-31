@@ -128,6 +128,8 @@
   )
 
 (define *vehicle-hud-chooser* (new 'static 'vehicle-hud-chooser))
+;; og:preserve-this coop: player 2's own, else only one player's car is picked and the other one gets no prompt
+(define *coop-vehicle-hud-chooser* (new 'static 'vehicle-hud-chooser))
 
 (define *pilot-edge-grab-info* (new 'static 'pilot-edge-grab-info))
 
@@ -158,6 +160,118 @@
     )
   (vehicle-method-62 this)
   (init-part! (-> this info))
+  (none)
+  )
+
+;; og:preserve-this coop: riding together
+(defun coop-passenger ((veh vehicle))
+  "The player who rides in veh (or is getting in) while their partner drives it, or #f."
+  (when (coop-active?)
+    (dotimes (i 2)
+      (let ((tgt (coop-player-target i)))
+        (if (and tgt
+                 (focus-test? tgt pilot)
+                 (nonzero? (-> tgt pilot))
+                 (-> tgt pilot passenger?)
+                 (= veh (handle->process (-> tgt pilot vehicle)))
+                 )
+            (return tgt)
+            )
+        )
+      )
+    )
+  (the-as target #f)
+  )
+
+(defun coop-player-under ((veh vehicle))
+  "Whom a vehicle without a driver lies on: the nearest player who is on foot."
+  (let ((p1 (coop-player-target 0))
+        (p2 (coop-player-target 1))
+        (pos (-> veh root trans))
+        )
+    (if (and (coop-active?)
+             p2
+             (not (focus-test? p2 pilot-riding))
+             (or (not p1)
+                 (focus-test? p1 pilot-riding)
+                 (< (vector-vector-distance pos (-> p2 control trans)) (vector-vector-distance pos (-> p1 control trans)))
+                 )
+             )
+        p2
+        *target*
+        )
+    )
+  )
+
+(defun coop-gunner ((veh vehicle))
+  "The player who fires veh's gun, in the driver's context: the passenger, without one the driver."
+  (if (coop-passenger veh) (- 1 *coop-player*) *coop-player*)
+  )
+
+(defun coop-free-seat? ((tgt target) (veh vehicle))
+  "Is a free passenger seat of veh in reach of tgt?"
+  (let ((seat (get-best-seat veh (-> tgt control trans) (vehicle-seat-flag vsf1) 1))
+        (pos (new 'stack-no-clear 'vector))
+        )
+    (when (!= seat -1)
+      (vehicle-method-66 veh pos seat)
+      ;; a driven city vehicle hovers, its seats are 3 to 4 m above a player on foot
+      (and (< (vector-vector-xz-distance pos (-> tgt control trans)) (meters 5))
+           (< (fabs (- (-> pos y) (-> tgt control trans y))) (meters 6))
+           )
+      )
+    )
+  )
+
+(defun coop-partner-offers-seat? ()
+  "Does the partner of the player whose context this is drive a vehicle with a free seat in reach?"
+  (let ((partner (if (coop-active?) (coop-player-target (- 1 *coop-player*)) (the-as target #f))))
+    (when (and partner (focus-test? partner pilot-riding))
+      (let ((veh (the-as vehicle (handle->process (-> partner pilot vehicle)))))
+        (and veh (coop-free-seat? *target* veh))
+        )
+      )
+    )
+  )
+
+(defun coop-passenger-check ((veh vehicle))
+  "In the driver's context: the partner's triangle gets them into a free passenger seat, and out again."
+  (let ((tgt (if (coop-active?) (coop-player-target (- 1 *coop-player*)) (the-as target #f)))
+        (pad (- 1 *coop-player*))
+        )
+    (when (and tgt
+               (not (logtest? (-> veh info flags) 1024))
+               (!= (-> veh crash-level) 3)
+               (< (-> veh water-height) (-> veh rbody position y))
+               (not (focus-test? tgt dead hit grabbed))
+               )
+      (cond
+        ((= tgt (coop-passenger veh))
+         (if (and (cpad-pressed? pad triangle) (-> *setting-control* user-current pilot-exit))
+             (send-event tgt 'end-mode 'pilot)
+             )
+         )
+        ((and (focus-test? *target* pilot-riding)
+              (= veh (handle->process (-> *target* pilot vehicle)))
+              (-> *setting-control* user-current pilot)
+              (not (focus-test? tgt in-head under-water pole flut tube pilot edge-grab))
+              (coop-free-seat? tgt veh)
+              (let ((mode (send-event tgt 'query 'mode)))
+                (or (= mode #f) (= mode 'board))
+                )
+              )
+         (cond
+           ((cpad-pressed? pad triangle)
+            (send-event tgt 'change-mode 'pilot veh 0 #f)
+            )
+           ((= (-> *coop* views) 2)
+            (with-coop-player-view pad (vehicle-method-144 veh))
+            )
+           )
+         )
+        )
+      )
+    )
   (none)
   )
 
@@ -279,14 +393,23 @@
                 )
               )
             (set! s3-0 (or s4-1 s3-0))
-            (when (and s3-0 (and (vehicle-hud-chooser-method-9 *vehicle-hud-chooser* (process->handle this) (-> s5-0 floats 3))
-                                 (can-display-query? this "vehicle" (/ 1.0 (-> s5-0 floats 3)))
+            (when (and s3-0 (and (vehicle-hud-chooser-method-9
+                                   (if (zero? *coop-player*) *vehicle-hud-chooser* *coop-vehicle-hud-chooser*) ;; og:preserve-this coop
+                                   (process->handle this)
+                                   (-> s5-0 floats 3)
+                                   )
+                                 ;; og:preserve-this coop: there is one query channel, player 2 does without it, in their own view
+                                 (if (zero? *coop-player*)
+                                     (can-display-query? this "vehicle" (/ 1.0 (-> s5-0 floats 3)))
+                                     (= (-> *coop* views) 2)
+                                     )
                                  )
+                       (not (coop-partner-offers-seat?)) ;; og:preserve-this coop: the partner's vehicle goes first
                        )
               (cond
                 ((vehicle-method-128 this)
-                 (vehicle-method-144 this)
-                 (when (cpad-pressed? 0 triangle)
+                 (with-coop-player-view *coop-player* (vehicle-method-144 this)) ;; og:preserve-this coop
+                 (when (cpad-pressed? (coop-pad) triangle) ;; og:preserve-this coop
                    (cond
                      (s4-1
                        (when (send-event *target* 'change-mode 'pilot this 0 #f)
@@ -306,7 +429,7 @@
                    )
                  )
                 (else
-                  (vehicle-method-145 this)
+                  (with-coop-player-view *coop-player* (vehicle-method-145 this)) ;; og:preserve-this coop
                   )
                 )
               )

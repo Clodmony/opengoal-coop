@@ -26,6 +26,17 @@
      )
   )
 
+(defmacro with-coop-player-view (idx &rest body)
+  "A process of the world draws into the view of player idx: a prompt. Safe to use from any context."
+  `(let ((coop-group (-> (current-frame) bucket-group)))
+     (if (and (= ,idx 1) (= (-> *coop* views) 2))
+         (set! (-> (current-frame) bucket-group) (the-as (inline-array dma-bucket) (-> coop-group COOP_VIEW_BUCKETS)))
+         )
+     ,@body
+     (set! (-> (current-frame) bucket-group) coop-group)
+     )
+  )
+
 (defun coop-draw-view-only ()
   "Repeat only the rendering in real-main-draw-hook. Time of day, particles, collision events,
    actors and navigation have already run for this frame."
@@ -184,9 +195,9 @@
 (defun coop-hud-channel ((this hud))
   "Player 2's channel for each personal piece. Other pieces, even timers under a target, are shared."
   (case (-> this type symbol)
-    (('hud-health) (the-as gui-channel 75))
+    (('hud-health 'hud-vehicle-turbo) (the-as gui-channel 75)) ;; as player 1's share theirs
     (('hud-gun) (the-as gui-channel 76))
-    (('hud-heatmeter) (the-as gui-channel 77))
+    (('hud-heatmeter 'hud-vehicle-health) (the-as gui-channel 77)) ;; nobody is in a mech and a vehicle
     (else (gui-channel none))
     )
   )

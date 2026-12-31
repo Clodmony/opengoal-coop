@@ -350,6 +350,27 @@
       ((-> self pilot as-daxter?)
        (target-daxter-pilot-car-anim-loop)
        )
+      ;; og:preserve-this coop: a passenger doesn't steer: hold the centred pose. target-pilot-trans still checks impacts.
+      ((-> self pilot passenger?)
+       (let ((stance (-> self pilot stance)))
+         (ja-channel-push! 2 (seconds 0.1))
+         (ja :group! (case stance
+                       ((0) jakb-pilot-bike-turn-back-ja)
+                       ((2) jakb-pilot-wcar-turn-back-ja)
+                       (else jakb-pilot-car-turn-back-ja)
+                       )
+             :num-func num-func-identity :frame-num (ja-aframe 5.0 0))
+         (ja :chan 1
+             :group! (case stance
+                       ((0) jakb-pilot-bike-turn-front-ja)
+                       ((2) jakb-pilot-wcar-turn-front-ja)
+                       (else jakb-pilot-car-turn-front-ja)
+                       )
+             :num-func num-func-identity :frame-num (ja-aframe 5.0 1)
+             :frame-interp0 0.5 :frame-interp1 0.5)
+         )
+       (sleep-code)
+       )
       ((begin (set! v1-9 (-> self pilot stance)) (zero? v1-9))
        (target-pilot-bike-anim-loop)
        )
@@ -973,6 +994,10 @@
           )
         )
       )
+    ;; og:preserve-this coop: the world doesn't stop for the other player
+    (if (coop-dies-alone? self arg0)
+        (remove-setting! 'process-mask)
+        )
     (set-setting! 'mode-name 'cam-fixed 0.0 0)
     (set-setting! 'interp-time 'abs 0.0 0)
     (apply-settings *setting-control*)

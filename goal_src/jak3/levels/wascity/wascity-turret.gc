@@ -363,8 +363,8 @@
       (when (and (-> this enable-controls) (not (-> this reset-facing)) *camera-combiner*)
         (when (>= (-> *camera-combiner* interp-val) 1.0)
           ;; og:preserve-this
-          (set! (-> this rotyvv) (analog-input-horizontal-first (the-as int (-> *cpad-list* cpads 0 leftx)) 128.0 32.0 110.0 1.0))
-          (set! (-> this rotxvv) (analog-input-vertical-first (the-as int (-> *cpad-list* cpads 0 lefty)) 128.0 32.0 110.0 1.0))
+          (set! (-> this rotyvv) (analog-input-horizontal-first (the-as int (-> *cpad-list* cpads (coop-pad) leftx)) 128.0 32.0 110.0 1.0)) ;; og:preserve-this coop
+          (set! (-> this rotxvv) (analog-input-vertical-first (the-as int (-> *cpad-list* cpads (coop-pad) lefty)) 128.0 32.0 110.0 1.0)) ;; og:preserve-this coop
           ;; (if (-> *setting-control* cam-current flip-vertical)
           ;;     (set! (-> this rotxvv) (- (-> this rotxvv)))
           ;;     )
@@ -870,7 +870,7 @@
   (set! (-> this fire-idx) (logand (+ (-> this fire-idx) 1) 3))
   (when (-> this rider)
     (if (= (handle->process (-> this rider)) *target*)
-        (cpad-set-buzz! (-> *cpad-list* cpads 0) 1 204 (seconds 0.1))
+        (cpad-set-buzz! (coop-player-cpad) 1 204 (seconds 0.1)) ;; og:preserve-this coop
         )
     (send-event (handle->process (-> this rider)) 'fire)
     )

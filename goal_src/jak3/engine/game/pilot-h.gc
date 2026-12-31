@@ -67,5 +67,6 @@
    (hud-health               handle)
    (hud-turbo                handle)
    (jumping?                 symbol)
+   (passenger?               symbol) ;; og:preserve-this coop: rides in the partner's vehicle, set by target-pilot-init
    )
   )
