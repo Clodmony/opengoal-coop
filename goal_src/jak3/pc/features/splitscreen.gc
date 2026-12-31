@@ -831,14 +831,24 @@
   (none)
   )
 
+;; og:preserve-this coop: the task manager of a race for two. Coming back beside the partner would cost a racer their car.
+(define *coop-race-task* (the-as handle #f))
+
 (defun coop-max-distance ((p1 target) (p2 target))
-  "How far apart the players may be."
-  (if (and (or (focus-test? p1 pilot-riding) (focus-test? p2 pilot-riding))
-           (= (level-status? *level* 'desert #f) 'active)
-           )
-      COOP_MAX_DRIVE_DISTANCE
+  "How far apart the players may be. In a race as far as they like: the desert has ground everywhere."
+  (cond
+    ((handle->process *coop-race-task*)
+     (meters 100000)
+     )
+    ((and (or (focus-test? p1 pilot-riding) (focus-test? p2 pilot-riding))
+          (= (level-status? *level* 'desert #f) 'active)
+          )
+     COOP_MAX_DRIVE_DISTANCE
+     )
+    (else
       COOP_MAX_DISTANCE
       )
+    )
   )
 
 (defun coop-partner-collide! ((partner target) (solid? symbol))
@@ -2341,4 +2351,81 @@
       (task-node-open? (game-task-node desert-beast-battle-kill-last-beast))
       (task-node-open? (game-task-node desert-final-boss-walker))
       )
+  )
+
+;; og:preserve-this coop: the course and the two artifact runs live in separate levels.
+(defun coop-race-driving? ((idx int) (car handle))
+  "Only the assigned driver counts. A respawn as the partner's passenger is a spectator."
+  (let ((tgt (coop-player-target idx))
+        (veh (as-type (handle->process car) process-focusable))
+        )
+    (and veh (not (focus-test? veh dead inactive))
+         tgt (not (focus-test? tgt dead))
+         (focus-test? tgt pilot-riding) (nonzero? (-> tgt pilot))
+         (not (-> tgt pilot passenger?)) (= (-> tgt pilot vehicle) car))
+    )
+  )
+
+(defun coop-race-follow ((hold coop-hold-info) (idx int))
+  "Carry the eliminated racer after the usual lone respawn. A passenger already travels with the driver."
+  (let ((partner (coop-player-target idx))
+        (driver (coop-player-target (- 1 idx)))
+        )
+    (when (and partner driver (not *scene-player*) (not (coop-mission-failing?))
+               (not (focus-test? partner dead teleporting))
+               (not (and (focus-test? partner pilot) (nonzero? (-> partner pilot)) (-> partner pilot passenger?))))
+      (let ((prev (coop-switch-context idx)))
+        (when (not (focus-test? partner grabbed))
+          (go-process partner target-grab 'stance)
+          (set! (-> hold player) (process->handle partner))
+          )
+        (when (= partner (handle->process (-> hold player)))
+          (send-event partner 'draw #f)
+          (coop-partner-collide! partner #f)
+          (vector-reset! (-> partner control transv))
+          (move-to-point! (-> partner control) (-> driver control trans))
+          (send-event partner 'reset-height)
+          )
+        (coop-switch-context prev)
+        )
+      )
+    )
+  (none)
+  )
+
+;; Expand only in the levels that have vehicle-spawn, the desert vehicle types and both garage lists.
+(defmacro coop-race-copy-car (first)
+  `(let* ((original (the-as vehicle ,first))
+          (kind (-> original info vehicle-type))
+          (params (new 'stack 'traffic-object-spawn-params))
+          (side (new 'stack-no-clear 'vector))
+          (second (the-as process-drawable #f))
+          )
+     (set! (-> params object-type) (traffic-type guard-a))
+     (set! (-> params behavior) (the-as uint 4))
+     (set! (-> params id) (the-as uint 0))
+     (set! (-> params nav-mesh) #f)
+     (set! (-> params nav-branch) #f)
+     (set! (-> params proc) #f)
+     (set! (-> params user-data) (the-as uint 0))
+     (vector-reset! (-> params velocity))
+     (set! (-> params flags) (traffic-spawn-flags tsf6)) ;; tsf5 would destroy the first car
+     (set! (-> params handle) (the-as handle #f))
+     (set! (-> params guard-type) (the-as uint 11))
+     (set! (-> params entity) #f)
+     (quaternion-copy! (-> params rotation) (-> original root quat))
+     (vector-x-quaternion! side (-> params rotation))
+     (vector+*! (-> params position) (-> original root trans) side (meters 7))
+     (+! (-> params position y) (meters 1))
+     (set! second (vehicle-spawn (the-as vehicle-type kind) params))
+     (when second
+       ;; The partner may already be in a car. Leave it before boarding, even with pilot-exit off.
+       (let ((old (handle->process (-> *coop-vehicle-info* handle-by-vehicle-type kind))))
+         (go-process (coop-player-target 1) target-pilot-start (process->handle second) #t #f)
+         (if (and old (!= old original)) (send-event old 'go-die))
+         (set! (-> *coop-vehicle-info* handle-by-vehicle-type kind) (process->handle second))
+         )
+       )
+     second
+     )
   )

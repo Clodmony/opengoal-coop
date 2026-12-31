@@ -244,7 +244,7 @@
     )
   (let ((a0-3 (handle->process (-> this player-vehicle))))
     (when (not a0-3)
-      (let ((v1-5 *target*))
+      (let ((v1-5 (coop-ride-driver (the-as handle #f)))) ;; og:preserve-this coop
         (if (and v1-5 (focus-test? v1-5 pilot-riding))
             (set! (-> this player-vehicle) (-> v1-5 pilot vehicle))
             )
@@ -354,9 +354,14 @@
     (set-time! (-> self test-time))
     (until #f
       (print-training-text self (text-id text-0587))
-      (if (not (cpad-hold? 0 l2))
-          (set-time! (-> self test-time))
-          )
+      ;; og:preserve-this coop: the driver whose controls we just sampled
+      (let ((driver (coop-ride-driver (-> self player-vehicle))))
+        (if (not (if (coop-active?)
+                     (and driver (cpad-hold? (coop-owner-player driver) l2))
+                     (cpad-hold? 0 l2)))
+            (set-time! (-> self test-time))
+            )
+        )
       (if (time-elapsed? (-> self test-time) (seconds 0.665))
           (goto cfg-91)
           )

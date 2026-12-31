@@ -132,6 +132,22 @@ city has none.
 
 Test: `use`.
 
+## Races for two
+
+- **Desert race** (`course-race.gc`, `race-manager.gc`): player 2 is a sixth racer in a copy of the car (`coop-race-copy-car`, second garage
+  list), 7 m to the right of the grid. `race-info` keeps its five entries, only the runtime `race-state` has the sixth
+  (`*coop-race-second*`), so `init-racers!` is never called for it. The first player over the line ends the race; the result is their place.
+- **Out of the race** (`coop-race-update`): dead, out of the car, off the track or over the exit plane. The other one races on and carries
+  the partner along (`coop-race-follow`). Both out: the usual failure, once. The last one out can appear beside the partner just before it.
+- **HUD:** both views draw the manager's pieces, each with its own lap and place; whoever is out sees the other's.
+- **Artifact runs** (`artifact-race.gc`, `*coop-artifact*`): two cars, one set of artifacts, one clock. Either car can start the run and
+  bring it home; the same car has to pass both door tests.
+- **No distance limit** while the manager in `*coop-race-task*` lives: a player brought back beside the partner would lose their car.
+- **One driver:** time trial and rally count one driver, the partner is free. In the leaper race the partner is held, because there is no
+  second start that was tried.
+- Tests: `races` (ends laps with the game's own method), `race_line` (drives over the line). Nobody has driven a whole race or gone through
+  the real gate of an artifact run.
+
 ## Skin and eyes
 
 - **Skin.** Dark Jak's five animated skin textures exist once. Player 1 sets them; player 2 sends the strength of his change with each draw

@@ -98,7 +98,9 @@ def start(task):
             m.skip_scene()
         elif not coop and p1 and p1["pid"] != before and re.search(r"-stance$|^target-(tube|pilot-daxter-perch|grab-ride)$", p1["state"]):
             if m.PLAYERS == 2:
-                t.ev("(begin (coop-start) 0)")
+                # the debug menu starts from the title's checkpoint, which ends co-op, and a race does not set its own
+                t.ev("""(begin (if (logtest? (-> *game-info* current-continue flags) (continue-flags title))
+                  (set-continue! *game-info* "desert-start" #f)) (coop-start) 0)""")
             coop = True
         since = (since or time.monotonic()) if coop and ready(s) else None
         if since and time.monotonic() - since > 2:  # a scene may follow the arrival
