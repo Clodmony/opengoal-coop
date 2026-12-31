@@ -391,10 +391,50 @@
   )
 
 ;;;;;;;;;;;;;;;;;;;;;;;;
-;; spawn
+;; spawn and respawn
 ;;;;;;;;;;;;;;;;;;;;;;;;
 
 (define *coop-continue* (new 'global 'continue-point))
+
+(defun coop-dies-alone? ((tgt process) (mode symbol))
+  "Does the other player play on after tgt's death? Not after a failed mission ('bot): both start again. Nor when the sea's
+   tentacle takes one while the other swims, too: they would come back into the sea and be taken in turns for ever."
+  (let ((other (coop-player-target (if (= tgt (coop-player-target 0)) 1 0))))
+    (and (coop-active?)
+         (!= mode 'bot)
+         other
+         (not (focus-test? other dead))
+         (not (and (= mode 'tentacle) (focus-test? other on-water under-water)))
+         )
+    )
+  )
+
+(define *coop-restart-time* (the-as time-frame 0))
+
+(defun coop-first-restart? ()
+  "#f when the other player's death ended in this same frame: it has started the restart and counted it."
+  (let ((now (-> *display* real-clock frame-counter)))
+    (when (not (and (coop-active?) (= now *coop-restart-time*)))
+      (set! *coop-restart-time* now)
+      #t
+      )
+    )
+  )
+
+(defun coop-least-ammo ((idx int))
+  "The ammo initialize! leaves a player after a death, for player idx."
+  (let ((prev (coop-switch-context idx))
+        (scale (+ 0.5 (* 0.5 (you-suck-scale *game-info* #f 0))))
+        (ammo (-> *game-info* gun-ammo))
+        )
+    (set! (-> ammo 0) (fmax (-> ammo 0) (* scale (-> *FACT-bank* ammo-yellow-start))))
+    (set! (-> ammo 1) (fmax (-> ammo 1) (* scale (-> *FACT-bank* ammo-red-start))))
+    (set! (-> ammo 2) (fmax (-> ammo 2) (* scale (-> *FACT-bank* ammo-blue-start))))
+    (set! (-> ammo 3) (fmax (-> ammo 3) (* scale (-> *FACT-bank* ammo-dark-start))))
+    (coop-switch-context prev)
+    )
+  (none)
+  )
 
 (defun coop-probe ((query collide-query) (radius float))
   "Does the background block the way from query's start-pos along its move-dist?"
@@ -420,34 +460,45 @@
   )
 
 (defun coop-place-beside ((other target) (result vector))
-  "Where a player can appear: beside other's last safe ground, or their position while they stand on something
-   else (a platform). #f while other has no ground."
+  "Where a player can appear: beside other's last safe ground, or their position while they swim or stand on something
+   else (a platform), or the ground below their vehicle. #f while other has no ground."
   (let ((safe (-> other control last-trans-on-ground))
         (side (vector-x-quaternion! (new 'stack-no-clear 'vector) (-> other control quat-for-control)))
         (query (new 'stack-no-clear 'collide-query))
+        (swims? (focus-test? other on-water under-water))
         )
     (cond
       ((focus-test? other dead teleporting)
        (return #f)
        )
       ;; farther away than this it is where a platform or a vehicle left from
-      ((and (< (vector-vector-distance safe (-> other control trans)) (meters 8)) (coop-ground-at safe (meters 1) result))
+      ((and (not swims?)
+            (< (vector-vector-distance safe (-> other control trans)) (meters 8))
+            (coop-ground-at safe (meters 1) result)
+            )
        )
-      ((and (logtest? (-> other control status) (collide-status on-surface)) (not (focus-test? other pilot pilot-riding)))
+      ;; the status of a player in a vehicle is from before they got in
+      ((and (or swims? (logtest? (-> other control status) (collide-status on-surface)))
+            (not (focus-test? other pilot pilot-riding))
+            )
        (vector-copy! result (-> other control trans))
+       )
+      ((and (focus-test? other pilot-riding) (coop-ground-at (-> other control trans) (meters 30) result))
        )
       (else
         (return #f)
         )
       )
-    ;; a step to the side, if the way is free and there is ground
+    ;; a step to the side, if the way is free and there is ground or water
     (set! (-> side y) 0.0)
     (vector-normalize! side (meters 1.5))
     (dotimes (i 2)
       (vector+! (-> query start-pos) result (new 'static 'vector :y (meters 1)))
       (vector-copy! (-> query move-dist) side)
       (if (and (not (coop-probe query (meters 0.4)))
-               (coop-ground-at (vector+! (new 'stack-no-clear 'vector) result side) (meters 1) result)
+               (or (coop-ground-at (vector+! (new 'stack-no-clear 'vector) result side) (meters 1) result)
+                   (and swims? (vector+! result result side))
+                   )
                )
           (return #t)
           )
@@ -463,6 +514,12 @@
       (('attack 'attack-or-shove 'attack-invinc)
        #f
        )
+      ;; a failed mission tells player 1 to end the death: it is the other player's, if they died last
+      (('end-mode)
+       (let ((other (coop-player-target (- 1 *coop-player*))))
+         (if other (send-event-function other block))
+         )
+       )
       (else
         ((-> target-death event) proc argc message block)
         )
@@ -474,6 +531,14 @@
       (set! (-> prim prim-core collide-with) (-> self control backup-collide-with))
       )
     (logclear! (-> self focus-status) (focus-status dead teleporting))
+    ;; as in target-continue
+    (when (zero? *coop-player*)
+      (dotimes (i 2)
+        (vector-copy! (-> *level* camera-pos i) (camera-pos))
+        (vector-copy! (-> *level* target-pos i) (target-pos 0))
+        )
+      (set! (-> *setting-control* user-default region-mode) #t)
+      )
     )
   :code (behavior ((arg0 vector))
     ;; a light target-continue that leaves the session state alone (load state, continue point, the other camera).
@@ -487,22 +552,23 @@
       (set! (-> prim prim-core collide-with) (collide-spec))
       )
     (ja-channel-set! 0)
-    ;; both players wear the clothes that were streamed for player 1
-    (while (or (!= (-> self ext-geo-control status) 'active)
-               (!= (-> self ext-geo-control load-file-part) (the-as int (-> self pending-ext-geo)))
-               )
-      (suspend)
-      )
-    (set! (-> self ext-geo) (-> self pending-ext-geo))
-    (coop-sync-art)
-    (target-continue-init-art)
     (let ((other (coop-player-target (- 1 *coop-player*)))
           (pos (new 'stack-no-clear 'vector))
           )
       (while (not (and other (coop-place-beside other pos)))
         (suspend)
+        ;; co-op was stopped meanwhile: the normal death
+        (when (not (coop-active?))
+          (initialize! *game-info* 'life (the-as game-save #f) (the-as string #f) (the-as resetter-spec #f))
+          (sleep-code)
+          )
         (set! other (coop-player-target (- 1 *coop-player*)))
         )
+      ;; the clothes are streamed once for both: the other player is in play, so theirs are there
+      (set! (-> self pending-ext-geo) (-> other pending-ext-geo))
+      (set! (-> self ext-geo) (-> other ext-geo))
+      (coop-sync-art)
+      (target-continue-init-art)
       (quaternion-copy! (-> self control quat-for-control) (-> other control quat-for-control))
       (+! (-> pos y) (meters 0.1))
       (move-to-point! (-> self control) pos)
@@ -520,6 +586,7 @@
         )
       )
     (cam-master-activate-slave #t)
+    (target-timed-invulnerable (the-as time-frame (-> *TARGET-bank* hit-invulnerable-timeout)) self 1)
     (ja-channel-set! 1)
     (ja :group! jakb-stance-loop-ja)
     (suspend)
@@ -535,6 +602,11 @@
     (set! *target* #f)
     (set! (-> *coop-continue* name) "coop")
     (vector-copy! (-> *coop-continue* trans) pos)
+    ;; as in start: until the new target runs, player 1's position is wrong and would cross regions (levels, checkpoint)
+    (when (zero? idx)
+      (set! (-> *setting-control* user-default region-mode) #f)
+      (apply-settings *setting-control*)
+      )
     (let ((proc (process-spawn target :init target-init *coop-continue* :name "target"
                                :from *target-dead-pool* :to *target-pool* :stack *kernel-dram-stack*)))
       (set! *target* (if proc (the-as target (-> proc 0 self)) (the-as target #f)))
@@ -542,6 +614,73 @@
     (format 0 "[coop] player ~D spawned: ~A~%" (+ idx 1) *target*)
     (coop-switch-context prev)
     )
+  (none)
+  )
+
+(defun coop-respawn ((tgt process))
+  "The end of a death that leaves the world alone: a new target replaces tgt, as after any death."
+  (process-spawn-function
+    process
+    (lambda ((dead-target handle) (idx int))
+      (let ((tgt (the-as target (handle->process dead-target)))
+            (pos (new 'stack-no-clear 'vector))
+            )
+        ;; gone when the other player's death has started both again
+        (when tgt
+          (vector-copy! pos (-> tgt control trans))
+          (deactivate tgt)
+          (coop-least-ammo idx)
+          (coop-spawn-player idx pos)
+          )
+        )
+      (none)
+      )
+    (process->handle tgt)
+    *coop-player*
+    )
+  (none)
+  )
+
+(defun coop-leash-loop ()
+  "While co-op runs: player 2 comes back beside player 1 when they are too far apart or gone. Not while either is dead,
+   travels or is in a scene, and only once there is a place for them."
+  (let ((pos (new 'stack-no-clear 'vector)))
+    (while (coop-active?)
+      (let ((p1 (coop-player-target 0))
+            (p2 (coop-player-target 1))
+            )
+        (when (and p1
+                   (not (movie?))
+                   (not (focus-test? p1 dead teleporting grabbed))
+                   (or (not p2)
+                       (and (not (focus-test? p2 dead teleporting grabbed))
+                            (< COOP_MAX_DISTANCE (vector-vector-distance (-> p1 control trans) (-> p2 control trans)))
+                            )
+                       )
+                   (coop-place-beside p1 pos)
+                   )
+          (when p2
+            (let ((prev (coop-switch-context 1)))
+              (deactivate p2)
+              (coop-switch-context prev)
+              )
+            )
+          (coop-spawn-player 1 (-> p1 control trans))
+          )
+        )
+      (suspend)
+      )
+    )
+  (none)
+  )
+
+(defun coop-start-player2 ()
+  "Called by start, which has made player 1 anew: player 2 appears beside them when they have arrived."
+  (let ((prev (coop-switch-context 1)))
+    (cam-stop)
+    (coop-switch-context prev)
+    )
+  (coop-spawn-player 1 (-> (coop-player-target 0) control trans))
   (none)
   )
 
@@ -557,6 +696,17 @@
       #t
       #f
       )
+  )
+
+(define-extern coop-stop (function none))
+
+(defbehavior coop-title-watch process ()
+  "Co-op ends at the title. Runs in menus too."
+  (logclear! (-> self mask) (process-mask freeze pause menu progress))
+  (while (and (coop-active?) (not (logtest? (-> *game-info* current-continue flags) (continue-flags title))))
+    (suspend)
+    )
+  (coop-stop)
   )
 
 (defun coop-start ()
@@ -577,6 +727,13 @@
     (set! *player-context-for-event* coop-context-for-event)
     (set! *player-context-for-process* coop-context-for-process)
     (coop-spawn-player 1 (-> *target* control trans))
+    ;; after a stop and a start in one tick the old ones still run
+    (if (not (process-by-name "coop-leash" *default-pool*))
+        (process-spawn-function process coop-leash-loop :name "coop-leash")
+        )
+    (if (not (process-by-name "coop-title" *default-pool*))
+        (process-spawn-function process coop-title-watch :name "coop-title")
+        )
     )
   (none)
   )

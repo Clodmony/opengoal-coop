@@ -325,6 +325,14 @@
 
 ;; WARN: Found some very strange gotos. Check result carefully, this is not well tested.
 (defmethod update ((this external-art-buffer))
+  ;; og:preserve-this coop: a player who comes back wants what their old target was still loading. It would wait for that one.
+  (if (and (coop-active?)
+           (not (handle->process (-> this load-file-owner)))
+           (name= (-> this pending-load-file) (-> this load-file))
+           (= (-> this pending-load-file-part) (-> this load-file-part))
+           )
+      (set! (-> this load-file-owner) (-> this pending-load-file-owner))
+      )
   (when (or (not (name= (-> this pending-load-file) (-> this load-file)))
             (!= (-> this pending-load-file-part) (-> this load-file-part))
             )

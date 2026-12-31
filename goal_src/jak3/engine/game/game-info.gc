@@ -553,7 +553,7 @@
      (+! (-> this total-deaths) 1)
      (+! (-> this continue-deaths) 1)
      (+! (-> this task-deaths) 1)
-     (when *target*
+     (when (and *target* (-> *target* current-level)) ;; og:preserve-this coop: player 2 may die outside every level
        (let ((level-info (-> *target* current-level info)))
          (set! (-> this deaths-per-level (-> level-info task-level))
                (the-as uint (seekl (the-as int (-> this deaths-per-level (-> level-info task-level))) 255 1))
@@ -725,6 +725,7 @@
        (set! (-> this gun-ammo 2) (fmax (-> this gun-ammo 2) (* f0-39 (-> *FACT-bank* ammo-blue-start))))
        (set! (-> this gun-ammo 3) (fmax (-> this gun-ammo 3) (* f0-39 (-> *FACT-bank* ammo-dark-start))))
        )
+     (if (coop-active?) (coop-least-ammo (- 1 *coop-player*))) ;; og:preserve-this coop
      )
     )
   (let ((v1-117 (-> this mode)))

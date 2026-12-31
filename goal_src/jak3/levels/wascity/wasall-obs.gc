@@ -474,7 +474,19 @@
 
 (defstate wait (tentacle)
   :virtual #t
-  :code sleep-code
+  ;; og:preserve-this coop: when one player's death resets nothing, the players get their moves back and the sea stays dangerous
+  :code (behavior ()
+    (when (coop-active?)
+      (suspend-for (seconds 1))
+      (remove-setting! 'dive)
+      (remove-setting! 'board)
+      (remove-setting! 'gun)
+      (remove-setting! 'jump)
+      (remove-setting! 'double-jump)
+      (go-virtual dormant)
+      )
+    (sleep-code)
+    )
   )
 
 (defmethod init-from-entity! ((this tentacle) (arg0 entity-actor))

@@ -47,6 +47,10 @@
      )
   )
 
+;; Farther apart than this, player 2 is brought back. Levels load around player 1. Measured: the desert has ground everywhere.
+;; In the city a part that is not loaded yet can begin 60 m away, with water in its place; 275 m away player 2 falls.
+(defconstant COOP_MAX_DISTANCE (meters 150))
+
 (declare-type continue-point basic)
 (declare-type process-focusable process-drawable)
 (declare-type process-drawable process)
@@ -56,6 +60,11 @@
 (declare-type art-group art)
 (declare-type external-art-buffer basic)
 (define-extern *coop-continue* continue-point) ;; target-init's mark for a player who appears beside the other one
+(define-extern coop-dies-alone? (function process symbol object))
+(define-extern coop-respawn (function process none))
+(define-extern coop-first-restart? (function symbol))
+(define-extern coop-least-ammo (function int none))
+(define-extern coop-start-player2 (function none))
 (define-extern coop-owner-player (function process-tree int))
 (define-extern coop-player-target (function int target))
 (define-extern coop-player-camera (function int camera-master))
