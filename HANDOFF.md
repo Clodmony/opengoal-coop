@@ -11,7 +11,7 @@ This note is about Jak 1 and what both games share (tools, release, lessons). **
 `HANDOFF-JAK2.md` on `jak2-coop` (`git show origin/jak2-coop:HANDOFF-JAK2.md`). Rewrite the one of the
 game you worked on.
 
-Last updated 2026-12-30 (the v0.2.0 beta is out; the autopilot beats enemies that need eco, #180).
+Last updated 2026-12-31 (the v0.2.0 beta is out; the autopilot beats the Dark Eco Plant and Klaww, #180).
 
 ## Upstream sync (2026-12-28, #184)
 
@@ -188,7 +188,8 @@ on a detached HEAD at `origin/jak1-coop`, then
    `-west`, `-apart`, `-jungle`, `-misty`, `-geyser`;
    the harness README says how it works). Next: routes in other areas (the owner's recording, or
    `demo/ground_route.py`: it measures the ground and finds a walk), then the rest of part 3: snakes, driller lurkers and bullies are done (`autopilot-snake`, `-driller`, `-bully`), and so are
-   gnawers, puffers and quicksand lurkers (`autopilot-gnawer`, `-puffer`, `-quicksand`); bosses are not. `autopilot-bully` is
+   gnawers, puffers and quicksand lurkers (`autopilot-gnawer`, `-puffer`, `-quicksand`); so are
+   two bosses, the Dark Eco Plant and Klaww (`autopilot-plant`, `-klaww`, `-klaww-p2`); Gol and Maia are not. `autopilot-bully` is
    flaky (3 of 5): the follower walks the leader's knock-back trail into the dark eco. A recording goes through
    `demo/route.py <log> -o ...`. Develop with a scratch copy of `autopilot.gc`; after a change to its types
    `restart_compiler`, or the old code keeps running without a clear error.
