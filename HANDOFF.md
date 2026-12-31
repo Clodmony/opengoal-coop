@@ -11,7 +11,7 @@ This note is about Jak 1 and what both games share (tools, release, lessons). **
 `HANDOFF-JAK2.md` on `jak2-coop` (`git show origin/jak2-coop:HANDOFF-JAK2.md`). Rewrite the one of the
 game you worked on.
 
-Last updated 2026-12-31 (player 2 joining at every checkpoint: a crash after both die by an eco door and player 2 on foot in vehicle sections fixed).
+Last updated 2026-12-31 (v0.2.1 beta published; two unreliable autopilot tests corrected).
 
 ## Upstream sync (2026-12-28, #184)
 
@@ -48,7 +48,7 @@ Owner decisions:
 - Players extracting their level data again and shipping the ffmpeg libraries are fine (#184).
 - #8: one controller worked as far as the owner remembers; the second controller is still open.
 - 2026-12-30: v0.2.0 published as a public **beta** (Linux, Windows marked untested), without waiting for the playtest. Every
-  release needs its own final OK. The mod was proposed to the
+  release needs its own final OK (v0.2.1 had it on 2026-12-31). The mod was proposed to the
   Co-op Anything directory with the owner's OK: https://github.com/cranebeaker/coop-anything/issues/534. Jak 2 is worked on before the release, on
   `jak2-coop`; a Jak 1 problem found later goes first.
 - Jak 2: in this repository on its own branch; its decisions are in its note.
@@ -82,7 +82,7 @@ row (56-67). Tools README's campaign list names them all.
 ## Open pull requests
 
 - None open. #269 (`coop/p2-camera-below-sea`, merged 2026-12-31): player 2's camera started 40 m overhead below sea level (Lost Precursor City), and the docs of
-  three new autopilot walks (#180). **Changes game code** (two lines in `splitscreen.gc`): not in the v0.2.0 beta nor in a package yet.
+  three new autopilot walks (#180). **Changes game code** (two lines in `splitscreen.gc`): in v0.2.1.
 - #245 (`coop/controller-fixes`, merged 2026-12-30): the shared pad fixes of Jak 2's #241 (two pads of one model each get a port; pads replugged with
   co-op off keep their player). **Changes C++**: `tip/` and the package have the new binaries. New scenario `pad-same-model`
   (2 of 4 checks fail on the old `gk`); 68 pad, menu and save checks, compat and goalc-test (1695) pass.
@@ -175,16 +175,13 @@ on a detached HEAD at `origin/jak1-coop`, then
 
 ## Next
 
-1. **Reports on the v0.2.0 beta** (published 2026-12-30 from `19eeae99f`): look at new issues first, Windows above all (#3).
-   #248 (docs, eco enemies), #249 (README, downloads), #253 and #257 (the bosses) are merged.
-   The beta has three bugs fixed since: player 2's camera overhead below sea level (#269), the crash when both die
-   next to a closed eco door, and player 2 on foot when co-op starts while player 1 rides (TESTING 75, 77, 78). A
-   v0.2.1 with them (#269, #278 merged) is being prepared, with the owner's OK of 2026-12-31: whole suite, GitHub dry
-   run, notes; publishing needs a separate final OK.
+1. **Reports on the v0.2.1 beta** (published 2026-12-31 from `0d8ff9b38`): look at new issues first, Windows above all (#3).
+   New since v0.2.0: player 2's camera overhead below sea level (#269), the crash when both die next to a closed eco
+   door, and player 2 on foot when co-op starts while player 1 rides (#278; TESTING 75, 77, 78). No game code has changed since.
    The README's download badge counts all releases, which are Jak 1 only so far:
    split it per game when Jak 2 gets its first release.
-2. **The owner plays the package** (no date) (`builds/jak1-coop.tar.gz` in the tools checkout, from `25d2722a0`, with #240
-   and #245; its predecessor was played in a normal start on 2026-12-30, not through the launcher's own window; older
+2. **The owner plays the package** (no date) (`builds/jak1-coop.tar.gz` in the tools checkout, from `0d8ff9b38`, the code of
+   v0.2.1; its predecessor was played in a normal start on 2026-12-30, not through the launcher's own window; older
    packages in dated folders). One session can cover #163 (sky black? which view, time of day), #11 (non-debug
    build), #8 (two controllers: rumble, light, triggers), a player who gets stuck (place and time) and
    the #180 recording: Misc Options > "Co-op: record route" on, play Sentinel Beach from Sandover,
@@ -196,8 +193,9 @@ on a detached HEAD at `origin/jak1-coop`, then
    the harness README says how it works). Next: routes in other areas (the owner's recording, or
    `demo/ground_route.py`: it measures the ground and finds a walk), then the rest of part 3: snakes, driller lurkers and bullies are done (`autopilot-snake`, `-driller`, `-bully`), and so are
    gnawers, puffers and quicksand lurkers (`autopilot-gnawer`, `-puffer`, `-quicksand`); so are
-   all three bosses, the Dark Eco Plant, Klaww, and Gol and Maia (`autopilot-plant`, `-klaww`, `-klaww-p2`, `-finalboss`, `-finalboss-p2`). `autopilot-bully` is
-   flaky (3 of 5): the follower walks the leader's knock-back trail into the dark eco. A recording goes through
+   all three bosses, the Dark Eco Plant, Klaww, and Gol and Maia (`autopilot-plant`, `-klaww`, `-klaww-p2`, `-finalboss`, `-finalboss-p2`). `autopilot-bully` was
+   flaky (3 of 5) until the follower left out the path a hit throws the leader along (2026-12-31, then 10 of 10); after a fight
+   the autopilot looks at most 30 m ahead for its next waypoint (`autopilot-sunken`, then 6 of 6). A recording goes through
    `demo/route.py <log> -o ...`. Develop with a scratch copy of `autopilot.gc`; after a change to its types
    `restart_compiler`, or the old code keeps running without a clear error.
    Boggy Swamp: no route yet. On foot from `swamp-start` only the west side is reachable, to about (283, -1923); rat
