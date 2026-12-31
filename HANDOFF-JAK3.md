@@ -25,7 +25,7 @@ The decisions for Jak 1 and 2 (`HANDOFF-JAK2.md`) are the default. For Jak 3, 20
 
 ## In work
 
-- Pull requests #268 (second player) and the one for #260 (two views, contains #268) wait for the owner's yes.
+- Nothing open. #268 (second player) and #270 (two views) are merged; the owner agreed on 2026-12-31.
 
 ## Next
 
