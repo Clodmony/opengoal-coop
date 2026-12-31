@@ -287,7 +287,8 @@ def test_long(pads):
                 gone += 1
                 both(place)
         check(f"{place}: the game runs", True)
-    new = noise(t.log("gk")[size:]) - known
+    # the game's own, also alone: Jak's streamed animations are swapped in the frame that drew one of them (he is put on another first)
+    new = {n for n in noise(t.log("gk")[size:]) - known if "anim-decomp: removing cache entry" not in n}
     check("no new kind of error line", not new, sorted(new) or f"(player 2 was gone {gone} times)")
 
 
