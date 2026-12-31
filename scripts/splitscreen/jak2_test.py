@@ -141,6 +141,8 @@ def post(line):
 
 def ev(form, limit=60.0):
     """Run one form; returns its output as soon as it is done, or after `limit` seconds."""
+    if PARKED in form:  # nonzero: a restarted game does not know the name yet, but the compiler does
+        form = f'(if (and (nonzero? *coop-parked*) {PARKED}) {form} (format #t "@NOCAR~%"))'
     seen, mark = len(log("goalc")), f"@@DONE{time.time_ns()}"
     post(" ".join(form.split()))
     post(f'(format #t "{mark}~%")')
@@ -151,7 +153,10 @@ def ev(form, limit=60.0):
         if "\n" + mark in text or text.startswith(mark) or "supposed to" in text or "Compiler Exception" in text:
             break
         time.sleep(0.05)
-    return log("goalc")[seen:].split(mark)[0].strip()
+    out = log("goalc")[seen:].split(mark)[0].strip()
+    if "@NOCAR" in out:
+        sys.exit("FAIL no parked car: no memory left for it, or the game started again and removed it")
+    return out
 
 
 def wait(what, form, want, limit):
@@ -450,8 +455,8 @@ def test_marks(pads):
     check("the sky moves at the same speed with two views", 0.9 < two < 1.1 and 0.9 < one < 1.1, f"(two views {two:.2f}, one view {one:.2f})")
 
 
-# the game moves processes in memory: the address of the car itself would go stale
-PARKED = "(the-as vehicle (ppointer->process *coop-parked-pp*))"
+# by handle: the game moves processes in memory, and once the car is gone its ppointer names another process, which crashed the game
+PARKED = "(the-as vehicle (handle->process (-> *coop-parked* 0)))"
 
 
 def park(car):
@@ -459,10 +464,10 @@ def park(car):
     ev(f"""(let ((p (new 'static 'traffic-object-spawn-params)) (c (-> (coop-player-target 0) control)))
       (set! (-> p position quad) (-> c trans quad)) (+! (-> p position x) (meters 4)) (+! (-> p position y) (meters 1))
       (quaternion-copy! (-> p rotation) (-> c quat)) (set! (-> p behavior) (the-as uint 0)) (set! (-> p id) (the-as uint 0))
-      (define *coop-parked-pp* (process->ppointer (vehicle-spawn *traffic-manager* {car} p))) 0)""")
+      (define *coop-parked* (new 'global 'array 'handle 1))
+      (set! (-> *coop-parked* 0) (process->handle (vehicle-spawn *traffic-manager* {car} p))) 0)""")
     time.sleep(1)
-    if "@CAR #t" not in ev('(format #t "@CAR ~A~%" (if *coop-parked-pp* #t #f))'):
-        sys.exit("FAIL park: no memory left for the car")
+    ev(f"(begin {PARKED} 0)")  # exits without a car
 
 
 def beside_car(player, x, y, z):
@@ -470,6 +475,23 @@ def beside_car(player, x, y, z):
     ev(f"""(let ((v {PARKED}) (o (new 'stack 'vector)))
       (set-vector! o (meters {x}) (meters {y}) (meters {z}) 1.0) (vector-matrix*! o o (-> v node-list data 0 bone transform))
       (move-to-point! (-> (coop-player-target {player - 1}) control) o) 0)""")
+
+
+def test_parked_car(_pads):
+    """A restart removes the parked car: the test tools must stop, and not use the process that has its place now."""
+    go("ctysluma-start")
+    ev("(begin (coop-stop) 0)")
+    park("carb")
+    kill(1, "endlessfall")
+    time.sleep(1)
+    wait("player 1 is back", '(format #t "@~A~%" (if *target* (-> *target* state name) #f))', "@target-stance", 40)
+    time.sleep(2)
+    try:
+        beside_car(1, -2, 0, 0)
+        stopped = False
+    except SystemExit:
+        stopped = True
+    check("the parked car is gone after a restart: the tools notice, the game runs on", stopped and "@UP" in ev('(format #t "@UP~%")', 5))
 
 
 def test_driver(pads):
@@ -1061,6 +1083,53 @@ def race_restart():
 
 
 PIDS = '(dotimes (i 2) (let ((p (coop-player-target i))) (if p (format #t "@I ~D ~D~%" (+ i 1) (-> p pid)))))'
+
+
+def game_runs():
+    return "@UP" in ev('(format #t "@UP~%")', 5)
+
+
+def drop_mission(manager):
+    """Without its fail screen, which would ask to try again when a test goes somewhere else"""
+    ev(f"""(let ((m (process-by-name "{manager}" *active-pool*)) (f (get-proc *fail-mission-control*)))
+      (if m (deactivate m)) (if f (deactivate f)) 0)""")
+
+
+def test_race_first(_pads):
+    """The first race after its code was loaded starts with co-op on. The game crashed in the harbor's race."""
+    import jak2_missions as missions
+    go("ctysluma-start")  # the race's code is loaded again after it
+    ev("(begin (dm-play-task-with-continue (game-task city-burning-bush-race-port) (the-as string #f)) 0)", 10)
+    time.sleep(5)
+    ok = game_runs()
+    check("the city race starts with co-op on", ok and missions.watch(25)[1]["settled"], f"(the game runs: {ok})")
+    drop_mission("city-burning-bush-race-port-resolution")
+
+
+def test_race_early(_pads):
+    """The first race after its code was loaded ends in its first frame, before race-manager has set it up. The game crashed."""
+    for coop in (True, False):
+        go("ctysluma-start")
+        if not coop:
+            ev("(begin (coop-stop) 0)")
+        ev("""(begin (define *coop-test-early* 0) (process-spawn-function process (lambda :behavior process ()
+          (while (zero? *coop-test-early*)
+            (when (process-by-name "race-manager" *active-pool*)
+              (set! *coop-test-early* 1)
+              (start 'play (get-continue-by-name *game-info* "ctysluma-start")))
+            (suspend))
+          (none)) :name "coop-test-early") 0)""")
+        ev("(begin (dm-play-task-with-continue (game-task stadium-race-class3) (the-as string #f)) 0)", 10)
+        end, reached = time.monotonic() + 30, False
+        while not reached and time.monotonic() < end and game_runs():
+            reached = "@E 1" in ev('(format #t "@E ~D~%" *coop-test-early*)', 5)
+            time.sleep(0.3)
+        time.sleep(3)
+        ok = game_runs()
+        check(f"a race ends in its first frame, {'co-op' if coop else 'alone'}", ok and reached, f"(reached {reached}, the game runs: {ok})")
+        if not ok:
+            break
+        drop_mission("stadium-race-class3-race")
 
 
 def test_races(pads):
