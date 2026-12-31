@@ -534,7 +534,7 @@
        )
       (('door-open)
        (remove-setting! 'gun)
-       (remove-setting! 'entity-name)
+       (coop-for-each-target tgt (remove-setting *setting-control* tgt 'entity-name)) ;; og:preserve-this coop
        )
       (else
         ((-> (method-of-type basebutton down-idle) event) proc argc message block)
@@ -604,6 +604,13 @@
           (t9-1)
           )
       )
+    ;; og:preserve-this coop: the room's camera is for those at the button, not for a partner who is still outside
+    (coop-for-each-target tgt
+      (if (< (vector-vector-xz-distance (-> tgt control trans) (-> self root trans)) 40960.0)
+          (set-setting *setting-control* tgt 'entity-name "camera-194" 0.0 0)
+          (remove-setting *setting-control* tgt 'entity-name)
+          )
+      )
     (let ((v1-2 *target*))
       (cond
         ((and v1-2 (< (vector-vector-xz-distance (-> v1-2 control trans) (-> self root trans)) 40960.0))
@@ -615,7 +622,6 @@
              )
            )
          (set-setting! 'gun #f 0.0 0)
-         (set-setting! 'entity-name "camera-194" 0.0 0)
          (if (and *target*
                   (logtest? (state-flags prevent-gun) (-> *target* state-flags))
                   (cpad-pressed? (-> *target* control cpad number) up right down left r1)
@@ -625,7 +631,6 @@
          )
         (else
           (remove-setting! 'gun)
-          (remove-setting! 'entity-name)
           )
         )
       )

@@ -1049,10 +1049,12 @@
           (logclear! (-> *target* state-flags) (state-flags prevent-board))
           (logior! (-> *target* state-flags) (state-flags prevent-board))
           )
-      (if (-> s5-0 gun)
-          (logclear! (-> *target* state-flags) (state-flags prevent-gun))
-          (logior! (-> *target* state-flags) (state-flags prevent-gun))
-          )
+      (coop-for-each-target tgt ;; og:preserve-this coop: where weapons are forbidden, they are for both
+        (if (-> s5-0 gun)
+            (logclear! (-> tgt state-flags) (state-flags prevent-gun))
+            (logior! (-> tgt state-flags) (state-flags prevent-gun))
+            )
+        )
       )
     )
   (apply-camera-settings this) ;; og:preserve-this coop
