@@ -20,7 +20,7 @@ Last updated 2026-12-31 (six fixes merged, harbor race crash among them; next: s
   mode, a whole race ridden by hand, Errol's challenge to its finish, friendly fire during missions, Windows.
 - Two crashes of test games on 2026-12-29 (09:51, 09:56) are unexplained; none in the full test after them.
 - Menus are placed in player 1's view (#231); their frame was off to the side when player 2 stood nearer to the camera.
-- The package in the tools checkout, `builds/jak2-coop.tar.gz`, is a static build of `79aeee48a` and has everything here.
+- The package in the tools checkout, `builds/jak2-coop.tar.gz`, is a static build of `2f55ca3da` and has everything here.
   It was installed as the launcher does and started; a new co-op game began from its menu and both players walked. `builds/jak2-city-save/` is a save in the city, to skip the prologue.
 - The list of touching things holds two players' worth (#236, a precaution: no overflow was seen in Jak 2), and
   `all-types.gc` matches the co-op types again.
@@ -45,6 +45,7 @@ Last updated 2026-12-31 (six fixes merged, harbor race crash among them; next: s
   both players (#256), people walk around player 2 and jump shots lock on in crowds (#258). The whole list passed on the first
   five together (403 checks); the tests around #258 ran on all six.
 - Six test games crashed on 2026-12-31, all from test scripts: keep processes by handle, never by address or ppointer.
+- In work: the last three story missions, final boss first (branch `Clodmony/j2-finale`).
 - Coverage of the 64 story missions: all start with two players, 25 have a test of some part of them, none was played from start
   to finish by two people. No test for the final boss (`nest-boss`) yet.
 
