@@ -32,6 +32,12 @@ camera only draws. Player 1 decides which levels load. Colour filter, zoom blur 
 put together, with the last frame read from the view's own part of the picture. Menus, scenes and films are one full view of player 1.
 An effect must set its own blending: a view without HUD ends with additive sprites (slow time made player 2's view white).
 
+**HUD.** Each target owns its health ring with both eco meters and its gun with ammo; `target-init!` makes them, and they go with the
+target. The mech adds its own shield meter (not tried). Player 2's pieces use the gui channels 75 to 77 and are drawn into the second group
+(`coop-draw-hud`); map, skull gems, orbs, counters, timers and mission texts stay in the first view. A half has 512 units across like the
+whole picture, so everything drawn in one is scaled (`with-coop-hud-scale`). In a pause the 3D icons stand still, so they are posed again for
+the wide view. L3 shows the HUD of its own player. Test: `hud`.
+
 | Measured, one / two players, debug build | Palace | City | Desert |
 | --- | --- | --- | --- |
 | Drawing buffer used, of 1280 KB | 275 / 640 KB | 345 / 729 KB | 263 / 634 KB |
@@ -45,9 +51,9 @@ graphics card was not tried.
 - When player 2 dies they are gone until co-op is started again. When player 1 dies both go and player 1 comes back alone.
 - The red gun, hoverboard or Dark Jak of one player also changes the other's camera.
 - Light Jak's time freeze slows both players. Squads hunt player 1, sounds are heard from player 1.
-- No rules for vehicles, turrets and held players. Crates, warp gates, talking, HUD and first person view read pad 0.
+- No rules for vehicles (their health and turbo displays too), turrets and held players. Crates, warp gates, talking and first person view read pad 0.
 - The collision list still holds 32 shapes and 64 parts; Jak 2 went to 64 and 128.
-- In water player 2 can appear exactly where player 1 is. The title screen does not end co-op. HUD only in player 1's view.
+- In water player 2 can appear exactly where player 1 is. The title screen does not end co-op.
 - `start` while the last start still loads the clothes hangs: the loader waits for the old player. The game's own fault, seen in a test.
 
 ## Carries over from Jak 2

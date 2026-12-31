@@ -172,3 +172,91 @@
     )
   (none)
   )
+
+;; og:preserve-this coop: Jak 3 uses 92 to 94 for the lower centre and auto-save.
+;; 75 to 77 are free between freeze and subtitle-pc. Each has just one user.
+;; Wait for movies, blackouts, resets and progress, but not messages in player 1's view.
+(dotimes (i 3)
+  (set! (-> *gui-control* cmd (+ i 75)) '((64 . wait) (65 . wait) (72 . wait) (73 . wait)))
+  )
+
+(defun coop-hud-channel ((this hud))
+  "Player 2's channel for each personal piece. Other pieces, even timers under a target, are shared."
+  (case (-> this type symbol)
+    (('hud-health) (the-as gui-channel 75))
+    (('hud-gun) (the-as gui-channel 76))
+    (('hud-heatmeter) (the-as gui-channel 77))
+    (else (gui-channel none))
+    )
+  )
+
+(defun coop-set-hud-channel ((this hud))
+  "Each init-callback registers a hidden GUI connection. Move it before the first show request."
+  (let ((channel (coop-hud-channel this)))
+    (when (!= channel (gui-channel none))
+      (let ((gui (lookup-gui-connection *gui-control* this (gui-channel none) (the-as string #f) (-> this gui-id))))
+        (if gui (set! (-> gui channel) channel))
+        )
+      )
+    )
+  (none)
+  )
+
+(defun coop-player2-hud? ((this hud))
+  (and (coop-active?)
+       (!= (coop-hud-channel this) (gui-channel none))
+       (= (coop-owner-player this) 1)
+       )
+  )
+
+(defun coop-hud-matches? ((conn connection) (kind object))
+  "A named request for a personal piece (e.g. Light Jak healing) is for the caller's player.
+   An unnamed request still reaches the whole HUD."
+  (or (not kind)
+      (and (= kind (-> conn param2))
+           (or (not (coop-active?))
+               (= (coop-hud-channel (the-as hud (-> conn param1))) (gui-channel none))
+               (= *coop-player* (coop-owner-player (the-as hud (-> conn param1))))
+               )
+           )
+      )
+  )
+
+(defun coop-draw-hud ((this hud))
+  "The post handler runs with the owner's globals, but the frame still points at the first group."
+  (let ((p2? (coop-player2-hud? this)))
+    (cond
+      ((and (= (-> *coop* views) 2) (coop-split-frame?))
+       ;; Scale the whole draw, including sprite offsets, icon transforms and ammo text.
+       (with-coop-hud-scale
+         (if p2?
+             (with-coop-player2-group (draw this))
+             (draw this)
+             )
+         )
+       )
+      ((not p2?)
+       (draw this)
+       ;; a pause goes to one wide view, but the icons' own processes stand still in it: pose them for the new scale
+       (when (and (coop-active?) (paused?))
+         (dotimes (i 2)
+           (let ((icon (the-as manipy (if (-> this icons i icon) (-> this icons i icon 0) #f))))
+             (if (and icon (nonzero? (-> icon draw)))
+                 (do-joint-math (-> icon draw) (-> icon node-list) (-> icon skel))
+                 )
+             )
+           )
+         )
+       )
+      )
+    )
+  (none)
+  )
+
+(defun coop-add-hud-icon ((proc process-drawable) (dc draw-control) (z float) (dma-buf dma-buffer))
+  "The foreground engine visits the same icon in both views, outside its HUD process."
+  (when (or (not (coop-active?)) (= *coop-player* (max 0 (coop-owner-player proc))))
+    (dma-add-process-drawable-hud proc dc z dma-buf)
+    )
+  (none)
+  )

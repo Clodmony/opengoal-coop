@@ -412,6 +412,20 @@
   )
 
 
+;; og:preserve-this coop: each side-by-side view still has 512 units across it.
+;; Both the HUD and standalone messages use the font. Apply the scale once, including
+;; when print-game-text calls itself to measure vertically centred text.
+(define-extern coop-split-frame? (function symbol))
+(define *coop-hud-scaled?* #f)
+(defmacro with-coop-hud-scale (&rest body)
+  `(protect (*coop-hud-scaled?* (-> *video-params* relative-x-scale) (-> *video-params* relative-x-scale-reciprical))
+     (set! *coop-hud-scaled?* #t)
+     (*! (-> *video-params* relative-x-scale) 2.0)
+     (*! (-> *video-params* relative-x-scale-reciprical) 0.5)
+     ,@body
+     )
+  )
+
 ;; display-text : text to print
 ;; font-ctx : the font to draw the text with
 ;; invisible : will actually print the text if true, otherwise will not print
@@ -442,6 +456,20 @@
     (game-text-word-width int)
     )
   (cond
+    ;; og:preserve-this coop: standalone notices keep their line width and fit the same text box.
+    ((and (= (-> *coop* views) 2) (not *coop-hud-scaled?*)
+          (or (= bucket-id (bucket-id hud-draw-hud-alpha)) (= bucket-id (bucket-id hud-draw-pris2)))
+          (coop-split-frame?))
+     (let ((height 0.0))
+       (with-coop-hud-scale
+         (protect ((-> font-ctx scale))
+           (*! (-> font-ctx scale) 0.5)
+           (set! height (print-game-text display-text font-ctx invisible large-font-size bucket-id))
+           )
+         )
+       height
+       )
+     )
     ((< 0.1 (-> font-ctx scale)) ;; Only print if font's scale is greater than 0.1
      ;;Storing font-ctx properties to restore them later.
      (set! font-origin-x (-> font-ctx origin x))
@@ -454,7 +482,7 @@
        (logclear! (-> font-ctx flags) (font-flags middle-vert)) ;; Clear the flag
        (+! (-> font-ctx origin y) ;; font's y-origin += 0.5 * (font-height - height needed to print display-text)
           (the float
-            (the int (* 0.5 (- (-> font-ctx height) (print-game-text display-text font-ctx #t 44 (bucket-id hud-draw-hud-alpha)))))
+            (the int (* 0.5 (- (-> font-ctx height) (print-game-text display-text font-ctx #t 44 bucket-id)))) ;; og:preserve-this coop
           )
         )
       )

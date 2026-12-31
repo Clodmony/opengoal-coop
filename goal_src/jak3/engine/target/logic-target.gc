@@ -3024,7 +3024,7 @@
   (if (and *debug-segment* (!= (-> this tobot?) 'tobot))
       (add-connection *debug-engine* this target-print-stats this *stdcon0* #f)
       )
-  (if (zero? *coop-player*) (activate-hud this)) ;; og:preserve-this coop: no hud for player 2 yet
+  (activate-hud this) ;; og:preserve-this coop: each target owns its health, eco and gun
   (set! (-> this fp-hud) (the-as handle #f))
   (set! (-> this burn-proc) (the-as handle #f))
   (set! (-> this water) (new 'process 'water-control this 10 0.0 8192.0 2048.0))
