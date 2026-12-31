@@ -261,6 +261,131 @@ def test_modes(pads):
         friendly_fire("#t")
 
 
+# og:preserve-this coop
+def test_looks(_pads):
+    """Change one player at a time. Both cameras take the same close-up of each Jak."""
+    from PIL import Image, ImageChops
+
+    def appearance(pair):
+        # Read the controls actually filled by merc-eye-anim, including both overrides.
+        data = ev("""(begin
+          (dotimes (i 34)
+            (let* ((e (if (< i 32) (-> *eye-control-array* data i) (-> *coop-p2-eyes* (- i 32))))
+                   (p (handle->process (-> e process))))
+              (when (and p (>= (coop-owner-player p) 0))
+                (format #t "@E ~D ~A ~D ~f ~f~%" (coop-owner-player p) (-> p type symbol)
+                  (-> e eye-slot) (-> e left pupil-scale) (-> e right pupil-scale)))))
+          (dotimes (i 2)
+            (let ((p (coop-player-target i)))
+              (when p (let ((fx (-> p draw global-effect)))
+                (format #t "@L ~D ~D ~D~%" i (if (logtest? fx (draw-control-global-effect no-textures)) 1 0)
+                  (if (logtest? fx (draw-control-global-effect rim-lights)) 1 0)))))))""")
+        found = {(int(i), kind): (int(slot), float(l), float(r))
+                 for i, kind, slot, l, r in re.findall(r"@E (\d) (\S+) (\d+) (\S+) (\S+)", data)}
+        keys = [(i, k) for i in range(2) for k in ("target", "sidekick")]
+        slots = [found.get(k, (-1,))[0] for k in keys]
+        check(f"{pair}: four separate pairs of eyes", len(set(slots)) == 4 and -1 not in slots and slots[2:] == [16, 17], found)
+        lighting = {int(i): (int(a), int(b)) for i, a, b in re.findall(r"@L (\d) (\d) (\d)", data)}
+        for i, mode in enumerate(pair):
+            pupils = found.get((i, "target"), ())[1:]
+            ok = {"dark": pupils == (2, 2), "light": pupils == (0, 0),
+                  "normal": len(pupils) == 2 and all(0 < x < 2 for x in pupils)}
+            check(f"{pair}: player {i + 1} has {mode} eyes", ok[mode], pupils)
+            check(f"{pair}: player {i + 1} has {mode} lighting", lighting.get(i) == (int(mode == "light"),) * 2, lighting)
+
+    def change(i, old, mode):
+        if mode == "normal":
+            ev(f"(begin (send-event (coop-player-target {i}) 'end-mode '{old}jak) 0)")
+        else:
+            stage = "darkjak-stage active" if mode == "dark" else "lightjak-stage ls2 swoop"
+            ev(f"""(let ((prev (coop-switch-context {i}))) (set! (-> *game-info* eco-pill-{mode}) 100.0)
+              (coop-switch-context prev) (send-event (coop-player-target {i}) 'change-mode '{mode}jak #f ({stage})) 0)""")
+        if mode == "dark":
+            peak = [0.0] * 3
+            end = time.monotonic() + 2
+            while time.monotonic() < end:
+                out = ev("""(format #t "@F ~f ~f ~f~%" (-> *coop-dark-fade* 0) (-> *coop-dark-fade* 1)
+                  (-> *setting-control* user-current bg-a))""")
+                sample = re.search(r"@F (\S+) (\S+) (\S+)", out)
+                if sample:
+                    peak = list(map(max, peak, map(float, sample.groups())))
+                time.sleep(0.08)
+            check(f"only player {i + 1}'s view darkens", peak[i] > 0.2 and peak[1 - i] == peak[2] == 0, peak)
+        else:
+            time.sleep(2)
+        standing(6, 1, 2)
+        time.sleep(1)
+
+    def portraits(name, i):
+        ev(f"(set! *looks-player* {i})")
+        time.sleep(0.3)
+        path = f"looks-{name}-p{i + 1}"
+        im = Image.open(screen(path)).convert("RGB")
+        w, h = im.size
+        v = (w - max(4, w // 320)) // 2
+        # Keep the face and hair, clear of the map and meters.
+        crops = [im.crop((x + v // 4, h // 5, x + v * 3 // 4, h * 3 // 5)) for x in (0, w - v)]
+        diff = ImageChops.difference(*crops).convert("L").point(lambda x: 255 if x > 15 else 0)
+        delta = diff.histogram()[255] / (diff.width * diff.height)
+        check(f"{name}: player {i + 1} matches in both views", delta < 0.025, f"{delta:.2%} differ")
+        histograms = []
+        for view, crop in enumerate(crops):
+            crop.save(f"{t.RUN}/{path}-view{view + 1}.png")
+            # Compare colours with the same player's three reference poses. Idle animation moves the head.
+            hist = crop.resize((96, 96)).histogram()
+            histograms.append([sum(hist[j:j + 16]) for j in range(0, len(hist), 16)])
+        return histograms
+
+    arm()
+    both("desert-start")
+    time.sleep(1)
+    ev("(begin (define *looks-camera* update-camera) (define *looks-player* 0) 0)")
+    friendly_fire("#f")
+    try:
+        # Change only the render cameras, preserving each controller, target and pair of draw lists.
+        ev("""(begin
+          (set! update-camera (lambda ()
+            (let ((p (coop-player-target *looks-player*)))
+              (if p
+                (protect (*camera-look-through-other* *camera-other-matrix* *camera-other-trans* (-> *camera-other-fov* data))
+                  (set! *camera-look-through-other* 2) (set! (-> *camera-other-fov* data) (degrees 55))
+                  (set! *camera-other-matrix* (new 'static 'matrix)) (set! *camera-other-trans* (new 'static 'vector))
+                  (quaternion->matrix *camera-other-matrix* (-> p control quat-for-control))
+                  (vector-negate! (-> *camera-other-matrix* fvec) (-> *camera-other-matrix* fvec))
+                  (vector-negate! (-> *camera-other-matrix* rvec) (-> *camera-other-matrix* rvec))
+                  (vector+float*! *camera-other-trans* (get-trans p 2) (-> *camera-other-matrix* fvec) (meters -1.35))
+                  (+! (-> *camera-other-trans* y) (meters 0.12)) (set! (-> *camera-other-trans* w) 1.0)
+                  (*looks-camera*))
+                (*looks-camera*)))
+            #f)) 0)""")
+        normal, dark, light = "normal", "dark", "light"
+        sequence = [(normal, normal), (normal, dark), (dark, dark), (dark, normal), (dark, light),
+                    (normal, light), (light, light), (light, normal), (light, dark), (normal, dark), (normal, normal)]
+        old, refs, samples = sequence[0], {}, []
+        for n, pair in enumerate(sequence):
+            name = f"{n}-{pair[0]}-{pair[1]}"
+            for i in range(2):
+                if old[i] != pair[i]:
+                    change(i, old[i], pair[i])
+            got = modes()
+            check(f"{name}: both animations loaded", got == [dict(normal=0, dark=2, light=3)[m] for m in pair], got)
+            appearance(pair)
+            for i in range(2):
+                for view, hist in enumerate(portraits(name, i)):
+                    if pair[0] == pair[1] and n != len(sequence) - 1:
+                        refs[i, view, pair[i]] = hist
+                    else:
+                        samples.append((name, i, view, pair[i], hist))
+            old = pair
+        for name, i, view, expected, hist in samples:
+            distance = {m: sum(abs(a - b) for a, b in zip(hist, refs[i, view, m])) for m in (normal, dark, light)}
+            check(f"{name}: player {i + 1} looks {expected} in view {view + 1}",
+                  distance[expected] < min(d for m, d in distance.items() if m != expected), distance)
+    finally:
+        ev("(begin (set! update-camera *looks-camera*) 0)")
+        friendly_fire("#t")
+
+
 def apart(s):
     """Metres between the players, -1 if one is missing"""
     return dist({1: s[1]}, {1: s[2]}, 1) if len(s) == 2 else -1

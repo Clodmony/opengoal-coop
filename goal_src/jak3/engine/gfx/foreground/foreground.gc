@@ -1635,6 +1635,24 @@
   (pc-blerc 2)
   (disable-envmap 3)
   (no-textures 4)
+  (coop-player2 5) ;; og:preserve-this coop
+  (coop-player2-eyes 6) ;; og:preserve-this coop
+  )
+
+;; og:preserve-this coop: animation and both cameras must identify the same two models.
+;; These are the art's eye IDs, independent of the slots assigned at login.
+(defun coop-eye-owner ((dc draw-control))
+  (when (coop-active?)
+    (let ((ctrl (-> dc mgeo header eye-ctrl))
+          (proc (-> dc process)))
+      (when (and ctrl (nonzero? ctrl) proc
+                 (or (and (= (-> ctrl eye-slot) 0) (= (-> proc type) target))
+                     (and (= (-> ctrl eye-slot) 1) (= (-> proc type) sidekick))))
+        (return (coop-owner-player proc))
+        )
+      )
+    )
+  -1
   )
 
 (deftype pc-merc-flags (structure)
@@ -1754,6 +1772,19 @@
               )
             (when (logtest? (-> dc global-effect) (draw-control-global-effect no-textures))
               (logior! (-> flags bit-flags) (pc-merc-bits no-textures))
+              )
+            ;; og:preserve-this coop: same flags padding as Jak 2. Eye animation also
+            ;; belongs to Daxter and stays separate even when the two skins match.
+            (when (coop-active?)
+              (let ((p2 (coop-player-target 1)))
+                (when (and p2 (= (-> dc process) p2))
+                  (logior! (-> flags bit-flags) (pc-merc-bits coop-player2))
+                  (set! (-> (the (pointer float) dma-buf) 5)
+                        (if (logtest? (-> p2 target-effect) (target-effect te6)) 1.0 (-> p2 darkjak-interp)))
+                  )
+                )
+              (if (= (coop-eye-owner dc) 1)
+                  (logior! (-> flags bit-flags) (pc-merc-bits coop-player2-eyes)))
               )
             (set! (-> flags enable-mask) enable-mask)
             (set! (-> flags ignore-alpha-mask) ignore-alpha-mask)

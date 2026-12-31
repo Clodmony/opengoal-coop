@@ -219,7 +219,7 @@ class Merc2 {
     bool ignore_alpha;
     bool disable_fog;
     bool no_texture;
-    bool player2_eyes = false;                        // og:preserve-this coop
+    u8 player2_eye_offset = 0;                       // og:preserve-this coop
     const std::vector<int>* player2_slots = nullptr;  // og:preserve-this coop
     u64 hash;
     u32 lights;
