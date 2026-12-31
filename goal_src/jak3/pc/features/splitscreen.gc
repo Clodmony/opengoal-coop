@@ -397,9 +397,15 @@
 (define *coop-continue* (new 'global 'continue-point))
 
 (defun coop-dies-alone? ((tgt process) (mode symbol))
-  "Does the other player play on after tgt's death? Not after a failed mission ('bot): both start again."
+  "Does the other player play on after tgt's death? Not after a failed mission ('bot): both start again. Nor when the sea's
+   tentacle takes one while the other swims, too: they would come back into the sea and be taken in turns for ever."
   (let ((other (coop-player-target (if (= tgt (coop-player-target 0)) 1 0))))
-    (and (coop-active?) (!= mode 'bot) other (not (focus-test? other dead)))
+    (and (coop-active?)
+         (!= mode 'bot)
+         other
+         (not (focus-test? other dead))
+         (not (and (= mode 'tentacle) (focus-test? other on-water under-water)))
+         )
     )
   )
 
