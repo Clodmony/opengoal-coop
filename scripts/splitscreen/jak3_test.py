@@ -543,8 +543,59 @@ def test_hud(pads):
     check("co-op stops: player 2's pieces are gone", not h[2] and own_pieces | shared <= set(h[1]), h)
     h = t.huds()
     check("and starts again: they are back, once", set(h[2]) == own_pieces and own_pieces | shared <= set(h[1]), h)
-    n = int(re.search(r"@N (\d+)", ev('(let ((n 0) (c (-> *hud-engine* alive-list next0))) (while (!= c (-> *hud-engine* alive-list-end)) (+! n 1) (set! c (-> c next0))) (format #t "@N ~D~%" n))'))[1])
+    n = pieces()
     check("seven pieces in all", n == len(h[1]) + len(h[2]) == 7, n)
+
+
+def pieces():
+    """How many HUD pieces exist"""
+    out = ev('(let ((n 0) (c (-> *hud-engine* alive-list next0))) (while (!= c (-> *hud-engine* alive-list-end)) (+! n 1) (set! c (-> c next0))) (format #t "@N ~D~%" n))')
+    return int(re.search(r"@N (\d+)", out)[1])
+
+
+def test_menu(pads):
+    """The menu opens and closes with either player's guns out: one view while it is open, two after it."""
+    view = lambda: ev('(format #t "@V ~D ~A~%" (-> *coop* views) *master-mode*)').split("@V ")[1].split("\n")[0]  # noqa: E731
+
+    def until(want):
+        end = time.monotonic() + 8
+        while time.monotonic() < end and view() != want:
+            time.sleep(0.1)
+        return view()
+    arm()
+    both("ctyslumb-start")
+    press(pads[0], "r1")
+    press(pads[1], "r1")
+    time.sleep(0.8)
+    for n in (1, 2):
+        press(pads[0], "start")
+        now = until("1 progress")
+        check(f"menu {n}: open, one view", now == "1 progress", now)
+        time.sleep(2)
+        press(pads[0], "start")
+        now = until("2 game")
+        check(f"menu {n}: closed with the pad, two views", now == "2 game", now)
+        time.sleep(1)
+    h = t.huds()
+    check("menu: every piece still there once", len(h[1]) + len(h[2]) == pieces() == 7, h)
+
+
+def test_hud_deaths(pads):
+    """Each player's pieces go and come back with them, and belong to the player who stands there now."""
+    both("ctyslumb-start")
+    for who in ((2,), (1,), (1, 2), (2,), (1,)):
+        for p in who:
+            kill(p, "generic")
+        time.sleep(1.5)
+        s = standing(15, 1, 2)
+        time.sleep(0.5)
+        h = t.huds()
+        check(f"after the death of {who}: seven pieces, five and two", len(s) == 2 and (len(h[1]), len(h[2]), pieces()) == (5, 2, 7), (sorted(h[1]), sorted(h[2])))
+    time.sleep(4)
+    press(pads[1], "l3")
+    time.sleep(0.6)
+    h = t.huds()
+    check("after that, pad 2's L3 shows player 2's health only", h[2]["health"][0] and not h[1]["health"][0], h)
 
 
 TESTS = {k[5:]: v for k, v in globals().items() if k.startswith("test_")}
