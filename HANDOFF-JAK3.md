@@ -13,6 +13,18 @@ Last updated 2026-12-31 (branch started; the game runs, no co-op code yet).
   merged there. Shared C++ fixes are not made a second time here.
 - The open issues with "Jak 3" in the title are the task list.
 
+## Owner decisions
+
+The decisions for Jak 1 and 2 (`HANDOFF-JAK2.md`) are the default. For Jak 3, 2026-12-31:
+- Both in one desert car: the passenger aims and fires its gun. Alone, the driver does, as in the original.
+- Light Jak's time freeze slows the world, not the other player.
+- `jak3-coop` is protected on GitHub like the other co-op branches: no force push, no deletion.
+
+## In work
+
+- #259, second player, pad and camera (`Clodmony/j3-player2`).
+- #260, two views (`Clodmony/j3-views`, by Codex: it is compiled and tested by the coordinator).
+
 ## Next
 
 1. Proof of concept: player contexts and pads first, then the two views, then the desert.
