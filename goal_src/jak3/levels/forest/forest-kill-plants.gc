@@ -436,7 +436,7 @@
               (set! (-> s5-3 map-icon) (the-as uint 13))
               (set! (-> self arrow) (process->handle (task-arrow-spawn s5-3 self)))
               )
-            (while (and (>= (vector-vector-distance-squared gp-5 (target-pos 0)) (square 24576.0))
+            (while (and (>= (vector-vector-distance-squared gp-5 (coop-pos-near gp-5)) (square 24576.0)) ;; og:preserve-this coop
                         (handle->process (-> self arrow))
                         )
               (suspend)
@@ -577,7 +577,7 @@
                     )
                   (task-node-close! (game-task-node forest-kill-plants-pillars) 'event)
                   )
-                (while (>= (vector-vector-distance-squared gp-7 (target-pos 0)) (square 49152.0))
+                (while (>= (vector-vector-distance-squared gp-7 (coop-pos-near gp-7)) (square 49152.0)) ;; og:preserve-this coop
                   (suspend)
                   )
                 (let ((v1-194 (get-status *gui-control* s4-9)))
@@ -597,7 +597,7 @@
                   (suspend)
                   )
                 )
-              (while (>= (vector-vector-distance-squared gp-7 (target-pos 0)) (square 24576.0))
+              (while (>= (vector-vector-distance-squared gp-7 (coop-pos-near gp-7)) (square 24576.0)) ;; og:preserve-this coop
                 (suspend)
                 )
               (send-event (handle->process (-> self arrow)) 'die)
@@ -618,7 +618,7 @@
         (let ((s5-10 (new 'stack-no-clear 'vector)))
           (vector-copy! s5-10 (-> gp-11 extra trans))
           (+! (-> s5-10 y) 65536.0)
-          (while (>= (square 102400.0) (vector-vector-distance-squared s5-10 (target-pos 0)))
+          (while (>= (square 102400.0) (vector-vector-distance-squared s5-10 (coop-pos-near s5-10))) ;; og:preserve-this coop
             (suspend)
             )
           )

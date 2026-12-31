@@ -214,7 +214,9 @@
       )
     )
   :trans (behavior ()
-    (if (< 1228800.0 (vector-vector-xz-distance (target-pos 0) (-> *gunship-start-positions* 0)))
+    ;; og:preserve-this coop
+    (if (< 1228800.0 (vector-vector-xz-distance (coop-pos-near-xz (-> *gunship-start-positions* 0))
+                                                (-> *gunship-start-positions* 0)))
         (send-event self 'fail)
         )
     ((-> (method-of-type task-manager active) trans))
@@ -348,7 +350,9 @@
       )
     )
   :trans (behavior ()
-    (if (< 1228800.0 (vector-vector-xz-distance (target-pos 0) (-> *gunship-start-positions* 0)))
+    ;; og:preserve-this coop
+    (if (< 1228800.0 (vector-vector-xz-distance (coop-pos-near-xz (-> *gunship-start-positions* 0))
+                                                (-> *gunship-start-positions* 0)))
         (send-event self 'fail)
         )
     ((-> (method-of-type task-manager active) trans))

@@ -317,6 +317,85 @@
       )
   )
 
+;;;;;;;;;;;;;;;;;;;;;;;;
+;; og:preserve-this coop: missions and scenes. Jak 2's design.
+;;;;;;;;;;;;;;;;;;;;;;;;
+
+(deftype coop-hold-info (structure)
+  "The player held because a scene has the other one, because the mission has failed or because the other one is in a
+   section for one player."
+  ((player    handle)
+   (scene?    symbol)
+   (moved?    symbol) ;; player 1 was somewhere else after the scene: player 2 follows
+   (start-pos vector :inline) ;; player 1's before the scene
+   (solo      int32)  ;; the player in a section for one, or -1
+   )
+  )
+
+(define *coop-hold* (new 'static 'coop-hold-info :scene? #f :moved? #f :solo -1))
+(set! (-> *coop-hold* player) (the-as handle #f))
+
+(defun coop-in-solo? ((tgt target))
+  "Mech, tube, Daxter, a vehicle without a second one or a seat for the partner, a leaper the mission does not let its rider leave,
+   the ride on a bomb robot."
+  (or (focus-test? tgt mech indax tube)
+      (and (-> tgt state) (= (-> tgt state name) 'target-grab-ride))
+      (and (focus-test? tgt flut) (not (-> *setting-control* user-current pilot-exit)))
+      (and (focus-test? tgt pilot)
+           (nonzero? (-> tgt pilot))
+           (let ((veh (handle->process (-> tgt pilot vehicle))))
+             (and veh (case (-> veh type symbol)
+                        (('h-glider 'h-sled 'htorpedo) #t)
+                        (else #f)
+                        )
+                  )
+             )
+           )
+      )
+  )
+
+(defun coop-solo-player ()
+  "The player in a section for one, -1 without one or when both are in one."
+  (let ((result -1))
+    (dotimes (i 2)
+      (let ((tgt (coop-player-target i)))
+        ;; it lasts through their death, which starts both players again
+        (if (and tgt (if (focus-test? tgt dead teleporting)
+                         (= (-> *coop-hold* solo) i)
+                         (coop-in-solo? tgt)
+                         )
+                 )
+            (set! result (if (< result 0) i 2))
+            )
+        )
+      )
+    (if (= result 2) -1 result)
+    )
+  )
+
+(defun coop-mission-player ()
+  "The player a mission counts on: the one in a section for one, else player 1, or player 2 while player 1 is dead
+   alone or gone. A mission that fails kills its player ('bot) and stays with them."
+  (let ((p1 (coop-player-target 0))
+        (p2 (coop-player-target 1))
+        )
+    (cond
+      ((>= (-> *coop-hold* solo) 0)
+       (-> *coop-hold* solo)
+       )
+      ((or (not p1) (and (focus-test? p1 dead) (!= (-> p1 attack-info mode) 'bot)))
+       (if (and p2 (not (focus-test? p2 dead))) 1 0)
+       )
+      ((and p2 (not (focus-test? p1 dead)) (focus-test? p2 dead) (= (-> p2 attack-info mode) 'bot))
+       1
+       )
+      (else
+        0
+        )
+      )
+    )
+  )
+
 ;; og:preserve-this coop
 (define-extern coop-world-player (function process vector int))
 (define-extern coop-use-player (function process int))
@@ -349,6 +428,10 @@
       ((>= owner 0) owner)
       ;; a scene or a menu fills the picture with player 1's view
       ((or (type? proc scene-player) (type? proc progress)) 0)
+      ;; og:preserve-this coop: resetter is defined in task-control.gc
+      ((or (type? proc task-manager) (= (-> proc type symbol) 'resetter)) (coop-mission-player))
+      ;; the partner of a player in a section for one is held at the same place
+      ((>= (-> *coop-hold* solo) 0) (-> *coop-hold* solo))
       ;; og:preserve-this coop: a talker has a position but no drawable root.
       ((and (type? proc external-camera-controller) (-> proc entity))
        (coop-world-player proc (-> proc entity trans))
@@ -428,13 +511,29 @@
        )
   )
 
+;; og:preserve-this coop
+(defun coop-flies-warship? ((tgt target))
+  "Does tgt fly the ship of the battle above the factory? Without its pilot the passenger falls and nobody gets back up."
+  (and (focus-test? tgt pilot)
+       (nonzero? (-> tgt pilot))
+       (not (-> tgt pilot passenger?))
+       (let ((veh (handle->process (-> tgt pilot vehicle))))
+         (and veh (= (-> veh type symbol) 'h-warf))
+         )
+       )
+  )
+
 (defun coop-dies-alone? ((tgt process) (mode symbol))
   "Does the other player play on after tgt's death? Not after a failed mission ('bot): both start again. Nor when the sea's
    tentacle takes one while the other swims, too: they would come back into the sea and be taken in turns for ever.
-   Those who die in one vehicle both come back where it was."
-  (let ((other (coop-player-target (if (= tgt (coop-player-target 0)) 1 0))))
+   Those who die in one vehicle both come back where it was. The held partner of a player in a section for one cannot play on."
+  (let* ((idx (if (= tgt (coop-player-target 0)) 0 1))
+         (other (coop-player-target (- 1 idx)))
+         )
     (and (coop-active?)
          (!= mode 'bot)
+         (!= idx (-> *coop-hold* solo)) ;; og:preserve-this coop
+         (not (coop-flies-warship? (the-as target tgt))) ;; og:preserve-this coop
          other
          (or (not (focus-test? other dead)) (coop-wrecked? (the-as target tgt) other))
          (not (and (= mode 'tentacle) (focus-test? other on-water under-water)))
@@ -552,7 +651,9 @@
                                  (handle->process (-> other pilot vehicle))
                                  )
                      )))
-    (if (and veh (-> *setting-control* user-current pilot) (coop-free-seat? other veh))
+    (if (and veh (-> *setting-control* user-current pilot) (coop-free-seat? other veh)
+             (not (coop-in-solo? other)) ;; og:preserve-this coop: Jak has no art to sit on a glider twice
+             )
         veh
         (the-as vehicle #f)
         )
@@ -606,7 +707,11 @@
     (let ((other (coop-player-target (- 1 *coop-player*)))
           (pos (new 'stack-no-clear 'vector))
           )
-      (while (not (and other (or (coop-seat-beside other) (coop-place-beside other pos))))
+      (while (not (and other (or (coop-seat-beside other)
+                                 ;; og:preserve-this coop: held there at once, see coop-hold-update
+                                 (and (coop-in-solo? other) (not (focus-test? other dead teleporting)))
+                                 (coop-place-beside other pos)
+                                 )))
         ;; both died in one vehicle: player 1 comes back where it was, or at the checkpoint
         (when (and (zero? *coop-player*) other (-> other state) (= (-> other state name) 'target-coop-spawn))
           (if (coop-ground-at (-> self control trans) (meters 30) pos)
@@ -623,7 +728,7 @@
           )
         (set! other (coop-player-target (- 1 *coop-player*)))
         )
-      (if (coop-seat-beside other)
+      (if (or (coop-seat-beside other) (coop-in-solo? other))
           (vector-copy! pos (-> other control trans))
           )
       (label found)
@@ -725,16 +830,125 @@
       )
   )
 
+(defun coop-partner-collide! ((partner target) (solid? symbol))
+  "Take a held partner out of the world's way, or put them back."
+  (let ((prim (-> partner control root-prim)))
+    (set! (-> prim prim-core collide-as) (if solid? (-> partner control backup-collide-as) (collide-spec)))
+    (set! (-> prim prim-core collide-with) (if solid? (-> partner control backup-collide-with) (collide-spec)))
+    )
+  (none)
+  )
+
+(defun coop-carry-partner ((partner target) (solo target))
+  "Once per frame: the held partner of a player in a section for one is where the player is."
+  (coop-partner-collide! partner #f)
+  (let ((prev (coop-switch-context (- 1 (-> *coop-hold* solo)))))
+    (vector-reset! (-> partner control transv))
+    (move-to-point! (-> partner control) (-> solo control trans))
+    (send-event partner 'reset-height)
+    (coop-switch-context prev)
+    )
+  (none)
+  )
+
+(defun coop-release-partner ((hold coop-hold-info))
+  (let ((partner (the-as target (handle->process (-> hold player)))))
+    (when partner
+      (send-event partner 'draw #t)
+      (coop-partner-collide! partner #t)
+      (if (focus-test? partner grabbed)
+          (send-event partner 'end-mode 'grab)
+          )
+      (set! (-> hold player) (the-as handle #f))
+      )
+    )
+  (none)
+  )
+
+(defun coop-hold-update ()
+  "Once per frame: a scene, which grabs only player 1, and a failed mission, which grabs or kills only the
+   player it counts on, hold the partner too and give them back when they are over. The partner of a player in a section
+   for one is held as well: out of play at the player's side, so they are there when it ends."
+  (let* ((hold *coop-hold*)
+         (p1 (coop-player-target 0))
+         (p2 (coop-player-target 1))
+         (free? (and p1 (not *scene-player*) (not (focus-test? p1 teleporting grabbed))))
+         )
+    (cond
+      ((and *scene-player* p1 (focus-test? p1 grabbed))
+       (set! (-> hold scene?) #t)
+       )
+      ((and (-> hold scene?) free?)
+       (set! (-> hold scene?) #f)
+       (set! (-> hold moved?)
+             (the-as symbol (and p2
+                                 (< (meters 10) (vector-vector-distance (-> hold start-pos) (-> p1 control trans)))
+                                 (< (meters 10) (vector-vector-distance (-> p2 control trans) (-> p1 control trans)))
+                                 )
+                     )
+             )
+       )
+      )
+    (set! (-> hold solo) (coop-solo-player))
+    (if (and free? (not (-> hold scene?)))
+        (vector-copy! (-> hold start-pos) (-> p1 control trans))
+        )
+    (cond
+      ((or (-> hold scene?) (coop-mission-failing?) (>= (-> hold solo) 0))
+       (let* ((solo? (and (not (-> hold scene?)) (>= (-> hold solo) 0)))
+              (partner (coop-player-target (if (-> hold scene?) 1 (- 1 (coop-mission-player)))))
+              (previous (the-as target (handle->process (-> hold player))))
+              )
+         ;; on a handover, undo the old hold before replacing its handle.
+         ;; A scene takes over player 1's grab and drawing, but never restores their collision.
+         (when (and previous (!= previous partner) (not (focus-test? previous dead)))
+           (if (and (-> hold scene?) (= previous p1))
+               (begin
+                 (coop-partner-collide! previous #t)
+                 (set! (-> hold player) (the-as handle #f))
+                 )
+               (coop-release-partner hold)
+               )
+           )
+         ;; one who travels to a scene's place must get there
+         (when (and partner (not (focus-test? partner dead teleporting)))
+           (when (not (focus-test? partner grabbed))
+             (send-event partner 'end-mode 'freeze 'force) ;; as scenes do with player 1
+             (send-event partner 'change-mode 'grab #t)
+             )
+           (if (or (-> hold scene?) solo?)
+               (send-event partner 'draw #f)
+               )
+           (if solo?
+               (coop-carry-partner partner (coop-player-target (-> hold solo)))
+               (coop-partner-collide! partner #t) ;; no longer carried: a scene or a failure followed the section
+               )
+           (set! (-> hold player) (process->handle partner))
+           )
+         )
+       )
+      (else
+        (coop-release-partner hold)
+        )
+      )
+    )
+  (none)
+  )
+
 (define-extern coop-left-held? (function symbol))
 
 (defun coop-leash-loop ()
-  "While co-op runs: player 2 comes back beside player 1 when they are too far apart, gone or left held. Not while either is dead,
-   travels or is in a scene, and only once there is a place for them."
+  "While co-op runs: player 2 comes back beside player 1 when they are too far apart, gone, left held or when a scene has moved
+   player 1. Not while either is dead, travels or is in a scene, and only once there is a place for them."
   (let ((pos (new 'stack-no-clear 'vector)))
     (while (coop-active?)
+      (coop-hold-update) ;; og:preserve-this coop
       (let ((p1 (coop-player-target 0))
             (p2 (coop-player-target 1))
             (left? (coop-left-held?))
+            )
+        (if (or (not p2) (focus-test? p2 dead))
+            (set! (-> *coop-hold* moved?) #f)
             )
         (when (and p1
                    (not (movie?))
@@ -742,7 +956,9 @@
                    (or (not p2)
                        left?
                        (and (not (focus-test? p2 dead teleporting grabbed))
-                            (< (coop-max-distance p1 p2) (vector-vector-distance (-> p1 control trans) (-> p2 control trans)))
+                            (or (-> *coop-hold* moved?)
+                                (< (coop-max-distance p1 p2) (vector-vector-distance (-> p1 control trans) (-> p2 control trans)))
+                                )
                             )
                        )
                    (or (coop-seat-beside p1) (coop-place-beside p1 pos))
@@ -753,6 +969,7 @@
               (coop-switch-context prev)
               )
             )
+          (set! (-> *coop-hold* moved?) #f)
           (coop-spawn-player 1 (-> p1 control trans))
           )
         )
@@ -814,6 +1031,11 @@
     (set! *player-context-restore* coop-context-restore)
     (set! *player-context-for-event* coop-context-for-event)
     (set! *player-context-for-process* coop-context-for-process)
+    ;; og:preserve-this coop
+    (set! (-> *coop-hold* player) (the-as handle #f))
+    (set! (-> *coop-hold* scene?) #f)
+    (set! (-> *coop-hold* moved?) #f)
+    (set! (-> *coop-hold* solo) -1)
     (coop-spawn-player 1 (-> *target* control trans))
     ;; after a stop and a start in one tick the old ones still run
     (if (not (process-by-name "coop-leash" *default-pool*))
@@ -843,6 +1065,11 @@
     (set! *camera* #f)
     (set! *camera-combiner* #f)
     (coop-switch-context 0)
+    ;; og:preserve-this coop: the leash loop won't run another hold update
+    (if (and *target* (= *target* (handle->process (-> *coop-hold* player))))
+        (coop-release-partner *coop-hold*)
+        )
+    (set! (-> *coop-hold* solo) -1)
     (set! *coop-played?* #t) ;; og:preserve-this coop: keep the mark after dropping out
     (coop-unload-art)
     (set! *player-context-for-process* (the-as (function process int) #f))
@@ -1366,6 +1593,7 @@
     (cond
       ((and tgt (focus-test? tgt grabbed) (not (focus-test? tgt dead teleporting))
             (= (-> tgt pid) (-> ctx grabbed-pid))
+            (!= tgt (handle->process (-> *coop-hold* player)))
             (not (handle->process (-> ctx grabber)))
             )
        (time-elapsed? *coop-left-time* (seconds 1))
@@ -1446,8 +1674,8 @@
   )
 
 (defun coop-region-script ((script pair) (exit-region region))
-  "Only the last player leaving a volume runs its exit. A plane has no inside."
-  (when (and (coop-active?) script (or exit-region (= *coop-player* 1)))
+  "Only the last player leaving a volume runs its exit. A plane has no inside. A player in a section for one runs everything."
+  (when (and (coop-active?) script (or exit-region (= *coop-player* 1)) (< (-> *coop-hold* solo) 0))
     (cond
       ((coop-region-shared? script)
        (if (= *coop-player* 1) (return (the-as pair #f)))
@@ -1469,7 +1697,7 @@
   "Run a separate sweep after the first one has finished with the region scratchpad."
   (let ((p2 (coop-player-target 1)))
     (cond
-      ((or (not p2) (focus-test? p2 dead teleporting) *scene-player* (movie?))
+      ((or (not p2) (focus-test? p2 dead teleporting) *scene-player* (movie?) (>= (-> *coop-hold* solo) 0))
        (set! *coop-region-pid* -1)
        )
       (else
@@ -1489,6 +1717,11 @@
       )
     )
   (none)
+  )
+
+(defun coop-region-player ()
+  "Whose way the first sweep follows: player 1's, or that of the player in a section for one, whom the scripts are about."
+  (if (and (coop-active?) (>= (-> *coop-hold* solo) 0)) (-> *coop-hold* solo) 0)
   )
 
 ;; og:preserve-this coop: elevators
@@ -1565,4 +1798,99 @@
       )
     )
   (none)
+  )
+
+;;;;;;;;;;;;;;;;;;;;;;;;
+;; og:preserve-this coop: shared mission goals
+;;;;;;;;;;;;;;;;;;;;;;;;
+
+(defun coop-pos-near ((pos vector))
+  "The nearer live player's position. Keep target-pos's fallback during a restart."
+  (when (coop-active?)
+    (let ((tgt (coop-nearer-street-target pos (coop-street-target 0) (coop-street-target 1))))
+      (if tgt (return (-> tgt control trans)))
+      )
+    )
+  (target-pos 0)
+  )
+
+(defun coop-pos-near-xz ((pos vector))
+  "Compare in the plane of the goal, even when the players fly at different heights."
+  (when (coop-active?)
+    (let ((p1 (coop-street-target 0))
+          (p2 (coop-street-target 1))
+          )
+      (when (and p2 (or (not p1)
+                        (< (vector-vector-xz-distance-squared pos (-> p2 control trans))
+                           (vector-vector-xz-distance-squared pos (-> p1 control trans)))
+                        ))
+        (return (-> p2 control trans))
+        )
+      (if p1 (return (-> p1 control trans)))
+      )
+    )
+  (target-pos 0)
+  )
+
+(defmacro coop-either? (tgt test)
+  "A side-effect-free test on a player. Bind tgt explicitly so mission globals never change."
+  `(or (let ((,tgt (if (coop-active?) (coop-street-target 0) *target*)))
+         (and ,tgt ,test)
+         )
+       (and (coop-active?)
+            (let ((,tgt (coop-street-target 1)))
+              (and ,tgt ,test)
+              )
+            )
+       )
+  )
+
+(defun coop-mission-pilot ()
+  "A pilot with a current vehicle. Before the first ride pilot is zero."
+  (the-as target (coop-either? tgt (and (focus-test? tgt pilot) (coop-camera-vehicle tgt) tgt)))
+  )
+
+;; The vehicle type and flags are level code. Read them at the call site.
+(defmacro coop-hover-transition? ()
+  `(coop-either? tgt
+     (and (focus-test? tgt pilot)
+          (let ((veh (as-type (coop-camera-vehicle tgt) vehicle)))
+            (and veh (logtest? (vehicle-flag flight-level-transition) (-> veh v-flags)))
+            )
+          )
+     )
+  )
+
+(defun coop-mission-pickup? ((tgt target) (pos vector))
+  "The beam generator and the stolen artifact use a 3 m pickup, plus the player or car radius."
+  (if (focus-test? tgt pilot)
+      (let ((veh (as-type (coop-camera-vehicle tgt) process-focusable)))
+        (and veh
+             (let ((bounds (-> veh root root-prim prim-core world-sphere)))
+               (>= (square (+ (meters 3) (-> bounds w))) (vector-vector-distance-squared pos bounds))
+               )
+             )
+        )
+      (>= (square (meters 4)) (vector-vector-distance-squared pos (-> tgt control trans)))
+      )
+  )
+
+(defmacro coop-ridden-car (kind)
+  "Find the requested model even if the first player drives a different one."
+  `(the-as process-focusable
+     (coop-either? rider (and (focus-test? rider pilot-riding) (as-type (coop-camera-vehicle rider) ,kind)))
+     )
+  )
+
+(defun coop-ride-driver ((ride handle))
+  "Either driver for a new task, then only the driver of its assigned car. Solo asks for any ride."
+  (the-as target
+    (coop-either? tgt
+      (and (focus-test? tgt pilot-riding)
+           (or (not (coop-active?))
+               (and (coop-camera-vehicle tgt) (not (-> tgt pilot passenger?))
+                    (or (= ride #f) (= (-> tgt pilot vehicle) ride))))
+           tgt)
+      )
+    )
   )

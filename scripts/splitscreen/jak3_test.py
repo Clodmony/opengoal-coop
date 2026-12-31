@@ -2106,6 +2106,309 @@ def test_use(pads):
     check("train: both arrive", used("air-train-1")[3] == 0 and len(s) == 2 and abs(s[1][1][0] - before[1][1][0]) > 200 and abs(s[1][1][0] - s[2][1][0]) < 20, (before, s))
 
 
+MANAGER = "(coop-test-manager)"
+
+
+def watch_task(task):
+    """MANAGER is from now on the task manager of this mission: others can run beside it"""
+    ev(f"""(defun coop-test-manager () (let ((c (the-as connection (-> *task-manager-engine* alive-list next0))) (found (the-as task-manager #f)))
+      (while (!= c (-> *task-manager-engine* alive-list-end))
+        (if (string-prefix= "{task}" (-> (the-as task-manager (-> c param1)) node-info name)) (set! found (the-as task-manager (-> c param1))))
+        (set! c (the-as connection (-> c next0)))) found))""")
+
+
+def mission():
+    """What the running mission, its failure, the scene and the players do"""
+    text = ev(f"""(let ((c {MANAGER}) (f (get-resetter *resetter-control*)))
+      (format #t "@M ~A" (if c (-> c state name) #f))
+      (format #t " ~A ~A ~A" (if f (-> f state name) #f) *master-mode* (if *scene-player* (-> *scene-player* 0 state name) #f))
+      (format #t " ~D ~D ~D" (-> *game-info* total-deaths) (-> *game-info* total-trys) (-> *coop* views))
+      (dotimes (i 2) (let ((p (coop-player-target i))) (format #t " ~A" (cond ((not p) 'gone) ((focus-test? p dead) 'dead)
+        ((focus-test? p grabbed) 'held) (else 'free))))) (format #t " ~D~%" (-> *coop-hold* solo)))""")
+    keys = ("manager", "fail", "mode", "scene", "deaths", "tries", "views", "p1", "p2", "solo")
+    return dict(zip(keys, (re.search(r"@M (.*)", text) or ["", ""])[1].split()))
+
+
+def until(limit, ok):
+    """The mission as soon as ok(mission), or after `limit` seconds"""
+    end = time.monotonic() + limit
+    while True:
+        m = mission()
+        if (m and ok(m)) or time.monotonic() > end:
+            return m
+        time.sleep(0.1)
+
+
+def play(task):
+    """Start a mission as the debug menu does, both players at its checkpoint"""
+    import jak3_missions
+    watch_task(task)
+    jak3_missions.start(task)
+    m = until(5, lambda m: m["manager"] == "active")
+    check(f"{task} runs", m.get("manager") == "active", m)
+    return m["p1"], m["p2"], settings()[:5]
+
+
+def gap(s):
+    return dist({1: s[1]}, {1: s[2]}, 1) if len(s) == 2 else -1
+
+
+def test_mission_rules(pads):
+    """One dead: the mission goes on. Both dead, or failed for another reason: it starts again once, with both."""
+    asks, tells = "wascity-gungame", "forest-kill-plants"  # fails with the question to try again; with a message only
+
+    def event(what):
+        ev(f"(begin (send-event {MANAGER} '{what}) 0)")
+
+    def pid():
+        return int(re.search(r"@I (\d+)", ev('(let ((p (coop-player-target 0))) (format #t "@I ~D~%" (if p (-> p pid) 0)))'))[1])
+
+    given_up = "free", "free", NORMAL  # before the mission, without its task manager
+
+    def again(what, before, normal, limit=12):
+        """The mission has started again, or is given up: once, beside each other, and all is as it was"""
+        manager = "#f" if normal is given_up else "active"
+        seen, end = [], time.monotonic() + limit
+        while time.monotonic() < end:
+            if (now := pid()) not in (0, before, *seen):
+                seen.append(now)
+            m = mission()
+            if seen and m["fail"] == "#f" and (m["p1"], m["p2"]) == normal[:2]:
+                break
+            time.sleep(0.1)
+        time.sleep(2)
+        s, m, now = state(), mission(), pid()
+        check(f"{what}: starts again once, both together", seen == [now] and (m["manager"], m["fail"], m["p1"], m["p2"]) == (manager, "#f", *normal[:2]) and
+              0 <= gap(s) < 10, f"({len(seen)} start(s), {gap(s):.1f} m apart, {m})")
+        check(f"{what}: settings back", settings()[:5] == normal[2], settings())
+
+    timer = f"""(let* ((m {MANAGER}) (h (handle->process (-> m hud-timer)))) (format #t "@T ~D ~D ~D ~D~%" (if h (-> h pid) 0)
+      (if h (coop-owner-player h) 9) (-> m start-time) (logand (-> m info mask) (task-manager-mask time-limit))))"""
+    play("mine-blow")
+    a = re.search(r"@T (\d+) (-?\d) (\d+) (\d+)", ev(timer)).groups()
+    for me in (1, 2):
+        before = mission()
+        kill(me, "generic")
+        time.sleep(0.6)
+        if me == 1:  # the train takes the timer away by itself after 8 s
+            b = re.search(r"@T (\d+) (-?\d) (\d+) (\d+)", ev(timer)).groups()
+            check("the mission's timer outlives player 1, in the first view", a == b and a[0] != "0" and a[1] != "1", f"{a} -> {b}")
+        m = mission()
+        check(f"player {me} dies: the mission goes on", (m["manager"], m["fail"], m[f"p{me}"], m[f"p{3 - me}"]) == ("active", "#f", "dead", "free"), m)
+        standing(8, 1, 2)
+        m = mission()
+        check(f"player {me} is back: the mission still runs", (m["manager"], m["p1"], m["p2"]) == ("active", "free", "free") and
+              (m["deaths"], m["tries"]) == (before["deaths"], before["tries"]), m)
+
+    # nobody can die where the question is asked by itself: player 1 sits in a turret
+    normal = play(tells)
+    before = pid()
+    ev("""(begin (process-spawn-function process (lambda :behavior process ()
+      (set-setting! 'death-info (new 'static 'resetter-params :message (resetter-message mission-fail-or-retry) :flags (resetter-flag auto-reset)
+        :fail (new 'static 'resetter-spec :continue "foresta-start" :reset-mode 'life :execute #f)
+        :retry (new 'static 'resetter-spec :continue "foresta-start" :reset-mode 'try :execute #f) :reset-delay (seconds 6.5)) 0.0 0)
+      (suspend-for (seconds 15)) (none)) :name "test-ask") 0)""")
+    kill(1, "generic")
+    time.sleep(0.5)
+    kill(2, "generic")
+    until(14, lambda m: m["fail"] == "idle")
+    time.sleep(8)  # longer than a failure without a question takes. The world does not freeze when the player is dead
+    m = mission()
+    check("both dead: the question waits for an answer", (m["manager"], m["fail"], m["p1"], m["p2"]) == ("fail", "idle", "dead", "dead"), m)
+    press(pads[1], "cross")
+    again("both dead, retry with pad 2", before, normal)
+
+    for pad, name in enumerate(("cross", "triangle")):
+        normal = play(asks)
+        before = pid()
+        event("fail")
+        m = until(4, lambda m: m["mode"] == "freeze")
+        check("failed: both are held, one view", (m["p1"], m["p2"], m["mode"], m["views"]) == ("held", "held", "freeze", "1"), m)
+        press(pads[1 - pad], name)  # pad 2 tries again, pad 1 gives up
+        again(f"failed, {name} on pad {2 - pad}", before, given_up if name == "triangle" else normal)
+    play(asks)
+    before = pid()
+    event("fail")
+    until(4, lambda m: m["mode"] == "freeze")
+    press(pads[1], "triangle")
+    again("given up with pad 2", before, given_up)
+
+    normal = play(tells)
+    before = pid()
+    event("fail")
+    m = until(4, lambda m: m["p2"] == "held")
+    check("failed without a question: player 2 is held", (m["p1"], m["p2"]) == ("dead", "held"), m)
+    again("failed without a question", before, normal)
+
+    normal = play(tells)
+    kill(1, "generic")
+    time.sleep(0.5)
+    before = pid()
+    event("fail")
+    again("failed while player 1 dies alone", before, normal, 14)
+
+
+def test_scene_skip(pads):
+    """Triangle on either pad skips a scene. Both are held meanwhile, and player 2 follows where the scene moves player 1."""
+    for me, pad in ((1, pads[0]), (2, pads[1])):
+        for scene, moves in (("wascity-gun-intro", False), ("wascity-pre-game-intro", True)):
+            both("wascityb-gungame")
+            ev("(begin (set! (-> (coop-player-target 1) fact health) 5.0) 0)")
+            time.sleep(0.5)
+            a = state()
+            ev(f"""(begin (process-spawn scene-player :init scene-player-init "{scene}" #t #f :name "scene-player") 0)""")
+            m = until(25, lambda m: m["scene"] == "play-anim" and m["p2"] == "held")
+            check(f"{scene}: both are held, one view", (m["scene"], m["p1"], m["p2"], m["views"]) == ("play-anim", "held", "held", "1"), m)
+            time.sleep(1.5)
+            press(pad, "triangle")
+            m = until(12, lambda m: m["scene"] == "#f" and m["p1"] == m["p2"] == "free")
+            standing(8, 1, 2)
+            time.sleep(1)
+            b = standing(5, 1, 2)
+            check(f"{scene}, pad {me} skips it: both are free", (m["scene"], m["p1"], m["p2"]) == ("#f", "free", "free"), m)
+            if moves:
+                check(f"{scene}: player 2 follows", dist(a, b, 1) > 30 and 0 <= gap(b) < 10, f"(moved {dist(a, b, 1):.1f} m, {gap(b):.1f} m apart)")
+            else:
+                check(f"{scene}: both are where they were", 0 <= dist(a, b, 1) < 1 and 0 <= dist(a, b, 2) < 1, f"({dist(a, b, 1):.1f} m, {dist(a, b, 2):.1f} m)")
+                seen = ev("""(format #t "@D ~A ~f~%" (logtest? (-> (coop-player-target 1) draw status) (draw-control-status no-draw))
+                  (-> (coop-player-target 1) fact health))""")
+                check(f"{scene}: player 2 is visible again, with their health", "@D #f 5.0000" in seen, seen.split("\n")[0])
+
+
+def test_one_player(pads):
+    """A section for one player (Daxter): the partner waits out of play at their side, is beside them at the end, and a death starts both again."""
+    def end(player):
+        ev(f"(begin (send-event (coop-player-target {player - 1}) 'end-mode 'indax) 0)")
+
+    def begin(player):
+        ev(f"(begin (send-event (coop-player-target {player - 1}) 'change-mode 'indax #f #f) 0)")
+        return until(4, lambda m: m["solo"] == str(player - 1) and m[f"p{3 - player}"] == "held")
+
+    import jak3_missions
+    watch_task("factory-assault")  # mission() calls the function this defines: without it the game jumps to address 0
+    jak3_missions.start("factory-assault")
+    if mission()["solo"] != "-1":
+        end(int(mission()["solo"]) + 1)
+        until(4, lambda m: m["solo"] == "-1")
+    for me in (1, 2):
+        other = 3 - me
+        m = begin(me)
+        check(f"player {me} is Daxter: the partner is held", m["solo"] == str(me - 1) and m[f"p{other}"] == "held", m)
+        time.sleep(1)
+        a = state()
+        pads[me - 1].stick("l", 0.0, 1.0)
+        time.sleep(1)
+        pads[me - 1].neutral()
+        time.sleep(0.5)
+        b = state()
+        hidden = "@D #t" in ev(f'(format #t "@D ~A~%" (logtest? (-> (coop-player-target {other - 1}) draw status) (draw-control-status no-draw)))')
+        check(f"player {me} is Daxter: the partner is hidden and comes along", hidden and dist(a, b, me) > 1 and 0 <= gap(b) < 1,
+              f"(walked {dist(a, b, me):.1f} m, {gap(b):.1f} m apart, hidden {hidden})")
+        end(me)
+        m = until(5, lambda m: m["solo"] == "-1" and m["p1"] == m["p2"] == "free")
+        s = standing(4, 1, 2)
+        check(f"player {me} is Jak again: both are free, together", (m["p1"], m["p2"]) == ("free", "free") and 0 <= gap(s) < 3, f"({gap(s):.1f} m apart, {m})")
+    begin(2)
+    time.sleep(1)
+    seen = {1: set(), 2: set()}
+    kill(2, "generic")
+    limit = time.monotonic() + 15
+    while time.monotonic() < limit:
+        for i, pid in re.findall(r"@I (\d) (\d+)", ev('(dotimes (i 2) (let ((p (coop-player-target i))) (if p (format #t "@I ~D ~D~%" (+ i 1) (-> p pid)))))')):
+            seen[int(i)].add(pid)
+        time.sleep(0.2)
+    s = state()
+    check("Daxter dies as player 2: both start again once", len(seen[1]) == 2 and len(s) == 2 and 0 <= gap(s) < 5, f"({seen}, {gap(s):.1f} m apart)")
+
+
+def pin(p1, p2):
+    """Hold both players at points of the world, each a form that yields a vector or #f to let go. In the mission's manager
+    only the distances count, so it does not matter that they hang in the air."""
+    ev("""(begin (define *test-pin* (new 'global 'vector4w)) (define-extern test-pin-pos (function int vector vector)) 0)""")
+    ev(f"""(defun test-pin-pos ((i int) (out vector)) (let ((v (the-as vector (if (zero? i) {p1} {p2})))) (if v (vector-copy! out v) (the-as vector #f))))""")
+    ev("""(let ((old (process-by-name "test-pin" *active-pool*))) (if old (deactivate old))
+      (process-spawn-function process (lambda :behavior process () (let ((pos (new 'stack-no-clear 'vector))) (loop
+        (dotimes (i 2) (let ((p (coop-player-target i))) (when (and p (not (focus-test? p dead)) (test-pin-pos i pos))
+          (move-to-point! (-> p control) pos) (vector-reset! (-> p control transv)))))
+        (suspend))) (none)) :name "test-pin") 0)""")
+
+
+def unpin():
+    ev("""(let ((old (process-by-name "test-pin" *active-pool*))) (if old (deactivate old)) 0)""")
+
+
+def off(pos, x, y=0):
+    """The point x metres beside a point given as a form, y metres above it"""
+    return f"(let ((v (new 'static 'vector))) (vector-copy! v {pos}) (+! (-> v x) (meters {x})) (+! (-> v y) (meters {y})) v)"
+
+
+def test_mission_goals(_pads):
+    """Goals and limits of missions count for either player: reached by one, left only by both"""
+    import jak3_missions
+
+    def near(name, pos, reach, wide, done, limit=3):
+        """Nobody there: nothing. Player 2 alone there: done(mission)."""
+        pin(off(pos, wide, 1), off(pos, -wide, 1))
+        time.sleep(1.5)
+        m = mission()
+        check(f"{name}: nobody there, nothing happens", not done(m), m)
+        pin(off(pos, wide, 1), off(pos, reach, 0.5))
+        m = until(limit, done)
+        check(f"{name}: player 2 alone reaches it", done(m), m)
+        unpin()
+
+    def leave(name, pos, limit, step=20):
+        """One of them inside the limit: the mission goes on. Both outside: it fails."""
+        for me in (1, 2):
+            where = [off(pos, limit + step), off(pos, limit + step)]
+            where[me - 1] = off(pos, limit - step)
+            pin(*where)
+            time.sleep(2.5)
+            m = mission()
+            check(f"{name}: only player {3 - me} is outside, the mission goes on", m["manager"] != "fail" and m["fail"] == "#f", m)
+        pin(off(pos, limit + step), off(pos, limit + step + 5))
+        m = until(4, lambda m: m["manager"] == "fail")
+        check(f"{name}: both are outside, it fails", m["manager"] == "fail", m)
+        unpin()
+
+    watch_task("arena-training-1")
+    jak3_missions.start("arena-training-1")
+    ev(f"(begin (go-process {MANAGER} (method-of-type task-manager-arena-training done)) 0)")
+    until(3, lambda m: m["manager"] == "done")
+    near("arena training, exit", "(new 'static 'vector :x 9527214.0 :y 196812.8 :z -1693368.4 :w 1.0)", 2, 12,
+         lambda m: m["manager"] in ("complete", "resolution", "#f"))
+    jak3_missions.settle()  # its last scene ends before the next mission starts
+
+    play("forest-kill-plants")
+    time.sleep(3)
+    arrow = f"""(if (handle->process (-> (the-as task-manager {MANAGER}) arrow)) 1 0)"""
+    near("forest, green vent", '(-> (entity-by-name "ecovent-20") extra trans)', 3, 20,
+         lambda m: "@A 0" in ev(f'(format #t "@A ~D~%" {arrow})'))
+
+    watch_task("city-protect-hq")
+    jak3_missions.start("city-protect-hq")
+    until(8, lambda m: m["manager"] == "fight-gunship")
+    leave("HQ, 300 m", "(-> *gunship-start-positions* 0)", 300)
+
+    play("city-destroy-grid")
+    leave("Jinx, 200 m", """(let ((p (the-as process-drawable (process-by-name "jinx" *active-pool*)))) (if p (-> p root trans) *zero-vector*))""", 200)
+
+
+def test_mission_pickups(_pads):
+    """The rule by which the beam generator and the stolen artifact are picked up, on foot. Not the objects themselves:
+    their levels load only in the middle of their missions."""
+    both("wascityb-gungame")
+    ev("(define *test-spot* (new 'global 'vector))")
+    ev("(begin (vector-copy! *test-spot* (-> (coop-player-target 0) control trans)) (+! (-> *test-spot* y) (meters 5)) 0)")
+    for where, one, two, wanted in (("nobody near", 12, -8, "#f"), ("player 1 near", 3, -8, "#t"), ("player 2 near", 12, -3, "#t"),
+                                    ("both just outside", 5, -5, "#f")):
+        pin(off("*test-spot*", one), off("*test-spot*", two))
+        time.sleep(0.5)
+        out = ev("""(format #t "@U ~A~%" (if (coop-either? tgt (coop-mission-pickup? tgt *test-spot*)) #t #f))""")
+        check(f"pickup, {where}", f"@U {wanted}" in out, out.split("\n")[0])
+    unpin()
+
+
 TESTS = {k[5:]: v for k, v in globals().items() if k.startswith("test_")}
 
 

@@ -40,10 +40,14 @@ the wide view. L3 shows the HUD of its own player. Test: `hud`.
 
 | Measured, one / two players, debug build | Palace | City | Desert |
 | --- | --- | --- | --- |
-| Drawing buffer used, of 1280 KB | 275 / 640 KB | 345 / 729 KB | 263 / 634 KB |
+| Drawing buffer used, of 5120 KB per frame | 275 / 640 KB | 345 / 729 KB | 263 / 634 KB |
 | Game code per frame (rough) | 1.2 / 1.6 ms | 1.1 / 1.5 ms | 1.0 / 1.3 ms |
 
-Player 2 costs 495 KB of global memory once; 13.6 MB stay free. Both views run at 60 fps in all four places on the test computer; a weak
+The original's drawing buffer has 1280 KB. Two views need more in places (1670 KB after both died in `forest-kill-plants`), and what is over was
+written into the memory behind it and crashed the game. It is now four times as large, as in Jak 2 (`DMA_BUFFER_GLOBAL_SIZE` in `display.gc`), with
+co-op off too. The two buffers take 7.5 MB more.
+
+Player 2 costs 495 KB of global memory once; about 5.5 MB stay free. Both views run at 60 fps in all four places on the test computer; a weak
 graphics card was not tried.
 
 ## Camera settings and time freeze

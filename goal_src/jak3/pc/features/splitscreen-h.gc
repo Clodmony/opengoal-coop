@@ -47,6 +47,17 @@
      )
   )
 
+;; og:preserve-this coop
+(defmacro coop-cpad-take? (&rest buttons)
+  "Is one of these buttons pressed on pad 0, or with co-op on either pad? For what both players see: scenes, a failed
+   mission. Takes the press away from the pad it came from."
+  `(cond
+     ((cpad-pressed? 0 ,@buttons) (cpad-clear! 0 ,@buttons) #t)
+     ((and (coop-active?) (cpad-pressed? 1 ,@buttons)) (cpad-clear! 1 ,@buttons) #t)
+     (else #f)
+     )
+  )
+
 ;; Farther apart than this, player 2 is brought back. Levels load around player 1. Measured: the desert has ground everywhere.
 ;; In the city a part that is not loaded yet can begin 60 m away, with water in its place; 275 m away player 2 falls.
 (defconstant COOP_MAX_DISTANCE (meters 150))
@@ -74,6 +85,7 @@
 (define-extern coop-player-for-process (function process int))
 (define-extern coop-kill-camera-processes (function none))
 (define-extern coop-want-split? (function symbol))
+(define-extern coop-mission-failing? (function symbol)) ;; og:preserve-this coop: in task-control.gc
 (define-extern coop-pose-freeze-screen (function none))
 (define-extern coop-own-art (function process-tree art-group art-group))
 (define-extern coop-link-art (function external-art-buffer art-group symbol symbol))

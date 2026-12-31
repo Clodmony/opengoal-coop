@@ -21,7 +21,7 @@
 
 
 (defmethod task-manager-method-26 ((this task-manager-city-vehicle-training-hover-zone-1))
-  (when (and (!= (-> this player-vehicle) #f) (not (and *target* (focus-test? *target* pilot))))
+  (when (and (!= (-> this player-vehicle) #f) (not (coop-mission-pilot))) ;; og:preserve-this coop
     (set! (-> this speech-id)
           (talker-spawn-func (-> *talker-speech* 30) *entity-pool* (target-pos 0) (the-as region #f))
           )
@@ -34,15 +34,11 @@
 (defstate active (task-manager-city-vehicle-training-hover-zone-1)
   :virtual #t
   :code (behavior ()
-    (until #f
-      (if (and *target* (focus-test? *target* pilot))
-          (goto cfg-7)
-          )
+    ;; og:preserve-this coop: keep the start marker, but either driver can change height.
+    (until (coop-mission-pilot)
       (suspend)
       )
-    #f
-    (label cfg-7)
-    (set! (-> self player-vehicle) (-> *target* pilot vehicle))
+    (set! (-> self player-vehicle) (-> (coop-mission-pilot) pilot vehicle))
     (while (or (not *target*) (focus-test? *target* dead teleporting))
       (suspend)
       )
@@ -67,9 +63,14 @@
     (set! (-> self speech-id)
           (talker-spawn-func (-> *talker-speech* 28) *entity-pool* (target-pos 0) (the-as region #f))
           )
-    (while (let ((v1-36 (handle->process (-> self player-vehicle))))
-             (not (logtest? (vehicle-flag flight-level-transition) (-> (the-as vehicle v1-36) v-flags)))
-             )
+    ;; og:preserve-this coop: solo checks the car captured before the instructions.
+    (until (if (or (coop-active?) ;; og:preserve-this coop: P2 may have left during the lesson.
+                   (!= (handle->process (-> self player-vehicle)) (coop-camera-vehicle *target*)))
+               (coop-hover-transition?)
+               (let ((veh (the-as vehicle (handle->process (-> self player-vehicle)))))
+                 (and veh (logtest? (vehicle-flag flight-level-transition) (-> veh v-flags)))
+                 )
+               )
       (suspend)
       )
     (wait-for-speech-end (-> self speech-id))
@@ -113,7 +114,7 @@
 
 ;; WARN: Return type mismatch object vs none.
 (defmethod task-manager-method-26 ((this task-manager-city-vehicle-training-hover-zone-2))
-  (if (not (and *target* (focus-test? *target* pilot)))
+  (if (not (coop-mission-pilot)) ;; og:preserve-this coop
       (send-event this 'fail)
       )
   (none)
@@ -125,12 +126,8 @@
     (set-time! (-> self state-time))
     (until #f
       (cond
-        ((and *target* (focus-test? *target* pilot))
-         (let ((v1-8 (the-as vehicle (handle->process (-> *target* pilot vehicle)))))
-           (if (logtest? (vehicle-flag flight-level-transition) (-> v1-8 v-flags))
-               (go-virtual complete)
-               )
-           )
+        ((coop-mission-pilot) ;; og:preserve-this coop
+         (if (coop-hover-transition?) (go-virtual complete))
          )
         (else
           (set-time! (-> self state-time))
@@ -152,16 +149,9 @@
     (set! (-> self speech-id)
           (talker-spawn-func (-> *talker-speech* 28) *entity-pool* (target-pos 0) (the-as region #f))
           )
-    (until #f
-      (let ((v1-35 (handle->process (-> *target* pilot vehicle))))
-        (if (logtest? (vehicle-flag flight-level-transition) (-> (the-as vehicle v1-35) v-flags))
-            (goto cfg-30)
-            )
-        )
+    (until (coop-hover-transition?) ;; og:preserve-this coop
       (suspend)
       )
-    #f
-    (label cfg-30)
     (wait-for-speech-end (-> self speech-id))
     (set! (-> self speech-id)
           (talker-spawn-func (-> *talker-speech* 29) *entity-pool* (target-pos 0) (the-as region #f))
@@ -186,10 +176,11 @@
   :code (behavior ()
     (suspend-for (seconds 5)
       )
-    (until (< 327680.0
-              (vector-vector-xz-distance (target-pos 0) (new 'static 'vector :x -285696.0 :y 36044.8 :z 5443625.0 :w 1.0))
-              )
-      (suspend)
+    ;; og:preserve-this coop: do not close the door while a partner is still there.
+    (let ((door (new 'static 'vector :x -285696.0 :y 36044.8 :z 5443625.0 :w 1.0)))
+      (until (< 327680.0 (vector-vector-xz-distance (coop-pos-near-xz door) door))
+        (suspend)
+        )
       )
     (set-setting! 'airlock-command '(("hip-door-a-6" close)) 0.0 0)
     (talker-spawn-func (-> *talker-speech* 162) *entity-pool* (target-pos 0) (the-as region #f))
