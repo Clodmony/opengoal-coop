@@ -29,13 +29,13 @@ The decisions for Jak 1 and 2 (`HANDOFF-JAK2.md`) are the default. For Jak 3, 20
 
 ## In work
 
-- `j3-faults`: what the sweep of all missions found, and the border between two districts (#267, #265).
-- `j3-races`: races for two. `j3-fights`: bosses, turrets, minigames, pads and rumble (#267). Both write code only, the coordinator tests.
-- Merged with the owner's OK on 2026-12-31: #268, #270, #272, #273, and together #274 (cameras, time freeze), #276 (menu, saves, friendly
-  fire), #277 (vehicles, turrets), #279 (crowds, traffic), #280 (using the world), then #282 (own skin and eyes) and #286 (mission
-  rules, goals for either player, `jak3_missions.py`; drawing buffer 5 MB).
-- #282 changes `Merc2` in the shared renderer: build `gk` again. Jak 2 passes 136 checks on it (solo, eyes, moves, views, pads, coop_off, hud,
-  cameras, lightning, menu).
+- **#288 races for two** and **#289 bosses and minigames** (contains #288's commits, merge #288 first): tested, open, the owner has not been
+  asked yet. #289 also fixes actors that never came back or started anew near two players.
+- **Faults** (branch `Clodmony/j3-faults`, worker running): guns nobody gets out of, `factory-sky-battle`, the ground at the district border.
+- Then: join all three, run the sweep of all 61 missions with one and with two, compare with the table in `docs/splitscreen/JAK3.md`'s
+  mission section, ask the owner about merging all three.
+- **From Jak 2, not ours to fix:** a rare crash in the shared controller code (`game/system/hid`, the controller list is rebuilt while the
+  game reads it). Fixed on `j2-padlock`; take it over when the Jak 2 coordinator says it is tested, with the owner's approval.
 
 ## Next
 
