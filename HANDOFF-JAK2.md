@@ -4,7 +4,7 @@ The session note for Jak 2 co-op, on `jak2-coop`. Read it first when you work on
 every session. Jak 1, the release, the shared tools and the general lessons are in `HANDOFF.md` on `jak1-coop`; the
 copy of that file on this branch is old. Design, results and known gaps: `docs/splitscreen/JAK2.md`.
 
-Last updated 2026-12-31 (final boss and ending merged; next: the first story missions step by step).
+Last updated 2026-12-31 (first 14 story missions merged; next: the third and fourth group).
 
 ## State
 
@@ -49,8 +49,11 @@ Last updated 2026-12-31 (final boss and ending merged; next: the first story mis
   boss's health was lowered and other shortcuts used). Fixed: the boss's health bar shows in both views, the credits use the
   whole screen, a player who was dead at the last hit gets the end camera. The whole list passed (415 checks). Not tested: the way
   through the nest with its enemies, the whole credits again after the fix.
-- In work: the first seven story missions, `fortress-escape` to `atoll-battle` (branch `coop/j2-first`).
-- Coverage of the 64 story missions: all start with two players, 28 have a test of some part of them, none was played from start
+- The first 14 story missions, `fortress-escape` to `forest-scouts`, were taken to their ends by script with two players and shortcuts
+  (#275, #281). The whole list passed (426 checks, in two parts because of a test tool bug, fixed in #281).
+- In work: the third group, `city-escort-kid` to `city-protect-water-slums` (branch `coop/j2-third`, whole list running), and the fourth,
+  `city-destroy-guard-vehicles` to `drill-mech` (branch `coop/j2-fourth`).
+- Coverage of the 64 story missions: all start with two players, 42 have a test of some part of them, none was played from start
   to finish by two people.
 
 ## Owner decisions
@@ -66,7 +69,7 @@ Last updated 2026-12-31 (final boss and ending merged; next: the first story mis
 ## Next
 
 1. The owner plays the package. Fix what that finds.
-2. The 36 story missions without a test of their own, step by step with two players, in story order.
+2. The remaining story missions without a test of their own, step by step with two players, in story order.
 3. Starting `title-start` from the compiler while the title menu is already up ends the game, also in older versions. Not
    seen in play.
 4. Later, small: Dark Jak's lightning slows the world for both, a hint of who is player 1 and 2.
