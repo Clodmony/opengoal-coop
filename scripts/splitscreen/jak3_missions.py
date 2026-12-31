@@ -63,7 +63,7 @@ def solo():
 def ready(s):
     """All players in play; the partner of a player in a section for one is held"""
     states = [p["state"] for p in s["players"].values()]
-    alone = any(re.search(r"^target-(mech|indax|flut|pilot|tube)", p) for p in states)
+    alone = any(re.search(r"^target-(mech|indax|flut|pilot|tube|grab-ride)", p) for p in states)
     return (len(s["players"]) == m.PLAYERS and s["views"] == m.PLAYERS and not s["movie"] and not s["fail"]
             and any(not p.endswith("-grab") for p in states)
             and all(re.search(r"-stance(-ambient|-fire)?$|^target-(tube|pilot-daxter-perch|grab-ride)$" + (r"|-grab$" if alone else ""), p) for p in states))
@@ -114,16 +114,17 @@ def settle():
 
 
 def lone_death(n, task):
-    one = solo()
+    one = solo() or (1 if task == "factory-sky-battle" else 0)  # the passenger falls when the pilot of this ship dies
     if one == n:
         return restart(task, m_pads, [n])
-    if one:
+    if solo():
         return None, f"player {n} is held, player {one} is in a section for one"
-    return jak2_lone_death(n, task)
+    ok, text = jak2_lone_death(n, task)
+    return (None if "did not die" in text else ok), text  # in a turret or a cockpit nobody can be killed
 
 
 def both_die(task, pads):
-    one = solo() if m.PLAYERS == 2 else 0
+    one = (solo() or (1 if task == "factory-sky-battle" else 0)) if m.PLAYERS == 2 else 0
     return restart(task, pads, [one] if one else [1, 2][:m.PLAYERS])
 
 
@@ -136,7 +137,10 @@ def restart(task, pads, victims):
         time.sleep(1)
     after, seen = watch(40, 8, pads)
     how = ""
-    if not seen["died"] and not seen["fails"] and running(before, task):  # nobody can be killed in a turret or a cockpit
+    one = victims[0]
+    # after a death in a vehicle a player is back at once, only their process tells
+    alive = one not in seen["died"] and set(seen["pids"][one]) == {before["players"][one]["pid"]}
+    if alive and not seen["fails"] and running(before, task):  # nobody can be killed in a turret or a cockpit
         node, how = next(iter(running(before, task))), ", failed by its task manager"
         t.ev(f"""(let ((c (the-as connection (-> *task-manager-engine* alive-list next0)))) (while (!= c (-> *task-manager-engine* alive-list-end))
           (let ((p (the-as task-manager (-> c param1)))) (set! c (the-as connection (-> c next0)))

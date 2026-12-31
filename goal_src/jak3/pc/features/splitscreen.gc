@@ -336,8 +336,10 @@
 (set! (-> *coop-hold* player) (the-as handle #f))
 
 (defun coop-in-solo? ((tgt target))
-  "Mech, tube, Daxter, a vehicle without a second one or a seat for the partner, a leaper the mission does not let its rider leave."
+  "Mech, tube, Daxter, a vehicle without a second one or a seat for the partner, a leaper the mission does not let its rider leave,
+   the ride on a bomb robot."
   (or (focus-test? tgt mech indax tube)
+      (and (-> tgt state) (= (-> tgt state name) 'target-grab-ride))
       (and (focus-test? tgt flut) (not (-> *setting-control* user-current pilot-exit)))
       (and (focus-test? tgt pilot)
            (nonzero? (-> tgt pilot))
@@ -509,6 +511,18 @@
        )
   )
 
+;; og:preserve-this coop
+(defun coop-flies-warship? ((tgt target))
+  "Does tgt fly the ship of the battle above the factory? Without its pilot the passenger falls and nobody gets back up."
+  (and (focus-test? tgt pilot)
+       (nonzero? (-> tgt pilot))
+       (not (-> tgt pilot passenger?))
+       (let ((veh (handle->process (-> tgt pilot vehicle))))
+         (and veh (= (-> veh type symbol) 'h-warf))
+         )
+       )
+  )
+
 (defun coop-dies-alone? ((tgt process) (mode symbol))
   "Does the other player play on after tgt's death? Not after a failed mission ('bot): both start again. Nor when the sea's
    tentacle takes one while the other swims, too: they would come back into the sea and be taken in turns for ever.
@@ -519,6 +533,7 @@
     (and (coop-active?)
          (!= mode 'bot)
          (!= idx (-> *coop-hold* solo)) ;; og:preserve-this coop
+         (not (coop-flies-warship? (the-as target tgt))) ;; og:preserve-this coop
          other
          (or (not (focus-test? other dead)) (coop-wrecked? (the-as target tgt) other))
          (not (and (= mode 'tentacle) (focus-test? other on-water under-water)))
@@ -636,7 +651,9 @@
                                  (handle->process (-> other pilot vehicle))
                                  )
                      )))
-    (if (and veh (-> *setting-control* user-current pilot) (coop-free-seat? other veh))
+    (if (and veh (-> *setting-control* user-current pilot) (coop-free-seat? other veh)
+             (not (coop-in-solo? other)) ;; og:preserve-this coop: Jak has no art to sit on a glider twice
+             )
         veh
         (the-as vehicle #f)
         )
@@ -690,7 +707,11 @@
     (let ((other (coop-player-target (- 1 *coop-player*)))
           (pos (new 'stack-no-clear 'vector))
           )
-      (while (not (and other (or (coop-seat-beside other) (coop-place-beside other pos))))
+      (while (not (and other (or (coop-seat-beside other)
+                                 ;; og:preserve-this coop: held there at once, see coop-hold-update
+                                 (and (coop-in-solo? other) (not (focus-test? other dead teleporting)))
+                                 (coop-place-beside other pos)
+                                 )))
         ;; both died in one vehicle: player 1 comes back where it was, or at the checkpoint
         (when (and (zero? *coop-player*) other (-> other state) (= (-> other state name) 'target-coop-spawn))
           (if (coop-ground-at (-> self control trans) (meters 30) pos)
@@ -707,7 +728,7 @@
           )
         (set! other (coop-player-target (- 1 *coop-player*)))
         )
-      (if (coop-seat-beside other)
+      (if (or (coop-seat-beside other) (coop-in-solo? other))
           (vector-copy! pos (-> other control trans))
           )
       (label found)
