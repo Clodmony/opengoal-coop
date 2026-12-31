@@ -718,7 +718,7 @@
          (cond
            ((send-event proc 'grenade (-> self speed))
             (if (-> self camera-name)
-                (set-setting! 'entity-name (-> self camera-name) 0.0 -1)
+                (set-setting *setting-control* proc 'entity-name (-> self camera-name) 0.0 -1) ;; og:preserve-this coop: for the view of the one who jumps
                 )
             )
            ((time-elapsed? (-> self enter-time) (seconds 3))
@@ -730,7 +730,7 @@
        #f
        )
       (('exit)
-       (remove-setting! 'entity-name)
+       (remove-setting *setting-control* proc 'entity-name) ;; og:preserve-this coop
        )
       (('die)
        (go-virtual die #t)
@@ -746,7 +746,7 @@
     (set! (-> self lightning-time) (+ (current-time) -1))
     )
   :exit (behavior ()
-    (remove-setting! 'entity-name)
+    (coop-for-each-target tgt (remove-setting *setting-control* tgt 'entity-name)) ;; og:preserve-this coop
     )
   :code sleep-code
   :post (behavior ()
@@ -1338,7 +1338,7 @@
     (set! (-> self hud-timer) (ppointer->handle (process-spawn hud-timer :init hud-init-by-other :to *target*)))
     (set! (-> self hud-counter) (ppointer->handle (process-spawn hud-plasmite :init hud-init-by-other :to self)))
     (while (or (not (time-elapsed? (-> self start-time) (-> self total-time)))
-               (and *target* (focus-test? *target* in-air))
+               (coop-either? (and *target* (focus-test? *target* in-air))) ;; og:preserve-this coop: a last jump of either player
                )
       (let ((v1-18 (the-as int (- (-> self total-time) (- (current-time) (-> self start-time))))))
         (if (< (the-as time-frame v1-18) 0)
