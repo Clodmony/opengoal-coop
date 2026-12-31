@@ -263,6 +263,7 @@
         )
       )
     )
+  (if (coop-active?) (coop-sync-art)) ;; og:preserve-this coop
   this
   )
 
@@ -296,12 +297,16 @@
         )
       )
     )
+  (if (coop-active?) (coop-sync-art)) ;; og:preserve-this coop
   0
   )
 
 (defmethod link-file ((this external-art-buffer) (arg0 art-group))
   (when arg0
-    (link-art-to-master arg0)
+    ;; og:preserve-this coop: player 2's streamed animations go into their own art
+    (if (not (and (coop-active?) (coop-link-art this arg0 #t)))
+        (link-art-to-master arg0)
+        )
     (set! (-> this art-group) arg0)
     )
   arg0
@@ -309,7 +314,10 @@
 
 (defmethod unlink-file ((this external-art-buffer) (arg0 art-group))
   (when arg0
-    (unlink-art-to-master arg0)
+    ;; og:preserve-this coop
+    (if (not (and (coop-active?) (coop-link-art this arg0 #f)))
+        (unlink-art-to-master arg0)
+        )
     (set! (-> this art-group) #f)
     )
   0

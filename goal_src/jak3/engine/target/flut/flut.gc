@@ -267,7 +267,7 @@
               (bucket-id hud-draw-hud-alpha)
               )
             )
-          (if (and (cpad-pressed? 0 triangle)
+          (if (and (cpad-pressed? (coop-pad) triangle) ;; og:preserve-this coop
                    (send-event *target* 'change-mode 'flut self (-> self mode) (-> self color-index))
                    )
               (go-virtual pickup (method-of-object self wait-for-return))

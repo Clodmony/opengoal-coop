@@ -2300,7 +2300,7 @@
                    (bucket-id hud-draw-hud-alpha)
                    )
                  )
-               (if (and (cpad-pressed? 0 triangle) (send-event *target* 'end-mode 'indax))
+               (if (and (cpad-pressed? (coop-pad) triangle) (send-event *target* 'end-mode 'indax)) ;; og:preserve-this coop
                    (script-eval (the-as pair (-> self userdata)))
                    )
                )

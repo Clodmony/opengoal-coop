@@ -772,13 +772,13 @@
         (-> gp-2 fvec)
         (-> gp-2 fvec)
         (-> gp-2 rvec)
-        (* 16384.0 (analog-input (the-as int (-> *cpad-list* cpads 0 leftx)) 128.0 48.0 110.0 -1.0))
+        (* 16384.0 (analog-input (the-as int (-> (coop-player-cpad) leftx)) 128.0 48.0 110.0 -1.0)) ;; og:preserve-this coop
         )
       (vector+float*!
         (-> gp-2 fvec)
         (-> gp-2 fvec)
         (-> gp-2 uvec)
-        (* 16384.0 (analog-input (the-as int (-> *cpad-list* cpads 0 lefty)) 128.0 48.0 110.0 -1.0))
+        (* 16384.0 (analog-input (the-as int (-> (coop-player-cpad) lefty)) 128.0 48.0 110.0 -1.0)) ;; og:preserve-this coop
         )
       (vector+! (-> self control transv) (-> self control transv) (-> gp-2 fvec))
       )

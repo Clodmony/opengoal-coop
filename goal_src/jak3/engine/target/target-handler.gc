@@ -19,7 +19,7 @@
               )
           )
     (set! (-> s5-0 mask) (attack-mask attacker shove-back shove-up angle))
-    (cpad-set-buzz! (-> *cpad-list* cpads 0) 1 255 (seconds 0.1))
+    (cpad-set-buzz! (coop-player-cpad) 1 255 (seconds 0.1)) ;; og:preserve-this coop
     (go arg3 'shove s5-0)
     )
   )
@@ -174,7 +174,7 @@
            self
            1
            )
-         (cpad-set-buzz! (-> *cpad-list* cpads 0) 0 255 (seconds 0.5))
+         (cpad-set-buzz! (coop-player-cpad) 0 255 (seconds 0.5)) ;; og:preserve-this coop
          (case (-> self attack-info-rec mode)
            (('damage)
             (sound-play "oof")
@@ -502,7 +502,7 @@
                          )
                        )
                      )
-                   (cpad-set-buzz! (-> *cpad-list* cpads 0) 1 127 (seconds 0.2))
+                   (cpad-set-buzz! (coop-player-cpad) 1 127 (seconds 0.2)) ;; og:preserve-this coop
                    )
                   ((or (= v1-57 'get-on) (= v1-57 'darkjak))
                    (let ((v1-105 sv-136))
@@ -582,7 +582,7 @@
                          )
                        )
                      )
-                   (cpad-set-buzz! (-> *cpad-list* cpads 0) 1 178 (seconds 0.1))
+                   (cpad-set-buzz! (coop-player-cpad) 1 178 (seconds 0.1)) ;; og:preserve-this coop
                    )
                   ((= v1-57 'flip)
                    (play-effect-sound
@@ -593,7 +593,7 @@
                      (the-as basic #f)
                      (static-sound-name "punch-hit")
                      )
-                   (cpad-set-buzz! (-> *cpad-list* cpads 0) 1 127 (seconds 0.1))
+                   (cpad-set-buzz! (coop-player-cpad) 1 127 (seconds 0.1)) ;; og:preserve-this coop
                    )
                   ((= v1-57 'uppercut)
                    (let ((v1-199 sv-136))
@@ -619,7 +619,7 @@
                      (the-as basic #f)
                      (static-sound-name "uppercut-hit")
                      )
-                   (cpad-set-buzz! (-> *cpad-list* cpads 0) 1 178 (seconds 0.1))
+                   (cpad-set-buzz! (coop-player-cpad) 1 178 (seconds 0.1)) ;; og:preserve-this coop
                    )
                   ((or (= v1-57 'flop) (= v1-57 'flop-down))
                    (do-effect (-> self skel effect) "group-flop-hit" -1.0 28)
@@ -632,7 +632,7 @@
                      (the-as basic #f)
                      (static-sound-name "flop-hit")
                      )
-                   (cpad-set-buzz! (-> *cpad-list* cpads 0) 1 178 (seconds 0.1))
+                   (cpad-set-buzz! (coop-player-cpad) 1 178 (seconds 0.1)) ;; og:preserve-this coop
                    )
                   ((= v1-57 'flut-attack)
                    (play-effect-sound
@@ -643,7 +643,7 @@
                      (the-as basic #f)
                      (static-sound-name "flut-punch-hit")
                      )
-                   (cpad-set-buzz! (-> *cpad-list* cpads 0) 1 255 (seconds 0.2))
+                   (cpad-set-buzz! (coop-player-cpad) 1 255 (seconds 0.2)) ;; og:preserve-this coop
                    )
                   ((= v1-57 'darkjak)
                    (set-time! (-> self darkjak attack-time))

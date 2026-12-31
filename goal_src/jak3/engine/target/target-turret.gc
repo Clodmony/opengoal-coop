@@ -504,10 +504,10 @@
        (when (>= (-> *camera-combiner* interp-val) 1.0)
          ;; og:preserve-this
          (set! (-> this rotyvv)
-               (analog-input-horizontal-first (the-as int (-> *cpad-list* cpads 0 leftx)) 128.0 32.0 110.0 (-> s5-0 roty-accel))
+               (analog-input-horizontal-first (the-as int (-> (coop-player-cpad) leftx)) 128.0 32.0 110.0 (-> s5-0 roty-accel)) ;; og:preserve-this coop
                )
          (set! (-> this rotxvv)
-               (analog-input-vertical-first (the-as int (-> *cpad-list* cpads 0 lefty)) 128.0 32.0 110.0 (-> s5-0 rotx-accel))
+               (analog-input-vertical-first (the-as int (-> (coop-player-cpad) lefty)) 128.0 32.0 110.0 (-> s5-0 rotx-accel)) ;; og:preserve-this coop
                )
         ;; og:preserve-this
         ;;  (if (-> *setting-control* cam-current flip-vertical)
@@ -767,7 +767,7 @@
           (bucket-id hud-draw-hud-alpha)
           )
         )
-      (when (and (cpad-pressed? 0 triangle) (send-event *target* 'change-mode 'turret self))
+      (when (and (cpad-pressed? (coop-pad) triangle) (send-event *target* 'change-mode 'turret self)) ;; og:preserve-this coop
         (set! (-> self rider) (process->handle *target*))
         (go-virtual setup)
         )
@@ -1133,7 +1133,7 @@
            )
          )
        (activate! (-> this smush-control) 0.2 15 75 1.0 0.9 (-> *display* entity-clock))
-       (cpad-set-buzz! (-> *cpad-list* cpads 0) 1 204 (seconds 0.1))
+       (cpad-set-buzz! (coop-player-cpad) 1 204 (seconds 0.1)) ;; og:preserve-this coop
        (sound-play "turret-take-hit")
        (set! (-> this red-filter-timer) (+ (current-time) (seconds 0.08)))
        (set-time! (-> this focus-ignore-timer))
@@ -1304,7 +1304,7 @@
   (set-time! (-> this fire-time))
   (when (-> this rider)
     (if (= (handle->process (-> this rider)) *target*)
-        (cpad-set-buzz! (-> *cpad-list* cpads 0) 1 204 (seconds 0.1))
+        (cpad-set-buzz! (coop-player-cpad) 1 204 (seconds 0.1)) ;; og:preserve-this coop
         )
     (send-event (handle->process (-> this rider)) 'fire)
     )

@@ -1,0 +1,601 @@
+;;-*-Lisp-*-
+(in-package goal)
+
+;; Local split-screen co-op for Jak 3, proof of concept. See splitscreen-h.gc.
+
+(deftype coop-player-context (structure)
+  "The values of the engine's single-player globals for one player.
+   Processes are stored as handles so a context never hands out a dead process."
+  ((target-handle           handle)
+   (camera-handle           handle)
+   (combiner-handle         handle)
+   (math-camera             math-camera)
+   (edge-grab-info          edge-grab-info)
+   (smush                   smush-control)
+   (save-camera-inv-rot     matrix)
+   (look-at-data            try-to-look-at-info)
+   (target-pool             process-tree)
+   (camera-pool             process-tree)
+   (target-dead-pool        dead-pool)
+   (camera-dead-pool        dead-pool)
+   (camera-master-dead-pool dead-pool)
+   (dead-pool-8k            dead-pool) ;; the gun, the hoverboard and Daxter
+   (run-attack-mods         surface)
+   (target-shadow-control   shadow-control)
+   (target-anim-control     external-art-buffer) ;; the streamed animations: normal, hoverboard, dark or light
+   (gun-fire-time           last-gun-fire-time)
+   (blue-2-attack-time      timeframe-wrapper)
+   (blue-2-attack-id        uint)
+   ;; the player's own part of *game-info*, everything else in there is shared
+   (gun-type                pickup-type)
+   (gun-ammo                float 4)
+   (eco-pill-dark           float)
+   (eco-pill-light          float)
+   (shield                  float)
+   (air-supply              float)
+   )
+  )
+
+(define *coop-context-p1* (new 'global 'coop-player-context))
+(define *coop-context-p2* (new 'global 'coop-player-context))
+;; nobody, also before the first coop-start
+(set! (-> *coop-context-p2* target-handle) (the-as handle #f))
+(set! (-> *coop-context-p2* camera-handle) (the-as handle #f))
+(set! (-> *coop-context-p2* combiner-handle) (the-as handle #f))
+
+(defmacro coop-context (idx)
+  `(if (zero? ,idx) *coop-context-p1* *coop-context-p2*))
+
+;; player 2's processes live in their own nodes, linked into *active-pool* right after player 1's.
+(define *coop-p2-target-pool* (new 'global 'process-tree "coop-p2-target-pool"))
+(define *coop-p2-camera-pool* (new 'global 'process-tree "coop-p2-camera-pool"))
+
+(defmacro coop-anim-control (idx)
+  "The buffer for the streamed animations of player idx. Safe to use from any context."
+  `(if (= ,idx *coop-player*) *target-anim-control* (-> (coop-context ,idx) target-anim-control)))
+
+(defun coop-owner-player ((proc process-tree))
+  "The player whose target or camera pool holds proc, -1 for the world's processes."
+  (let ((node proc)
+        (p1-target (if (zero? *coop-player*) *target-pool* (-> *coop-context-p1* target-pool)))
+        (p1-camera (if (zero? *coop-player*) *camera-pool* (-> *coop-context-p1* camera-pool)))
+        )
+    (while node
+      (cond
+        ((or (= node *coop-p2-target-pool*) (= node *coop-p2-camera-pool*)) (return 1))
+        ((or (= node p1-target) (= node p1-camera)) (return 0))
+        )
+      (set! node (if (-> node parent) (-> node parent 0) (the-as process-tree #f)))
+      )
+    )
+  -1
+  )
+
+;;;;;;;;;;;;;;;;;;;;;;;;
+;; streamed animations
+;;;;;;;;;;;;;;;;;;;;;;;;
+
+;; Jak's normal, hoverboard, dark and light animations are parts of the file "jak-external". One part at a time is
+;; loaded into *target-anim-control*, and its elements are linked into free places of the art groups of Jak and Daxter.
+;; With one buffer and one list of art, a player on the hoverboard would take the partner's animations away. So
+;; player 2's processes use a copy of the two art groups: everything in it is player 1's, except the streamed part.
+
+(defconstant COOP_ART_GROUPS 2)
+
+(deftype coop-art-copy (structure)
+  ((master art-group) ;; the game's
+   (own    art-group) ;; player 2's
+   )
+  )
+
+(define *coop-art* (new 'global 'inline-array 'coop-art-copy COOP_ART_GROUPS))
+
+(defmacro coop-in-heap? (obj heap)
+  `(and (>= (the-as int ,obj) (the-as int (-> ,heap base))) (< (the-as int ,obj) (the-as int (-> ,heap top-base)))))
+
+(defun coop-init-art ((ctx coop-player-context))
+  "Allocate player 2's animation buffer and art groups."
+  (let ((buffer (new 'global 'external-art-buffer 0 (-> *target-anim-control* init-heap) #t)))
+    ((-> buffer init-heap) buffer)
+    (set! (-> buffer status) 'inactive)
+    (set! (-> ctx target-anim-control) buffer)
+    )
+  (dotimes (i COOP_ART_GROUPS)
+    (let* ((master (get-art-group-by-name (-> *level* level-default) (if (zero? i) "jakb" "daxter")))
+           (size (the-as int (+ (-> art-group size) (* 4 (-> master length)))))
+           (mem (kmalloc global size (kmalloc-flags align-64) "coop-art"))
+           )
+      (mem-copy! mem (&+ (the-as pointer master) -4) size)
+      (set! (-> *coop-art* i master) master)
+      (set! (-> *coop-art* i own) (the-as art-group (&+ mem 4)))
+      )
+    )
+  (none)
+  )
+
+(defun coop-sync-art ()
+  "Bring player 2's art groups up to date: levels and scenes link art into the game's, too."
+  (let ((p1-heap (-> (coop-anim-control 0) heap))
+        (p2-heap (-> (coop-anim-control 1) heap))
+        )
+    (dotimes (i COOP_ART_GROUPS)
+      (let ((master (-> *coop-art* i master))
+            (own (-> *coop-art* i own))
+            )
+        (dotimes (j (-> master length))
+          (let ((elt (-> master data j)))
+            (cond
+              ((and elt (not (coop-in-heap? elt p1-heap)))
+               (set! (-> own data j) elt)
+               )
+              ((not (coop-in-heap? (-> own data j) p2-heap))
+               (set! (-> own data j) (the-as art-element #f))
+               )
+              )
+            )
+          )
+        )
+      )
+    )
+  (none)
+  )
+
+(defun coop-link-art ((buffer external-art-buffer) (ag art-group) (link? symbol))
+  "Link or unlink a part that was streamed for player 2. #f if the buffer is not theirs."
+  (when (= buffer (coop-anim-control 1))
+    (dotimes (i (-> ag length))
+      (let ((elt (-> ag data i)))
+        (when elt
+          (dotimes (j COOP_ART_GROUPS)
+            (let ((own (-> *coop-art* j own)))
+              (if (and (name= (-> own name) (-> elt master-art-group-name))
+                       (< (-> elt master-art-group-index) (-> own length))
+                       )
+                  (set! (-> own data (-> elt master-art-group-index)) (if link? elt (the-as art-element #f)))
+                  )
+              )
+            )
+          )
+        )
+      )
+    (coop-sync-art)
+    #t
+    )
+  )
+
+(defun coop-own-art ((proc process-tree) (ag art-group))
+  "The art group a process is to use: player 2's copy of Jak's and Daxter's for their processes."
+  (when (= (coop-owner-player proc) 1)
+    (dotimes (i COOP_ART_GROUPS)
+      (if (= ag (-> *coop-art* i master))
+          (return (-> *coop-art* i own))
+          )
+      )
+    )
+  ag
+  )
+
+(defun coop-unload-art ()
+  "Empty player 2's animation buffer. Nobody uses its animations any more."
+  (let ((buffer (coop-anim-control 1)))
+    (unload-from-heap *anim-manager* (-> buffer heap))
+    (unlink-shaders-in-heap *texture-page-dir* (-> buffer heap))
+    (set-pending-file buffer (the-as string #f) -1 (the-as handle #f) 100000000.0)
+    (update buffer)
+    )
+  (none)
+  )
+
+(defun coop-init-p2-context ()
+  "Player 2's copies of the player globals: allocated by the first call, reset by every call. Runs with player 1's globals."
+  (let ((ctx *coop-context-p2*))
+    (when (zero? (-> ctx math-camera))
+      (set! (-> ctx math-camera) (new 'global 'math-camera))
+      (set! (-> ctx edge-grab-info) (new 'global 'edge-grab-info))
+      (set! (-> ctx smush) (new 'global 'smush-control))
+      (set! (-> ctx save-camera-inv-rot) (new 'global 'matrix))
+      (set! (-> ctx look-at-data) (new 'global 'try-to-look-at-info))
+      (set! (-> ctx target-pool) *coop-p2-target-pool*)
+      (set! (-> ctx camera-pool) *coop-p2-camera-pool*)
+      ;; the sizes of the game's own pools (kernel/gkernel.gc)
+      (set! (-> ctx target-dead-pool) (new 'global 'dead-pool 1 #x16800 "*coop-p2-target-dead-pool*"))
+      (set! (-> ctx camera-dead-pool) (new 'global 'dead-pool 7 4096 "*coop-p2-camera-dead-pool*"))
+      (set! (-> ctx camera-master-dead-pool) (new 'global 'dead-pool 1 8192 "*coop-p2-camera-master-dead-pool*"))
+      (set! (-> ctx dead-pool-8k) (new 'global 'dead-pool 4 #x2800 "*coop-p2-8k-dead-pool*"))
+      (set! (-> ctx run-attack-mods) (the-as surface (copy *run-attack-mods* 'global)))
+      (set! (-> ctx target-shadow-control) (the-as shadow-control (copy *target-shadow-control* 'global)))
+      (set! (-> ctx gun-fire-time) (new 'global 'last-gun-fire-time))
+      (set! (-> ctx blue-2-attack-time) (new 'global 'timeframe-wrapper))
+      (coop-init-art ctx)
+      )
+    (set! (-> ctx target-handle) (the-as handle #f))
+    (set! (-> ctx camera-handle) (the-as handle #f))
+    (set! (-> ctx combiner-handle) (the-as handle #f))
+    ;; start from player 1's camera constants (video mode, fog, ...)
+    (mem-copy! (the-as pointer (-> ctx math-camera)) (the-as pointer *math-camera*) (size-of math-camera))
+    (set! (-> ctx math-camera reset) 1)
+    (set-zero! (-> ctx smush))
+    (matrix-identity! (-> ctx save-camera-inv-rot))
+    ;; player 1's weapon and ammo, but no eco
+    (set! (-> ctx gun-type) (-> *game-info* gun-type))
+    (dotimes (i 4)
+      (set! (-> ctx gun-ammo i) (-> *game-info* gun-ammo i))
+      )
+    (set! (-> ctx eco-pill-dark) 0.0)
+    (set! (-> ctx eco-pill-light) 0.0)
+    (set! (-> ctx shield) (-> *game-info* shield))
+    (set! (-> ctx air-supply) (-> *game-info* air-supply))
+    )
+  (none)
+  )
+
+(defun coop-save-context ((ctx coop-player-context))
+  "Store the current values of the player globals into ctx."
+  (set! (-> ctx target-handle) (process->handle *target*))
+  (set! (-> ctx camera-handle) (process->handle *camera*))
+  (set! (-> ctx combiner-handle) (process->handle *camera-combiner*))
+  (set! (-> ctx math-camera) *math-camera*)
+  (set! (-> ctx edge-grab-info) *edge-grab-info*)
+  (set! (-> ctx smush) *camera-smush-control*)
+  (set! (-> ctx save-camera-inv-rot) *save-camera-inv-rot*)
+  (set! (-> ctx look-at-data) last-try-to-look-at-data)
+  (set! (-> ctx target-pool) *target-pool*)
+  (set! (-> ctx camera-pool) *camera-pool*)
+  (set! (-> ctx target-dead-pool) *target-dead-pool*)
+  (set! (-> ctx camera-dead-pool) *camera-dead-pool*)
+  (set! (-> ctx camera-master-dead-pool) *camera-master-dead-pool*)
+  (set! (-> ctx dead-pool-8k) *8k-dead-pool*)
+  (set! (-> ctx run-attack-mods) *run-attack-mods*)
+  (set! (-> ctx target-shadow-control) *target-shadow-control*)
+  (set! (-> ctx target-anim-control) *target-anim-control*)
+  (set! (-> ctx gun-fire-time) *last-gun-fire-time*)
+  (set! (-> ctx blue-2-attack-time) *gun-blue-2-last-attack-id-time*)
+  (set! (-> ctx blue-2-attack-id) *gun-blue-2-last-attack-id*)
+  (dotimes (i 4)
+    (set! (-> ctx gun-ammo i) (-> *game-info* gun-ammo i))
+    )
+  (set! (-> ctx gun-type) (-> *game-info* gun-type))
+  (set! (-> ctx eco-pill-dark) (-> *game-info* eco-pill-dark))
+  (set! (-> ctx eco-pill-light) (-> *game-info* eco-pill-light))
+  (set! (-> ctx shield) (-> *game-info* shield))
+  (set! (-> ctx air-supply) (-> *game-info* air-supply))
+  (none)
+  )
+
+(defun coop-load-context ((ctx coop-player-context))
+  "Make the values in ctx the current player globals."
+  (set! *target* (the-as target (handle->process (-> ctx target-handle))))
+  (set! *camera* (the-as camera-master (handle->process (-> ctx camera-handle))))
+  (set! *camera-combiner* (the-as camera-combiner (handle->process (-> ctx combiner-handle))))
+  (set! *math-camera* (-> ctx math-camera))
+  (set! *edge-grab-info* (-> ctx edge-grab-info))
+  (set! *camera-smush-control* (-> ctx smush))
+  (set! *save-camera-inv-rot* (-> ctx save-camera-inv-rot))
+  (set! last-try-to-look-at-data (-> ctx look-at-data))
+  (set! *target-pool* (-> ctx target-pool))
+  (set! *camera-pool* (-> ctx camera-pool))
+  (set! *target-dead-pool* (-> ctx target-dead-pool))
+  (set! *camera-dead-pool* (-> ctx camera-dead-pool))
+  (set! *camera-master-dead-pool* (-> ctx camera-master-dead-pool))
+  (set! *8k-dead-pool* (-> ctx dead-pool-8k))
+  (set! *run-attack-mods* (-> ctx run-attack-mods))
+  (set! *target-shadow-control* (-> ctx target-shadow-control))
+  (set! *target-anim-control* (-> ctx target-anim-control))
+  (set! *last-gun-fire-time* (-> ctx gun-fire-time))
+  (set! *gun-blue-2-last-attack-id-time* (-> ctx blue-2-attack-time))
+  (set! *gun-blue-2-last-attack-id* (-> ctx blue-2-attack-id))
+  (dotimes (i 4)
+    (set! (-> *game-info* gun-ammo i) (-> ctx gun-ammo i))
+    )
+  (set! (-> *game-info* gun-type) (-> ctx gun-type))
+  (set! (-> *game-info* eco-pill-dark) (-> ctx eco-pill-dark))
+  (set! (-> *game-info* eco-pill-light) (-> ctx eco-pill-light))
+  (set! (-> *game-info* shield) (-> ctx shield))
+  (set! (-> *game-info* air-supply) (-> ctx air-supply))
+  (none)
+  )
+
+(defun coop-switch-context ((idx int))
+  "Switch the player globals to player idx. Returns the previous player index."
+  (let ((prev *coop-player*))
+    (when (!= idx prev)
+      (coop-save-context (coop-context prev))
+      (coop-load-context (coop-context idx))
+      (set! *coop-player* idx)
+      )
+    prev
+    )
+  )
+
+(defun coop-player-target ((idx int))
+  "The target of player idx, or #f. Safe to call from any context."
+  (if (= idx *coop-player*)
+      *target*
+      (the-as target (handle->process (-> (coop-context idx) target-handle)))
+      )
+  )
+
+(defun coop-player-camera ((idx int))
+  "The camera of player idx, or #f. Safe to call from any context."
+  (if (= idx *coop-player*)
+      *camera*
+      (the-as camera-master (handle->process (-> (coop-context idx) camera-handle)))
+      )
+  )
+
+(defun coop-player-for-process ((proc process))
+  "The player whose globals proc runs with: its owner, for a world process with a body the nearest."
+  (let ((owner (coop-owner-player proc)))
+    (cond
+      ((>= owner 0) owner)
+      ;; a scene or a menu fills the picture with player 1's view
+      ((or (type? proc scene-player) (type? proc progress)) 0)
+      ((and (type? proc process-drawable) (nonzero? (-> (the-as process-drawable proc) root)))
+       (let ((p1 (coop-player-target 0))
+             (p2 (coop-player-target 1))
+             (pos (-> (the-as process-drawable proc) root trans))
+             )
+         (if (and p2 (or (not p1)
+                         (< (vector-vector-distance-squared pos (-> p2 control trans))
+                            (vector-vector-distance-squared pos (-> p1 control trans)))))
+             1
+             0
+             )
+         )
+       )
+      (else 0)
+      )
+    )
+  )
+
+(defun coop-context-for-process ((proc process))
+  "Kernel hook: switch to the context proc should run in. Returns the previous context or -1."
+  (let ((want (coop-player-for-process proc)))
+    (if (= want *coop-player*) -1 (coop-switch-context want))
+    )
+  )
+
+(defun coop-context-for-event ((proc process) (from process) (message symbol))
+  "Kernel hook: an event runs in the context of the player that owns the receiver, else the sender's,
+   else the current one."
+  (let ((want (coop-owner-player proc)))
+    (if (and (< want 0) from (type? from process))
+        (set! want (coop-owner-player from))
+        )
+    (if (or (< want 0) (= want *coop-player*)) -1 (coop-switch-context want))
+    )
+  )
+
+(defun coop-context-restore ((idx int))
+  "Kernel hook: switch back to a context returned by the hooks above."
+  (coop-switch-context idx)
+  (none)
+  )
+
+(defun coop-link-tree-after ((node process-tree) (sibling process-tree))
+  "Insert node into sibling's parent, right after sibling (so it runs after it)."
+  (when (not (-> node parent))
+    (set! (-> node parent) (-> sibling parent))
+    (set! (-> node brother) (-> sibling brother))
+    (set! (-> sibling brother) (the-as (pointer process-tree) (-> node ppointer)))
+    )
+  (none)
+  )
+
+(defun coop-kill-camera-processes ()
+  "cam-stop helper: kill the camera rig of the current player context only."
+  (while (-> *camera-pool* child)
+    (deactivate (-> *camera-pool* child 0))
+    )
+  (none)
+  )
+
+;;;;;;;;;;;;;;;;;;;;;;;;
+;; spawn
+;;;;;;;;;;;;;;;;;;;;;;;;
+
+(define *coop-continue* (new 'global 'continue-point))
+
+(defun coop-probe ((query collide-query) (radius float))
+  "Does the background block the way from query's start-pos along its move-dist?"
+  (set! (-> query radius) radius)
+  (set! (-> query collide-with) (collide-spec backgnd))
+  (set! (-> query ignore-process0) #f)
+  (set! (-> query ignore-process1) #f)
+  (set! (-> query ignore-pat) (new 'static 'pat-surface :noentity #x1 :nojak #x1 :probe #x1 :noendlessfall #x1))
+  (set! (-> query action-mask) (collide-action solid))
+  (>= (fill-and-probe-using-line-sphere *collide-cache* query) 0.0)
+  )
+
+(defun coop-ground-at ((pos vector) (down float) (result vector))
+  "Is there harmless ground from 1 m above pos to down below it? Puts it into result."
+  (let ((query (new 'stack-no-clear 'collide-query)))
+    (vector+! (-> query start-pos) pos (new 'static 'vector :y (meters 1)))
+    (set-vector! (-> query move-dist) 0.0 (- (+ down (meters 1))) 0.0 1.0)
+    (when (and (coop-probe query (meters 0.2)) (= (-> query best-other-tri pat event) (pat-event none)))
+      (set! (-> result quad) (-> query best-other-tri intersect quad))
+      #t
+      )
+    )
+  )
+
+(defun coop-place-beside ((other target) (result vector))
+  "Where a player can appear: beside other's last safe ground, or their position while they stand on something
+   else (a platform). #f while other has no ground."
+  (let ((safe (-> other control last-trans-on-ground))
+        (side (vector-x-quaternion! (new 'stack-no-clear 'vector) (-> other control quat-for-control)))
+        (query (new 'stack-no-clear 'collide-query))
+        )
+    (cond
+      ((focus-test? other dead teleporting)
+       (return #f)
+       )
+      ;; farther away than this it is where a platform or a vehicle left from
+      ((and (< (vector-vector-distance safe (-> other control trans)) (meters 8)) (coop-ground-at safe (meters 1) result))
+       )
+      ((and (logtest? (-> other control status) (collide-status on-surface)) (not (focus-test? other pilot pilot-riding)))
+       (vector-copy! result (-> other control trans))
+       )
+      (else
+        (return #f)
+        )
+      )
+    ;; a step to the side, if the way is free and there is ground
+    (set! (-> side y) 0.0)
+    (vector-normalize! side (meters 1.5))
+    (dotimes (i 2)
+      (vector+! (-> query start-pos) result (new 'static 'vector :y (meters 1)))
+      (vector-copy! (-> query move-dist) side)
+      (if (and (not (coop-probe query (meters 0.4)))
+               (coop-ground-at (vector+! (new 'stack-no-clear 'vector) result side) (meters 1) result)
+               )
+          (return #t)
+          )
+      (vector-negate! side side)
+      )
+    )
+  #t
+  )
+
+(defstate target-coop-spawn (target)
+  :event (behavior ((proc process) (argc int) (message symbol) (block event-message-block))
+    (case message
+      (('attack 'attack-or-shove 'attack-invinc)
+       #f
+       )
+      (else
+        ((-> target-death event) proc argc message block)
+        )
+      )
+    )
+  :exit (behavior ()
+    (let ((prim (-> self control root-prim)))
+      (set! (-> prim prim-core collide-as) (-> self control backup-collide-as))
+      (set! (-> prim prim-core collide-with) (-> self control backup-collide-with))
+      )
+    (logclear! (-> self focus-status) (focus-status dead teleporting))
+    )
+  :code (behavior ((arg0 vector))
+    ;; a light target-continue that leaves the session state alone (load state, continue point, the other camera).
+    ;; Out of play until there is a place beside the other player.
+    (logior! (-> self focus-status) (focus-status dead teleporting))
+    ;; set by target-init!, target-continue's exit normally removes them
+    (remove-setting! 'allow-pause)
+    (remove-setting! 'allow-progress)
+    (let ((prim (-> self control root-prim)))
+      (set! (-> prim prim-core collide-as) (collide-spec))
+      (set! (-> prim prim-core collide-with) (collide-spec))
+      )
+    (ja-channel-set! 0)
+    ;; both players wear the clothes that were streamed for player 1
+    (while (or (!= (-> self ext-geo-control status) 'active)
+               (!= (-> self ext-geo-control load-file-part) (the-as int (-> self pending-ext-geo)))
+               )
+      (suspend)
+      )
+    (set! (-> self ext-geo) (-> self pending-ext-geo))
+    (coop-sync-art)
+    (target-continue-init-art)
+    (let ((other (coop-player-target (- 1 *coop-player*)))
+          (pos (new 'stack-no-clear 'vector))
+          )
+      (while (not (and other (coop-place-beside other pos)))
+        (suspend)
+        (set! other (coop-player-target (- 1 *coop-player*)))
+        )
+      (quaternion-copy! (-> self control quat-for-control) (-> other control quat-for-control))
+      (+! (-> pos y) (meters 0.1))
+      (move-to-point! (-> self control) pos)
+      )
+    (rot->dir-targ! (-> self control))
+    (vector-copy! (-> self control camera-pos) (-> self control trans))
+    (cam-start #f)
+    (suspend)
+    (suspend)
+    (let ((other-cam (the-as camera-combiner (handle->process (-> (coop-context (- 1 *coop-player*)) combiner-handle)))))
+      (when (and other-cam *camera-combiner*)
+        (vector-copy! (-> *camera-combiner* trans) (-> other-cam trans))
+        (matrix-copy! (-> *camera-combiner* inv-camera-rot) (-> other-cam inv-camera-rot))
+        (set! (-> *camera-combiner* fov) (-> other-cam fov))
+        )
+      )
+    (cam-master-activate-slave #t)
+    (ja-channel-set! 1)
+    (ja :group! jakb-stance-loop-ja)
+    (suspend)
+    (logior! (-> self control status) (collide-status on-surface on-ground touch-surface))
+    (go target-stance)
+    )
+  :post target-no-move-post
+  )
+
+(defun coop-spawn-player ((idx int) (pos vector))
+  "Spawn a new target for player idx, in their context. It waits at pos until it can appear beside the other player."
+  (let ((prev (coop-switch-context idx)))
+    (set! *target* #f)
+    (set! (-> *coop-continue* name) "coop")
+    (vector-copy! (-> *coop-continue* trans) pos)
+    (let ((proc (process-spawn target :init target-init *coop-continue* :name "target"
+                               :from *target-dead-pool* :to *target-pool* :stack *kernel-dram-stack*)))
+      (set! *target* (if proc (the-as target (-> proc 0 self)) (the-as target #f)))
+      )
+    (format 0 "[coop] player ~D spawned: ~A~%" (+ idx 1) *target*)
+    (coop-switch-context prev)
+    )
+  (none)
+  )
+
+(defun coop-want-split? ()
+  "Should the next frame show two views? Menus and cutscenes use one full-screen view of player 1."
+  (if (and (coop-active?)
+           (coop-player-target 1)
+           (handle->process (-> *coop-context-p2* combiner-handle))
+           (= *master-mode* 'game)
+           (not (movie?))
+           (not *progress-process*)
+           )
+      #t
+      #f
+      )
+  )
+
+(defun coop-start ()
+  "Start local co-op: install the kernel hooks and spawn player 2 beside player 1."
+  (when (and (not (coop-active?)) *target* *camera*)
+    (coop-init-p2-context)
+    (set! (-> *coop-p2-target-pool* mask) (-> *target-pool* mask))
+    (set! (-> *coop-p2-camera-pool* mask) (-> *camera-pool* mask))
+    (set! (-> *coop-p2-target-pool* clock) (-> *target-pool* clock))
+    (set! (-> *coop-p2-camera-pool* clock) (-> *camera-pool* clock))
+    (coop-link-tree-after *coop-p2-target-pool* *target-pool*)
+    (coop-link-tree-after *coop-p2-camera-pool* *camera-pool*)
+    (pc-coop-set-input-enabled! #t)
+    (set! *coop-player* 0)
+    (set! (-> *coop* active?) #t)
+    (coop-sync-art)
+    (set! *player-context-restore* coop-context-restore)
+    (set! *player-context-for-event* coop-context-for-event)
+    (set! *player-context-for-process* coop-context-for-process)
+    (coop-spawn-player 1 (-> *target* control trans))
+    )
+  (none)
+  )
+
+(defun coop-stop ()
+  "Stop local co-op: player 2 goes, player 1 plays on."
+  (when (coop-active?)
+    (coop-switch-context 1)
+    (if *target* (deactivate *target*))
+    (set! *target* #f)
+    (coop-kill-camera-processes)
+    (set! *camera* #f)
+    (set! *camera-combiner* #f)
+    (coop-switch-context 0)
+    (coop-unload-art)
+    (set! *player-context-for-process* (the-as (function process int) #f))
+    (set! *player-context-for-event* (the-as (function process process symbol int) #f))
+    (set! (-> *coop* active?) #f)
+    (pc-coop-set-input-enabled! #f)
+    )
+  (none)
+  )

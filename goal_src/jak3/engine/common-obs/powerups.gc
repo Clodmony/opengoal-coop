@@ -646,7 +646,7 @@
          (vector-copy! (-> s2-7 trans) (vector<-cspace! (new 'stack-no-clear 'vector) (-> self node-list data v1-128)))
          (gp-7 s5-7 s4-7 s2-7 (the-as sparticle-launch-state #f) (the-as sparticle-launch-control #f) 1.0)
          )
-       (cpad-set-buzz! (-> *cpad-list* cpads 0) 0 1 (seconds 0.1))
+       (cpad-set-buzz! (coop-player-cpad) 0 1 (seconds 0.1)) ;; og:preserve-this coop
        )
       ((5)
        (change-sound! (-> self sound) (static-sound-name "green-eco-jak"))

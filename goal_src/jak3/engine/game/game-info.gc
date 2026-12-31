@@ -1429,8 +1429,8 @@
                      (< (- (-> *display* game-clock frame-counter) (-> this eco-source-time)) (seconds 0.5))
                      )
                 )
-       (cpad-set-buzz! (-> *cpad-list* cpads 0) 1 127 (seconds 0.2))
-       (cpad-set-buzz! (-> *cpad-list* cpads 0) 0 17 (seconds 0.2))
+       (cpad-set-buzz! (coop-player-cpad) 1 127 (seconds 0.2)) ;; og:preserve-this coop
+       (cpad-set-buzz! (coop-player-cpad) 0 17 (seconds 0.2)) ;; og:preserve-this coop
        (let ((v1-285 pickup))
          (cond
            ((= v1-285 (pickup-type eco-blue))

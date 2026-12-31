@@ -384,7 +384,7 @@
   )
 
 (defmethod init-proj-settings! ((this darkjak-ball))
-  (cpad-set-buzz! (-> *cpad-list* cpads 0) 1 204 (seconds 0.1))
+  (cpad-set-buzz! (coop-player-cpad) 1 204 (seconds 0.1)) ;; og:preserve-this coop
   (set! (-> this attack-mode) 'dark-smack)
   (set! (-> this max-speed) 163840.0)
   (set! (-> this move) darkjak-ball-move)
@@ -2004,7 +2004,7 @@
         (the-as (function gui-connection symbol) #f)
         (the-as process #f)
         )
-      (cpad-set-buzz! (-> *cpad-list* cpads 0) 1 255 (seconds 0.5))
+      (cpad-set-buzz! (coop-player-cpad) 1 255 (seconds 0.5)) ;; og:preserve-this coop
       (activate! *camera-smush-control* 819.2 15 75 1.0 0.9 (-> *display* camera-clock))
       (target-start-attack)
       (target-danger-set! 'bomb #f)
@@ -2289,7 +2289,7 @@
       (ja-eval)
       )
     (send-event self 'get-pickup (pickup-type eco-pill-dark) (- (-> *FACT-bank* darkjak-bomb1-inc)))
-    (cpad-set-buzz! (-> *cpad-list* cpads 0) 1 255 (seconds 0.5))
+    (cpad-set-buzz! (coop-player-cpad) 1 255 (seconds 0.5)) ;; og:preserve-this coop
     (activate! *camera-smush-control* 819.2 15 75 1.0 0.9 (-> *display* camera-clock))
     (let ((gp-0 (-> self post-hook)))
       (set! (-> self post-hook) target-no-move-post)
