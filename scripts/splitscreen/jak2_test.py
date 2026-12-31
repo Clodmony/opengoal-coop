@@ -341,8 +341,10 @@ NORMAL = ["#t", "#t", "cam-string", "0", "0.0000"]
 
 
 def kill(player, mode):
-    ev(f"""(let ((p (coop-player-target {player - 1}))) (set! (-> p fact health) 0.0)
-      (send-event p 'attack-invinc #f (static-attack-info ((id (new-attack-id)) (mode '{mode}) (damage 10.0)))) 0)""")
+    out = ev(f"""(let ((p (coop-player-target {player - 1}))) (if (not p) (format #t "@GONE~%")) (when p (set! (-> p fact health) 0.0)
+      (send-event p 'attack-invinc #f (static-attack-info ((id (new-attack-id)) (mode '{mode}) (damage 10.0))))) 0)""")
+    if "@GONE" in out:
+        sys.exit(f"FAIL kill: player {player} is not there")
 
 
 def standing(limit, *players):
@@ -2851,6 +2853,8 @@ def test_coop_off(pads):
             check(f"{task}: nothing printed every frame", not flooded, flooded or "")
         except (m.CouldNotStart, m.Crashed, KeyError) as e:
             check(f"{task}: runs", False, repr(e)[-300:])
+        finally:
+            m.PLAYERS = 2  # for the tests after this one
 
 
 def test_swap(pads):
