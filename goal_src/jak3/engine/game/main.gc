@@ -7,6 +7,9 @@
 
 (define-extern menu-respond-to-pause (function symbol))
 (define-extern anim-tester-add-object (function string none))
+;; og:preserve-this coop
+(define-extern coop-draw-player2-view (function none))
+(define-extern coop-blit-player2-view (function none))
 
 ;; DECOMP BEGINS
 
@@ -336,7 +339,8 @@
          (vf4 :class vf)
          )
     (init-vf0-vector)
-    (when (not (paused?))
+    ;; og:preserve-this coop: both views draw the filter at the same point in its fade.
+    (when (and (zero? *coop-player*) (not (paused?)))
       (.lvf vf4 (&-> this extra quad))
       (.lvf vf1 (&-> this color-dest quad))
       (.lvf vf2 (&-> this color quad))
@@ -1482,7 +1486,16 @@
     ;; (movement of the camera is handled by the camera process, this is just preparing
     ;; to render)
     (with-profiler 'camera *profile-camera-color*
-      (update-camera)
+      ;; og:preserve-this coop: a process may have opened a menu or started a scene since
+      ;; display-frame-start. Drop the unused second group before appending the end marker.
+      (when (and (= (-> *coop* views) 2) (not (coop-split-frame?)))
+        (set! (-> *coop* views) 1)
+        (set! (-> (current-frame) calc-buf base) (the-as pointer (-> (current-frame) bucket-group COOP_VIEW_BUCKETS)))
+        )
+      (protect (*artist-all-visible*)
+        (if (= (-> *coop* views) 2) (set! *artist-all-visible* #t))
+        (with-coop-view-camera (update-camera))
+        )
       (execute-cam-post-hook-engine)
       )
 
@@ -1499,6 +1512,8 @@
     ;; navigation update...)
     (with-profiler 'draw-hook *profile-draw-hook-color*
       (*draw-hook*)
+      ;; og:preserve-this coop
+      (if (= (-> *coop* views) 2) (coop-draw-player2-view))
       )
 
     ;; more level loading
@@ -1560,6 +1575,8 @@
     ; ;; generate DMA to copy from render buffer to frame buffer.
     (with-profiler 'blit-displays *profile-blit-color*
       (do-blit-displays *blit-displays-work*)
+      ;; og:preserve-this coop
+      (if (= (-> *coop* views) 2) (coop-blit-player2-view))
       )
 
     ;; wrap up this frame (drawing of stdcon, debugging, etc.)

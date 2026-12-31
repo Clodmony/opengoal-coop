@@ -1148,7 +1148,8 @@
         )
     (set! (-> this frame-speed) (* (+ 4.0 (-> *setting-control* user-current rain)) f0-6))
     (set! (-> this frame-speed2) (* (+ 5.0 (-> *setting-control* user-current rain)) f0-6))
-    (when (not (paused?))
+    ;; og:preserve-this coop: both cameras generate ocean DMA at the same wave phase.
+    (when (and (zero? *coop-player*) (not (paused?)))
       (let ((f0-9 (+ (-> this frame-num) (* (-> this frame-speed) (seconds-per-frame)))))
         (set! (-> this frame-num) (- f0-9 (* (the float (the int (/ f0-9 64.0))) 64.0)))
         )
@@ -1255,7 +1256,8 @@
         )
       )
     )
-  (when (not (paused?))
+  ;; og:preserve-this coop: both views need the frame's overrides before they are cleared.
+  (when (and (not (paused?)) (or (= (-> *coop* views) 1) (nonzero? *coop-player*)))
     (set! (-> this off) #f)
     (set! (-> this mid-off) #f)
     (set! (-> this all-on) #f)
@@ -1270,7 +1272,7 @@
   )
 
 (defmethod draw! ((this ocean))
-  (do-tex-scroll! this)
+  (if (zero? *coop-player*) (do-tex-scroll! this)) ;; og:preserve-this coop
   (set! *ocean-map* #f)
   (set! (-> this far-on) #f)
   (dotimes (v1-2 (-> *level* draw-level-count))

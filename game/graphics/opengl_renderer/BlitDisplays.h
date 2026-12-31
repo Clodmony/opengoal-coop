@@ -42,7 +42,17 @@ class BlitDisplays : public BucketRenderer {
   void apply_color_filter(SharedRenderState* render_state, ScopedProfilerNode& prof);
   void apply_motion_blur(SharedRenderState* render_state, ScopedProfilerNode& prof);
 
+  // og:preserve-this coop: override the source of the next bucket's previous-frame reads.
+  void set_previous_view(GLuint fb, splitscreen::Rect rect) {
+    m_previous_fb = fb;
+    m_previous_view = rect;
+    m_skip_blur = !rect.w;  // first frame at this size has no history
+  }
+
  private:
+  GLuint m_previous_fb = 0;
+  splitscreen::Rect m_previous_view;
+  bool m_skip_blur = false;
   std::unique_ptr<FramebufferCopier> m_copier;
   FramebufferCopier m_blur_old_copier;
   FramebufferCopier m_blur_new_copier;

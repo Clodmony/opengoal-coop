@@ -275,7 +275,8 @@
   )
 
 (defun pc-update-anim-frame-time ((anim texture-anim))
-  (when (not (paused?))
+  ;; og:preserve-this coop: on split frames step before sampling so both uploads see the same time.
+  (when (and (zero? *coop-player*) (not (paused?)))
     (with-pp
       (let ((f0-2 (+ (-> anim frame-time) (* (-> anim frame-delta) (seconds-per-frame))))
             (f1-2 (-> anim frame-mod))
@@ -317,6 +318,8 @@
                 (out-slot (the (pointer float) (&+ (-> dma-buf base) (* 11 16 i))))
                 )
 
+            ;; og:preserve-this coop
+            (if (= (-> *coop* views) 2) (pc-update-anim-frame-time anim))
             (set! (-> out-ptr 0 x) (-> anim frame-time))
             (set! (-> out-ptr 0 y) (the-as float (if (-> anim tex)
                                                      (-> anim tex dest 0)
@@ -336,7 +339,7 @@
             (when (-> anim func)
               ((-> anim func) dma-buf anim)
               )
-            (pc-update-anim-frame-time anim)
+            (if (= (-> *coop* views) 1) (pc-update-anim-frame-time anim)) ;; og:preserve-this coop
             )
           )
         )
@@ -507,12 +510,14 @@
                                         )
              (pc-texture-anim-flag start-anim-array dma-buf)
              (pc-texture-anim-flag clouds-and-fog dma-buf :qwc (/ (psize-of sky-input) 16))
+             ;; og:preserve-this coop: fog advances separately below.
+             (when (= (-> *coop* views) 2)
+               (dotimes (i 8) (pc-update-anim-frame-time (-> *sky-texture-anim-array* array-data i))))
              (make-sky-input (the sky-input (-> dma-buf base)))
              (&+! (-> dma-buf base) (psize-of sky-input))
              (pc-texture-anim-flag finish-anim-array dma-buf)
-             (dotimes (i 8) ;; intentially skipping fog here!!
-               (pc-update-anim-frame-time (-> *sky-texture-anim-array* array-data i))
-               )
+             (when (= (-> *coop* views) 1)
+               (dotimes (i 8) (pc-update-anim-frame-time (-> *sky-texture-anim-array* array-data i))))
              )
            ;; falling through on purpose (TODO)
            (set! anim-idx 8) ;; fog
@@ -530,12 +535,14 @@
                                          )
              (pc-texture-anim-flag start-anim-array dma-buf)
              (pc-texture-anim-flag clouds-hires dma-buf :qwc (/ (psize-of sky-input) 16))
+             ;; og:preserve-this coop: high-resolution sky has two extra layers.
+             (when (= (-> *coop* views) 2)
+               (dotimes (i 10) (pc-update-anim-frame-time (-> *sky-hires-texture-anim-array* array-data i))))
              (make-sky-hires-input (the sky-input (-> dma-buf base)))
              (&+! (-> dma-buf base) (psize-of sky-input))
              (pc-texture-anim-flag finish-anim-array dma-buf)
-             (dotimes (i 10) ;; intentially skipping fog here!!
-               (pc-update-anim-frame-time (-> *sky-hires-texture-anim-array* array-data i))
-               )
+             (when (= (-> *coop* views) 1)
+               (dotimes (i 10) (pc-update-anim-frame-time (-> *sky-hires-texture-anim-array* array-data i))))
              )
            ;; falling through on purpose
            (set! anim-idx 10) ;; fog
@@ -862,6 +869,8 @@
                         )
                       )
                     )
+                  ;; og:preserve-this coop: use the fixed animation path's clock for layers too.
+                  (if (= (-> *coop* views) 2) (pc-update-anim-frame-time s1-0))
                   (set! sv-64 0)
                   (while (< sv-64 (the-as int (-> s1-0 num-layers)))
                     (let ((t0-6 (-> s1-0 data sv-64)))
@@ -876,16 +885,8 @@
                       ;; og:preserve-this
                       (texture-anim-draw-mips s3-0 s0-0)
                       )
-                  (when (not (paused?))
-                    (let ((f0-2 (+ (-> s1-0 frame-time) (* (-> s1-0 frame-delta) (seconds-per-frame))))
-                          (f1-2 (-> s1-0 frame-mod))
-                          )
-                      (set! (-> s1-0 frame-time) (- f0-2 (* (the float (the int (/ f0-2 f1-2))) f1-2)))
-                      )
-                    (if (< (-> s1-0 frame-time) 0.0)
-                        (+! (-> s1-0 frame-time) (-> s1-0 frame-mod))
-                        )
-                    )
+                  ;; og:preserve-this coop
+                  (if (= (-> *coop* views) 1) (pc-update-anim-frame-time s1-0))
                   )
                 )
               (+! anim-idx 1)

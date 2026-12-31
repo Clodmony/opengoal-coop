@@ -36,6 +36,9 @@ void BlitDisplays::init_textures(TexturePool& texture_pool, GameVersion version)
 void BlitDisplays::render(DmaFollower& dma,
                           SharedRenderState* render_state,
                           ScopedProfilerNode& prof) {
+  // og:preserve-this coop: the temporary view FBO is reused and cleared between players.
+  // The previous frame still occupies this player's rectangle in the composed image.
+  const GLuint source = m_previous_view.w ? m_previous_fb : render_state->render_fb;
   // loop through all data
   while (dma.current_tag_offset() != render_state->next_bucket) {
     auto data = dma.read_and_advance();
@@ -46,8 +49,9 @@ void BlitDisplays::render(DmaFollower& dma,
           u32 tbp = data.vifcode1().immediate;
           ASSERT_MSG(tbp == m_tbp, fmt::format("unexpected tbp {}", tbp));
           // copy buffer texture -> custom texture
-          m_copier->copy_now(render_state->render_fb_w, render_state->render_fb_h,
-                             render_state->render_fb);
+          // og:preserve-this coop
+          m_copier->copy_now(render_state->render_fb_w, render_state->render_fb_h, source,
+                             m_previous_view);
           m_gpu_tex->w = render_state->render_fb_w;
           m_gpu_tex->h = render_state->render_fb_h;
           render_state->texture_pool->move_existing_to_vram(m_gpu_tex, m_tbp);
@@ -66,9 +70,12 @@ void BlitDisplays::render(DmaFollower& dma,
           m_copy_back_pending = true;
         } break;
         case 0x13: {
-          // copy from render buffer
-          m_blur_old_copier.copy_now(render_state->render_fb_w, render_state->render_fb_h,
-                                     render_state->render_fb);
+          // og:preserve-this coop
+          if (m_skip_blur) {
+            break;
+          }
+          m_blur_old_copier.copy_now(render_state->render_fb_w, render_state->render_fb_h, source,
+                                     m_previous_view);
 
           memcpy(&m_zoom_blur, data.data, sizeof(PcZoomBlur));
           m_zoom_blur_pending = true;
@@ -78,8 +85,12 @@ void BlitDisplays::render(DmaFollower& dma,
           memcpy(m_color_filter.data(), data.data, sizeof(math::Vector4f));
         } break;
         case 0x15: {  // slow-time
-          m_blur_old_copier.copy_now(render_state->render_fb_w, render_state->render_fb_h,
-                                     render_state->render_fb);
+          // og:preserve-this coop
+          if (m_skip_blur) {
+            break;
+          }
+          m_blur_old_copier.copy_now(render_state->render_fb_w, render_state->render_fb_h, source,
+                                     m_previous_view);
           m_slow_time_pending = true;
           memcpy(&m_slow_time_amount, data.data, sizeof(float));
         } break;
@@ -91,6 +102,8 @@ void BlitDisplays::render(DmaFollower& dma,
     }
   }
 
+  m_previous_view = {};  // og:preserve-this coop
+  m_skip_blur = false;
   // after reading the framebuffer, clear it.
   // The upcoming sky renderer bucket will clear it, but can't clear stuff in the letterbox regions,
   // so we manually do the clear here. Note that we need to clear the window (framebuffer 0) in case

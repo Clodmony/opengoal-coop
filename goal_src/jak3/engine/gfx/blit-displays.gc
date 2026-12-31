@@ -653,7 +653,8 @@
           (let ((bc-color (the int (* 64.2509 (+ (- 0.5 contrast) (* 2.0 (fmax 0.0 (+ -0.5 brightness)))))))
                 (bc-alpha (the int (fmin 255.0 (* 256.0 (fmin 1.0 (* 2.0 brightness)) contrast))))
                 )
-            (pc-set-brightness-contrast bc-color bc-alpha)
+            ;; og:preserve-this coop: applied once to the composed frame.
+            (if (zero? *coop-player*) (pc-set-brightness-contrast bc-color bc-alpha))
             )
           )
         )
@@ -962,7 +963,8 @@
                (&+! (-> s4-5 base) 80)
                )
              )
-           (if (not (paused?))
+           ;; og:preserve-this coop
+           (if (and (zero? *coop-player*) (not (paused?)))
                (set! (-> this scanline) (the-as uint (mod (the-as int (+ (-> this scanline) 4)) s3-1)))
                )
            )

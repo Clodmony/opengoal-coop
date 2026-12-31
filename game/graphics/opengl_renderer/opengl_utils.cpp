@@ -229,7 +229,11 @@ FramebufferCopier::~FramebufferCopier() {
   glDeleteFramebuffers(1, &m_fbo);
 }
 
-void FramebufferCopier::copy_now(int render_fb_w, int render_fb_h, GLuint render_fb) {
+// og:preserve-this coop
+void FramebufferCopier::copy_now(int render_fb_w,
+                                 int render_fb_h,
+                                 GLuint render_fb,
+                                 splitscreen::Rect src) {
   if (m_fbo_width != render_fb_w || m_fbo_height != render_fb_h) {
     m_fbo_width = render_fb_w;
     m_fbo_height = render_fb_h;
@@ -245,10 +249,14 @@ void FramebufferCopier::copy_now(int render_fb_w, int render_fb_h, GLuint render
   glBindFramebuffer(GL_READ_FRAMEBUFFER, render_fb);
   glBindFramebuffer(GL_DRAW_FRAMEBUFFER, m_fbo);
 
-  glBlitFramebuffer(0,                    // srcX0
-                    0,                    // srcY0
-                    render_fb_w,          // srcX1
-                    render_fb_h,          // srcY1
+  // og:preserve-this coop: Jak 3 can read one view from the previous resolved image.
+  if (!src.w) {
+    src = {0, 0, render_fb_w, render_fb_h};
+  }
+  glBlitFramebuffer(src.x,                // srcX0
+                    src.y,                // srcY0
+                    src.x + src.w,        // srcX1
+                    src.y + src.h,        // srcY1
                     0,                    // dstX0
                     0,                    // dstY0
                     m_fbo_width,          // dstX1

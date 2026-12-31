@@ -92,8 +92,9 @@
 (defun allocate-dma-buffers ((arg0 display))
   "Allocate the main, debug, and calc dma buffers."
   (when (zero? (-> arg0 frames 0 calc-buf))
-    (set! (-> arg0 frames 0 calc-buf) (new 'global 'dma-buffer 10000))
-    (set! (-> arg0 frames 1 calc-buf) (new 'global 'dma-buffer 10000))
+    ;; og:preserve-this coop: 2 * 586 tags plus MARK/FLUSHE and END take 18784 bytes.
+    (set! (-> arg0 frames 0 calc-buf) (new 'global 'dma-buffer 20000))
+    (set! (-> arg0 frames 1 calc-buf) (new 'global 'dma-buffer 20000))
     (set! (-> arg0 frames 0 global-buf) (new 'global 'dma-buffer DMA_BUFFER_GLOBAL_SIZE))
     (set! (-> arg0 frames 1 global-buf) (new 'global 'dma-buffer DMA_BUFFER_GLOBAL_SIZE))
     (when *debug-segment*

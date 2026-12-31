@@ -1313,6 +1313,11 @@ void OpenGLRenderer::render(DmaFollower dma,
   {
     auto prof = m_profiler.root()->make_scoped_child("buckets");
     if (movie_frame) {
+      // og:preserve-this coop: a movie bypasses dispatch_buckets and draws full screen.
+      if (m_version == GameVersion::Jak3) {
+        m_split_resolved = false;
+        m_jak3_previous_views = {};
+      }
       g_current_renderer = "movie";
       m_render_state.version = m_version;
       m_render_state.frame_idx++;
@@ -1348,7 +1353,8 @@ void OpenGLRenderer::render(DmaFollower dma,
   }
 
   // blit framebuffer so that it can be used as a texture by the game later
-  {
+  // og:preserve-this coop: Jak 3 split views finished their blits before composition.
+  if (!m_jak3_previous_views[0].w) {
     g_current_renderer = "blit-display";
     auto prof = m_profiler.root()->make_scoped_child("blit-display");
     blit_display(prof);
@@ -1539,6 +1545,7 @@ void OpenGLRenderer::setup_frame(const RenderOptions& settings) {
              settings.msaa_samples);
 
     // clear old framebuffers
+    m_jak3_previous_views = {};  // og:preserve-this coop: discard the old image history
     m_fbo_state.resources.render_buffer.clear();
     m_fbo_state.resources.resolve_buffer.clear();
 
@@ -1722,8 +1729,17 @@ int OpenGLRenderer::count_jak2_views(const DmaFollower& dma) const {
   return vif0.kind == VifCode::Kind::MARK ? 1 : 2;
 }
 
+// og:preserve-this coop: the renderer counts FLUSHE as bucket 586. Only the final group
+// has it. With profiling enabled, ordinary buckets can have MARK too, with their own number.
+int OpenGLRenderer::count_jak3_views(const DmaFollower& dma) const {
+  constexpr u32 group_size = (u32)jak3::BucketId::MAX_BUCKETS - 1;
+  const u32 offset = dma.current_tag_offset() + 16 * group_size;
+  const VifCode vif0(dma.read_val<u32>(offset + 8));
+  return vif0.kind == VifCode::Kind::MARK && vif0.immediate == 0x24b ? 1 : 2;
+}
+
 /*!
- * Local co-op (Jak 1 and 2): render each view's bucket group into its own framebuffer at the origin, so
+ * Local co-op: render each view's bucket group into its own framebuffer at the origin, so
  * renderers that read back or clear the whole framebuffer (depth cue, distort sprites, stencil
  * shadows, the GS scissor emulation) stay inside their view. Then copy each view into its rect of
  * the game framebuffer. Presentation (pcrtc effects, blackout) happens once, afterwards.
@@ -1758,7 +1774,9 @@ void OpenGLRenderer::dispatch_split_views(DmaFollower& dma,
   auto& resolve = m_fbo_state.resources.resolve_buffer;
   m_split_resolved = resolve.valid;
   const GLuint out_fbo = m_split_resolved ? resolve.fbo_id : m_fbo_state.render_fbo->fbo_id;
-  if (m_split_resolved) {
+  // og:preserve-this coop: Jak 3 reads the previous image from each rect before replacing it.
+  // Both views and the divider together cover the output, including odd resolutions.
+  if (m_split_resolved && m_version != GameVersion::Jak3) {
     // black where no view or divider goes, as render_fbo is after setup_frame (single-sample: cheap)
     glBindFramebuffer(GL_FRAMEBUFFER, resolve.fbo_id);
     glClearColor(0.0, 0.0, 0.0, 0.0);
@@ -1796,7 +1814,14 @@ void OpenGLRenderer::dispatch_split_views(DmaFollower& dma,
 
     {
       auto view_prof = prof.make_scoped_child(view == 0 ? "view-0" : "view-1");
-      if (m_version == GameVersion::Jak2) {
+      // og:preserve-this coop
+      if (m_version == GameVersion::Jak3) {
+        const auto& prev = m_jak3_previous_views.at(view);
+        m_blit_displays->set_previous_view(
+            out_fbo, prev.w == rect.w && prev.h == rect.h ? prev : splitscreen::Rect{});
+        dispatch_buckets_jak3(dma, view_prof, settings.gpu_sync, view == 0, view == num_views - 1);
+        blit_display(view_prof);
+      } else if (m_version == GameVersion::Jak2) {
         dispatch_buckets_jak2(dma, view_prof, settings.gpu_sync, view == 0);
       } else {
         dispatch_buckets_jak1(dma, view_prof, settings.gpu_sync, view == 0);
@@ -1809,6 +1834,11 @@ void OpenGLRenderer::dispatch_split_views(DmaFollower& dma,
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, out_fbo);
     glBlitFramebuffer(0, 0, rect.w, rect.h, rect.x, rect.y, rect.x + rect.w, rect.y + rect.h,
                       GL_COLOR_BUFFER_BIT, GL_NEAREST);
+  }
+
+  // og:preserve-this coop
+  if (m_version == GameVersion::Jak3) {
+    m_jak3_previous_views = rects;
   }
 
   // the divider between the views, half in each player's colour (next to their view)
@@ -1900,19 +1930,24 @@ void OpenGLRenderer::dispatch_buckets_jak2(DmaFollower& dma,
   // TODO ending data.
 }
 
-void OpenGLRenderer::dispatch_buckets_jak3(DmaFollower dma,
+// og:preserve-this coop
+void OpenGLRenderer::dispatch_buckets_jak3(DmaFollower& dma,
                                            ScopedProfilerNode& prof,
-                                           bool sync_after_buckets) {
-  // The first thing the DMA chain should be a call to a common default-registers chain.
-  // this chain resets the state of the GS. After this is buckets
-  m_category_times.fill(0);
+                                           bool sync_after_buckets,
+                                           bool primary_view,
+                                           bool last_view) {
+  if (primary_view) {
+    m_category_times.fill(0);
+  }
 
-  m_render_state.buckets_base = dma.current_tag_offset();  // starts at 0 in jak 2
+  m_render_state.buckets_base = dma.current_tag_offset();
   m_render_state.next_bucket = m_render_state.buckets_base + 16;
   m_render_state.bucket_for_vis_copy = (int)jak3::BucketId::BUCKET_2;
   m_render_state.num_vis_to_copy = jak3::LEVEL_MAX;
 
-  for (size_t bucket_id = 0; bucket_id < m_bucket_renderers.size(); bucket_id++) {
+  // og:preserve-this coop: consume the end marker only after the last group.
+  const size_t bucket_count = m_bucket_renderers.size() - (last_view ? 0 : 1);
+  for (size_t bucket_id = 0; bucket_id < bucket_count; bucket_id++) {
     auto& renderer = m_bucket_renderers[bucket_id];
     auto bucket_prof = prof.make_scoped_child(renderer->name_and_id());
     g_current_renderer = renderer->name_and_id();
@@ -1927,7 +1962,10 @@ void OpenGLRenderer::dispatch_buckets_jak3(DmaFollower dma,
     //  should have ended at the start of the next chain
     ASSERT(dma.current_tag_offset() == m_render_state.next_bucket);
     m_render_state.next_bucket += 16;
-    vif_interrupt_callback(bucket_id + 1);
+    // og:preserve-this coop: vif1-handler-debug treats a lower mark as a new frame.
+    if (primary_view || bucket_id + 1 == m_bucket_renderers.size()) {
+      vif_interrupt_callback(bucket_id + 1);
+    }
     m_category_times[(int)m_bucket_categories[bucket_id]] += bucket_prof.get_elapsed_time();
 
     // hack to draw the collision mesh in the middle the drawing
@@ -1942,7 +1980,9 @@ void OpenGLRenderer::dispatch_buckets_jak3(DmaFollower dma,
       m_blit_displays->apply_color_filter(&m_render_state, p);
     }
   }
-  vif_interrupt_callback(m_bucket_renderers.size());
+  if (last_view) {  // og:preserve-this coop
+    vif_interrupt_callback(m_bucket_renderers.size());
+  }
 
   // TODO ending data.
 }
@@ -2034,9 +2074,26 @@ void OpenGLRenderer::dispatch_buckets(DmaFollower dma,
         }
       }
     } break;
-    case GameVersion::Jak3:
-      dispatch_buckets_jak3(dma, prof, sync_after_buckets);
-      break;
+    // og:preserve-this coop
+    case GameVersion::Jak3: {
+      const int num_views = count_jak3_views(dma);
+      if (num_views > 1) {
+        dispatch_split_views(dma, prof, settings, num_views);
+      } else {
+        // The first menu frame may capture the last gameplay frame. Take player 1 only.
+        if (m_jak3_previous_views[0].w) {
+          const auto& src = m_split_resolved ? m_fbo_state.resources.resolve_buffer
+                                             : m_fbo_state.resources.render_buffer;
+          m_blit_displays->set_previous_view(src.fbo_id, m_jak3_previous_views[0]);
+          m_jak3_previous_views = {};
+        }
+        m_split_resolved = false;
+        if (m_view_fbo.valid && ++m_frames_since_split > 600) {
+          m_view_fbo.clear();
+        }
+        dispatch_buckets_jak3(dma, prof, sync_after_buckets);
+      }
+    } break;
     case GameVersion::JakX:
       dispatch_buckets_jakx(dma, prof, sync_after_buckets);
       break;

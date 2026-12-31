@@ -1158,7 +1158,8 @@
 ;; WARN: Function dma-add-process-drawable has a return type of none, but the expression builder found a return statement.
 (defun dma-add-process-drawable ((arg0 process-drawable) (arg1 draw-control) (arg2 symbol) (arg3 dma-buffer))
   "Generate DMA for foreground object, calculate lights/shadows, etc."
-  (local-vars (a0-41 int) (a0-43 int) (a3-9 uint128) (sv-16 process-drawable))
+  (local-vars (a0-41 int) (a0-43 int) (a3-9 uint128) (sv-16 process-drawable)
+              (drawn-in-first-view? symbol)) ;; og:preserve-this coop
   (with-pp
     (rlet ((acc :class vf)
            (Q :class vf)
@@ -1187,7 +1188,9 @@
             (return #f)
             )
         )
-      (logclear! (-> arg1 status) (draw-control-status on-screen))
+      ;; og:preserve-this coop: on-screen means visible in either view.
+      (if (zero? *coop-player*) (logclear! (-> arg1 status) (draw-control-status on-screen)))
+      (set! drawn-in-first-view? (logtest? (-> arg1 status) (draw-control-status on-screen)))
       (when (not (logtest? (-> arg1 status) (draw-control-status no-draw no-draw-temp uninited)))
         ;; og:preserve-this
         (let ((s3-0 (-> (scratchpad-object foreground-work) bounds))
@@ -1196,7 +1199,8 @@
           (.lvf vf16 (&-> arg1 origin quad))
           (.svf (&-> s3-0 quad) vf16)
           (when (or (sphere-in-view-frustum? s3-0) (logtest? (-> arg1 status) (draw-control-status no-bounds-check)))
-            (calc-vu1-lights s4-0 arg1 #t)
+            ;; og:preserve-this coop: in split screen wait for the depth and LOD tests below.
+            (if (= (-> *coop* views) 1) (calc-vu1-lights s4-0 arg1 #t))
             (let ((at-0 *math-camera*))
               (.lvf vf16 (&-> at-0 plane 0 quad))
               (.lvf vf17 (&-> at-0 plane 1 quad))
@@ -1304,6 +1308,9 @@
                         (logior! (-> arg1 status) (draw-control-status close-to-screen))
                         (logclear! (-> arg1 status) (draw-control-status close-to-screen))
                         )
+                    ;; og:preserve-this coop: only seek the shadow in the first view that sees it.
+                    (if (= (-> *coop* views) 2)
+                        (calc-vu1-lights s4-0 arg1 (not drawn-in-first-view?)))
                     (logior! (-> arg1 status) (draw-control-status on-screen))
                     (if (logtest? (-> arg1 status) (draw-control-status no-draw-bounds no-draw-bounds2))
                         (return #f)
@@ -1317,7 +1324,7 @@
                               (if (and (zero? (logand (ash 1 eff-i) (-> arg1 effect-mask)))
                                        (logtest? (effect-bits cross-fade) (-> arg1 mgeo effect eff-i effect-bits)))
                                   (false! (-> *pc-settings* force-envmap?)))))
-                          (foreground-draw arg1 arg3 f30-0)
+                          (foreground-draw arg1 arg3 f30-0 drawn-in-first-view?) ;; og:preserve-this coop
                           )
                         )
                     )
@@ -1369,7 +1376,8 @@
 (defun dma-add-process-drawable-hud ((arg0 process-drawable) (arg1 draw-control) (arg2 float) (arg3 dma-buffer))
   "Special version of dma-add-process-drawable for drawing hud foreground objects"
   (local-vars (a3-4 uint128))
-  (logclear! (-> arg1 status) (draw-control-status on-screen))
+  ;; og:preserve-this coop
+  (if (zero? *coop-player*) (logclear! (-> arg1 status) (draw-control-status on-screen)))
   (when (not (logtest? (-> arg1 status) (draw-control-status no-draw no-draw-temp uninited)))
     ;; og:preserve-this
     (let ((v1-6 (-> (scratchpad-object foreground-work) lights))
@@ -1857,6 +1865,12 @@
   (none)
   )
 
+;; og:preserve-this coop: bucket586 in the enum is the final MARK, outside both groups.
+(defconstant COOP_VIEW_BUCKETS 586)
+(define-extern coop-split-frame? (function symbol))
+(define-extern coop-end-view-buckets (function none))
+(define-extern coop-finish-player2-view (function none))
+
 ;; WARN: Return type mismatch display vs none.
 (defun display-frame-start ((arg0 display) (arg1 int) (arg2 float))
   "Advance clocks, poll pads/mouse, set up buckets."
@@ -1926,7 +1940,10 @@
       (debug-reset-buffers)
       (clear! *simple-sprite-system*)
       )
-    (set! (-> s5-1 bucket-group) (dma-buffer-add-buckets (-> s5-1 calc-buf) 586))
+    ;; og:preserve-this coop: keep the progress menu's capture and restore countdown full screen.
+    (set! (-> *coop* views) (if (and (coop-active?) (coop-split-frame?)) 2 1))
+    (set! (-> s5-1 bucket-group)
+          (dma-buffer-add-buckets (-> s5-1 calc-buf) (* COOP_VIEW_BUCKETS (-> *coop* views))))
     )
   (service-cpads)
   (service-mouse)
@@ -1961,6 +1978,10 @@
               (set! (-> pp clock) (-> arg0 real-clock))
               )
           (upload-textures *texture-pool*)
+          ;; og:preserve-this coop: issue uploads in VRAM order, with the same clock.
+          (if (= (-> *coop* views) 2)
+              (coop-finish-player2-view)
+              )
           (set! (-> pp clock) s3-1)
           )
         (if (-> *texture-pool* update-flag)
@@ -2097,38 +2118,7 @@
           (display-file-info)
           )
         )
-      (let ((s3-9 6)
-            (s2-8 583)
-            )
-        (while (>= s2-8 s3-9)
-          (default-end-buffer
-            (the-as bucket-id s3-9)
-            (new 'static 'gs-zbuf :zbp #x130 :psm (gs-psm ct24))
-            (new 'static 'gs-test :zte #x1 :ztst (gs-ztest greater-equal))
-            )
-          (+! s3-9 1)
-          )
-        )
-      (default-init-buffer
-        (bucket-id debug-no-zbuf1)
-        (new 'static 'gs-zbuf :zbp #x130 :psm (gs-psm ct24) :zmsk #x1)
-        (new 'static 'gs-test :zte #x1 :ztst (gs-ztest always))
-        )
-      (default-init-buffer
-        (bucket-id debug-no-zbuf2)
-        (new 'static 'gs-zbuf :zbp #x130 :psm (gs-psm ct24) :zmsk #x1)
-        (new 'static 'gs-test :zte #x1 :ztst (gs-ztest always))
-        )
-      (default-init-buffer
-        (bucket-id tex-hud-pris2)
-        (new 'static 'gs-zbuf :zbp #x130 :psm (gs-psm ct24) :zmsk #x1)
-        (new 'static 'gs-test :zte #x1 :ztst (gs-ztest always))
-        )
-      (default-init-buffer
-        (bucket-id hfrag)
-        (new 'static 'gs-zbuf :zbp #x130 :psm (gs-psm ct24))
-        (new 'static 'gs-test :zte #x1 :ztst (gs-ztest always))
-        )
+      (coop-end-view-buckets) ;; og:preserve-this coop
       (*post-draw-hook* (-> arg0 frames (-> arg0 on-screen) calc-buf))
       (let ((v1-199 *display*)
             (a0-75 16)
@@ -2152,7 +2142,10 @@
             )
           )
         )
-      (dma-buffer-patch-buckets (the-as dma-bucket (-> s4-0 bucket-group)) 586)
+      ;; og:preserve-this coop: adjacent groups fall through. Keep profile marks local to each.
+      (dotimes (view (-> *coop* views))
+        (dma-buffer-patch-buckets (-> s4-0 bucket-group (* view COOP_VIEW_BUCKETS)) COOP_VIEW_BUCKETS)
+        )
       (let ((v1-202 *display*)
             (a0-81 16)
             )
