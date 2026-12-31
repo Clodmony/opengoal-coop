@@ -104,11 +104,12 @@
         )
   (set! (-> this y-height) (res-lump-data (-> this entity) 'height vector))
   (set! (-> this level-name) (res-lump-struct (-> this entity) 'on-notice pair))
-  ;; og:preserve-this coop: exclude single doors, including the Underport flood lock. The fortress gates that
-  ;; unload the level behind the first player count too: they would never open again for the partner.
+  ;; og:preserve-this coop: exclude single doors, including the Underport flood lock. The fortress gates and the
+  ;; drill's lift doors (on-inside) that unload the level behind the first player count too.
   (set! (-> this coop-paired?)
         (the-as symbol (and (-> this level-name)
                             (or (> (entity-actor-count (-> this entity) 'next-actor) 0)
+                                (res-lump-struct (-> this entity) 'on-inside pair)
                                 (and (= (-> this type symbol) 'fort-entry-gate)
                                      (res-lump-struct (-> this entity) 'on-deactivate pair))))))
   (set! (-> this coop-from-back?) #f)
