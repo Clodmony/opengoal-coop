@@ -423,6 +423,8 @@ def test_rumble(pads):
     pads[1].button("cross", True)
     time.sleep(0.25)
     pads[1].button("cross", False)
+    # the game takes a pound only once the jump rises slower than 6.5 m/s, about 0.22 s after it starts; it lands at 0.65 s
+    time.sleep(0.15)
     pads[1].button("square", True)
     time.sleep(0.2)
     pads[1].button("square", False)
