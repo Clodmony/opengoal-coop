@@ -25,7 +25,10 @@ The decisions for Jak 1 and 2 (`HANDOFF-JAK2.md`) are the default. For Jak 3, 20
 
 ## In work
 
-- Nothing open. #268 (second player) and #270 (two views) are merged; the owner agreed on 2026-12-31.
+- Merged: #268 (second player) and #270 (two views).
+- #261, death, respawn and distance limit (`j3-respawn`).
+- #264, only player 2's HUD (`j3-hud`, by Codex: compiled and tested by the coordinator). Menu and saves come after it.
+- Before the shared renderer files go into `jak1-coop`, Jak 1's tests must run on them; that was not done.
 
 ## Next
 
