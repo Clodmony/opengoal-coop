@@ -181,7 +181,8 @@ def close(task, pads):
     problems = []
     if "@C #t" not in t.ev(f'(format #t "@C ~A~%" (task-node-closed? (game-task-node {node})))'):
         problems.append(f"{node} did not close")
-    if left := running(after, task):
+    # a closed game goes on "for fun" while its player is there
+    if left := [name for name in running(after, task) if "for-fun" not in name]:
         problems.append(f"still a task manager: {', '.join(left)}")
     if not seen["settled"]:
         problems.append(f"not back in play: {describe(after)}")

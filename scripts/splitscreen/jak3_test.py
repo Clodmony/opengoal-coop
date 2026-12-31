@@ -2025,6 +2025,115 @@ def used_until(name, ok, limit):
 LIFT = "waspala-elevator-2"
 
 
+def walk_to(pad, player, points, limit, drives=False):
+    """Walk, or drive with Cross held, through these points (x, z), with the camera's direction in mind. The state at the end"""
+    end, points = time.monotonic() + limit, list(points)
+    if drives:
+        pad.button("cross", True)
+    while points and time.monotonic() < end:
+        s = state()
+        if player in s:
+            x, _, z, cx, cz = s[player][1]
+            gx, gz, fx, fz = points[0][0] - x, points[0][1] - z, x - cx, z - cz
+            if math.hypot(gx, gz) < (8 if drives else 3):
+                points.pop(0)
+                continue
+            n = math.hypot(gx, gz) * (math.hypot(fx, fz) or 1)
+            ahead, right = (gx * fx + gz * fz) / n, (gz * fx - gx * fz) / n
+            pad.stick("l", max(-1, min(1, right * 1.5)) if drives else right, 0 if drives else ahead)
+        time.sleep(0.05)
+    pad.neutral()
+    return state()
+
+
+def test_borders(pads):
+    """Player 2 goes ahead into a district player 1 is still far from: it is there. Where it is not, they come back beside
+    player 1 without a death."""
+    def shown(level):
+        return "@S active" in ev(f"""(format #t "@S ~A~%" (level-status? *level* '{level} #f))""")
+
+    def put(player, x, y, z):
+        ev(f"(begin (move-to-point! (-> (coop-player-target {player - 1}) control) (new 'static 'vector :x (meters {x}) :y (meters {y}) :z (meters {z}) :w 1.0)) 0)")
+
+    def who(player):
+        """(process, health)"""
+        m = re.search(r"@W (\d+) (\S+)", ev(f'(let ((p (coop-player-target {player - 1}))) (if p (format #t "@W ~D ~f~%" (-> p pid) (-> p fact health))))'))
+        return m and m.groups()
+
+    def back(what, a, seat=False):
+        """Player 2 is a new process beside player 1, or in their car, as healthy as before: they never died"""
+        end, dead, s = time.monotonic() + 12, False, state()
+        while time.monotonic() < end:
+            s, now = state(), who(2)
+            dead = dead or s.get(2, ("",))[0] == "target-death"
+            if now and now[0] != a[0] and (aboard(0, ["driver", "passenger"]) == ["driver", "passenger"] if seat else 0.5 < apart(s) < 4):
+                break
+            time.sleep(0.1)
+        now, s = who(2), state()
+        check(what, not dead and now and now[0] != a[0] and now[1] == a[1] and 0 <= apart(s) < 6, f"({apart(s):.1f} m apart, {a} -> {now}, died: {dead}, {[s[i][0] for i in sorted(s)]})")
+
+    def hide(level):
+        """As if player 2 had come there on another way"""
+        ev(f"(begin (set! *coop-ahead* #f) (want-display-level *load-state* '{level} #f) 0)")
+
+    # the street from the farms to the industrial district; the plane that shows it is at (1016, 344), its ground begins at z 385
+    street = (1030, 345), (1060, 335), (1092, 345), (1095, 380), (1095, 425)
+    both("ctysluma-bbush-2")
+    put(1, 1000, 8, 330)
+    put(2, 1000, 8, 334)
+    time.sleep(1.5)
+    check("city: the next district is not there yet", not shown("ctyindb"))
+    a = who(2)
+    s = walk_to(pads[1], 2, street, 45)
+    check("city: player 2 walks into the next district", shown("ctyindb") and who(2) == a and s[2][1][1] > 4 and s[2][1][2] > 415 and apart(s) > 100,
+          f"({apart(s):.0f} m apart, {s.get(2)}, {a} -> {who(2)})")
+    walk_to(pads[0], 1, ((1030, 345), (1000, 330)), 20)
+    time.sleep(1)
+    s = state()
+    check("city: player 1 crosses the plane and turns back, the district stays", shown("ctyindb") and who(2) == a and s[2][1][1] > 4, f"({s.get(2)})")
+    hide("ctyindb")
+    back("city: without the district player 2 comes back", a)
+    both("ctysluma-bbush-2")
+    put(1, 1000, 8, 330)
+    put(2, 1095, 8, 375)
+    time.sleep(1)
+    hide("ctyindb")
+    no_cars()
+    park("h-car-a", side=0, ahead=5)
+    time.sleep(1)
+    ride(1)
+    time.sleep(2)
+    a = who(2)
+    put(2, 1095, 8, 400)
+    back("city: player 1 drives, player 2 comes back into the free seat", a, seat=True)
+    both("ctysluma-bbush-2")
+    put(1, 1095, 8, 375)
+    time.sleep(1)
+    hide("ctyindb")
+    a = who(1)
+    put(1, 1095, 8, 400)
+    time.sleep(0.5)
+    seen, end = set(), time.monotonic() + 6
+    while time.monotonic() < end:
+        seen.add(state().get(1, ("",))[0])
+        time.sleep(0.1)
+    check("player 1 falls out of the city: dies as before", "target-death" in seen, seen)
+    # Spargus: the plane at (2072, -326), the ground of the other half begins at x 1995
+    both("wascitya-bbush-wasa-5")
+    put(1, 2112, 27, -290)
+    put(2, 2112, 27, -300)
+    time.sleep(1.5)
+    a = who(2)
+    check("Spargus: the other half is not there yet", not shown("wascityb"))
+    s = walk_to(pads[1], 2, ((2095, -335), (2065, -343), (2040, -346), (2010, -345), (1990, -335), (1978, -310)), 45)
+    check("Spargus: player 2 walks into the other half", shown("wascityb") and who(2) == a and s[2][1][0] < 1985 and apart(s) > 100, f"({apart(s):.0f} m apart, {s.get(2)})")
+    a = who(2)
+    kill(2, "endlessfall")
+    time.sleep(0.3)
+    check("a real pit still kills player 2", state().get(2, ("",))[0] == "target-death", state().get(2))
+    standing(8, 1, 2)
+
+
 def test_use(pads):
     """Player 2 uses the world with their own controller: the palace lift, a totem, the train to the city."""
     # alone on the lift: the other is far away and stays free, also when co-op ends on the way

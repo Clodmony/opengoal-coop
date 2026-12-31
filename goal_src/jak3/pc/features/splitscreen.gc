@@ -335,7 +335,21 @@
 (define *coop-hold* (new 'static 'coop-hold-info :scene? #f :moved? #f :solo -1))
 (set! (-> *coop-hold* player) (the-as handle #f))
 
-(define-extern coop-locked-turret? (function target symbol)) ;; og:preserve-this coop
+(defun coop-locked-turret? ((tgt target))
+  "Does tgt sit in a gun the mission does not let them leave? The guns in the forest have a place for each, and an exit."
+  (let ((mode (if (-> tgt state) (-> tgt state name) #f)))
+    (and (or (= mode 'target-turret-get-on) (= mode 'target-turret-stance) (= mode 'target-turret-stance-fire))
+         (nonzero? (-> tgt turret))
+         (let ((gun (handle->process (-> (the-as pilot-info (-> tgt turret)) vehicle)))) ;; as in coop-player-for-process
+           (and gun (case (-> gun type symbol)
+                      (('scorpion-gun-manager 'bt-gun-manager 'wascity-turret) #t)
+                      (else #f)
+                      )
+                )
+           )
+         )
+    )
+  )
 
 (defun coop-in-solo? ((tgt target))
   "Mech, tube, Daxter, a vehicle without a second one or a seat for the partner, a leaper the mission does not let its rider leave,
@@ -355,22 +369,6 @@
              )
            )
       )
-  )
-
-(defun coop-locked-turret? ((tgt target))
-  "Does tgt sit in a gun the mission does not let them leave? The guns in the forest have a place for each, and an exit."
-  (let ((mode (if (-> tgt state) (-> tgt state name) #f)))
-    (and (or (= mode 'target-turret-get-on) (= mode 'target-turret-stance) (= mode 'target-turret-stance-fire))
-         (nonzero? (-> tgt turret))
-         (let ((gun (handle->process (-> (the-as pilot-info (-> tgt turret)) vehicle)))) ;; as in coop-player-for-process
-           (and gun (case (-> gun type symbol)
-                      (('scorpion-gun-manager 'bt-gun-manager 'wascity-turret) #t)
-                      (else #f)
-                      )
-                )
-           )
-         )
-    )
   )
 
 (defun coop-solo-player ()
@@ -952,6 +950,22 @@
       )
     )
   (none)
+  )
+
+(defun coop-fell-out? ((tgt target))
+  "Has player 2 fallen out of the city, where a district is not there yet because player 1 is far from it? The leash brings them back
+   beside player 1 instead of a death. Pits have ground of their own that kills."
+  (let ((p1 (coop-player-target 0)))
+    (when (and (coop-active?) (= tgt (coop-player-target 1)) p1 (not (focus-test? p1 dead teleporting grabbed)) (-> tgt current-level)
+               (case (-> tgt current-level info taskname)
+                 (('city 'wascity) #t)
+                 (else #f)
+                 )
+               )
+      (set! (-> *coop-hold* moved?) #t)
+      #t
+      )
+    )
   )
 
 (define-extern coop-left-held? (function symbol))
@@ -1692,8 +1706,77 @@
   #f
   )
 
+;; The next district is loaded early on the way to it and shown when the camera crosses a second plane. Player 2 may be 150 m
+;; ahead of player 1, on ground that is loaded but not there yet: their own camera shows it.
+(define *coop-region-camera* (new 'global 'vector))
+(define *coop-region-camera?* #f) ;; the sweep of player 2's camera is running
+(define *coop-ahead* (the-as symbol #f)) ;; the district player 2 is in or near, shown until they are back
+
+(defun coop-loaded-district ((name symbol))
+  "The place of a loaded level in the list of wanted ones, or -1. Whatever is not loaded for player 1 stays away: it could need the
+   memory of a level they are in."
+  (dotimes (i 10)
+    (when (= (-> *load-state* want i name) name)
+      (case (level-status? *level* name #f)
+        (('loaded 'alive 'active) (return i))
+        )
+      )
+    )
+  -1
+  )
+
+(defun-recursive coop-region-ahead symbol ((script object))
+  "Player 2's camera crosses a plane: of its script only (want-display 'level 'display), and with #f, that level may go again."
+  (when (and (pair? script) (not (null? script)))
+    (cond
+      ((= (car script) 'want-display)
+       (let ((name (the-as symbol (car (cdr (car (cdr script))))))
+             (mode (car (cdr (cdr script))))
+             )
+         (cond
+           ((not (pair? mode))
+            (if (= name *coop-ahead*) (set! *coop-ahead* #f))
+            )
+           ((and (= (car (cdr mode)) 'display) (>= (coop-loaded-district name) 0))
+            (set! *coop-ahead* name)
+            )
+           )
+         )
+       )
+      (else
+        (while (and (pair? script) (not (null? script)))
+          (coop-region-ahead (car script))
+          (set! script (cdr script))
+          )
+        )
+      )
+    )
+  #f
+  )
+
+(defun coop-show-ahead ()
+  "After both sweeps: player 1's camera may just have hidden the district player 2 is in."
+  (when *coop-ahead*
+    (let ((i (coop-loaded-district *coop-ahead*)))
+      (cond
+        ((< i 0)
+         (set! *coop-ahead* #f)
+         )
+        ((not (-> *load-state* want i display?))
+         (want-display-level *load-state* *coop-ahead* 'display)
+         )
+        )
+      )
+    )
+  (none)
+  )
+
 (defun coop-region-script ((script pair) (exit-region region))
   "Only the last player leaving a volume runs its exit. A plane has no inside. A player in a section for one runs everything."
+  (when *coop-region-camera?*
+    (coop-region-ahead script)
+    (return (the-as pair #f))
+    )
   (when (and (coop-active?) script (or exit-region (= *coop-player* 1)) (< (-> *coop-hold* solo) 0))
     (cond
       ((coop-region-shared? script)
@@ -1718,6 +1801,7 @@
     (cond
       ((or (not p2) (focus-test? p2 dead teleporting) *scene-player* (movie?) (>= (-> *coop-hold* solo) 0))
        (set! *coop-region-pid* -1)
+       (set! *coop-ahead* #f)
        )
       (else
         (let ((prev (coop-switch-context 1))
@@ -1726,10 +1810,18 @@
           (vector-copy! now (-> p2 control trans))
           (when (!= *coop-region-pid* (-> p2 pid))
             (vector-copy! *coop-region-pos* now)
+            (vector-copy! *coop-region-camera* (camera-pos))
             (set! *coop-region-pid* (-> p2 pid))
+            (set! *coop-ahead* #f)
             )
           (region-tree-execute 'target *coop-region-pos* now)
           (vector-copy! *coop-region-pos* now)
+          (vector-copy! now (camera-pos))
+          (set! *coop-region-camera?* #t)
+          (region-tree-execute 'camera *coop-region-camera* now)
+          (set! *coop-region-camera?* #f)
+          (vector-copy! *coop-region-camera* now)
+          (coop-show-ahead)
           (coop-switch-context prev)
           )
         )

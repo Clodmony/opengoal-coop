@@ -74,6 +74,7 @@
 (declare-type external-art-buffer basic)
 (define-extern *coop-continue* continue-point) ;; target-init's mark for a player who appears beside the other one
 (define-extern coop-dies-alone? (function process symbol object))
+(define-extern coop-fell-out? (function target symbol))
 (define-extern coop-respawn (function process none))
 (define-extern coop-first-restart? (function symbol))
 (define-extern coop-least-ammo (function int none))
