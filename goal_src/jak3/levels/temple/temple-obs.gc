@@ -456,7 +456,7 @@
     )
   :trans (behavior ()
     (task-manager-lightjak-training-method-32 self (text-id text-05f6))
-    (if (and *target* (focus-test? *target* light))
+    (if (coop-either? tgt (focus-test? tgt light)) ;; og:preserve-this coop
         (send-event self 'complete)
         )
     (call-parent-state-handler trans)

@@ -1060,7 +1060,7 @@
     )
   :trans (behavior ()
     (let ((s5-0 (new 'static 'vector :x 9527214.0 :y 196812.8 :z -1693368.4 :w 1.0)))
-      (when (< (vector-vector-distance s5-0 (target-pos 0)) 12288.0)
+      (when (< (vector-vector-distance s5-0 (coop-pos-near s5-0)) 12288.0) ;; og:preserve-this coop
         (send-event (handle->process (-> self arrow-h)) 'leave)
         (go-virtual complete)
         )

@@ -1023,24 +1023,10 @@
   )
 
 (defmethod check-pickup ((this deschase-artifact))
-  (let ((v1-0 *target*)
-        (s5-0 (new 'stack-no-clear 'vector))
-        )
-    (when v1-0
-      (vector-copy! s5-0 (-> v1-0 control trans))
-      (set! (-> s5-0 w) 4096.0)
-      (when (focus-test? v1-0 pilot)
-        (let ((a1-4 (the-as process-focusable (handle->process (-> v1-0 pilot vehicle)))))
-          (vector-copy! s5-0 (-> a1-4 root root-prim prim-core world-sphere))
-          )
-        )
-      (let ((f0-1 (vector-vector-distance-squared (-> this root trans) s5-0)))
-        (when (>= (square (+ 12288.0 (-> s5-0 w))) f0-1)
-          (sound-play "artifact-pickup")
-          (deactivate this)
-          )
-        )
-      )
+  ;; og:preserve-this coop
+  (when (coop-either? tgt (coop-mission-pickup? tgt (-> this root trans)))
+    (sound-play "artifact-pickup")
+    (deactivate this)
     )
   0
   (none)
@@ -1715,8 +1701,8 @@
     (suspend)
     (set-time! (-> self state-time))
     (until #f
-      (if (or (and *target* (focus-test? *target* pilot-riding))
-              (or (< 204800.0 (vector-vector-distance (target-pos 0) *stronghold-player-goto-point*))
+      (if (or (coop-either? tgt (focus-test? tgt pilot-riding)) ;; og:preserve-this coop
+              (or (< 204800.0 (vector-vector-distance (coop-pos-near *stronghold-player-goto-point*) *stronghold-player-goto-point*)) ;; og:preserve-this coop
                   (time-elapsed? (-> self state-time) (seconds 10))
                   )
               )
@@ -1815,7 +1801,10 @@
                           (add-icon! *minimap* (the-as process-focusable s5-4) (the-as uint 12) (the-as int #f) (the-as vector #t) 0)
                           )
                     )
-                (let ((f30-1 (vector-vector-distance (target-pos 0) (-> (the-as process-focusable s5-4) root trans))))
+                ;; og:preserve-this coop
+                (let* ((pos (-> (the-as process-focusable s5-4) root trans))
+                       (f30-1 (vector-vector-distance (coop-pos-near pos) pos))
+                       )
                   (if (< (-> self max-dist) f30-1)
                       (send-event self 'fail)
                       )

@@ -306,25 +306,11 @@
   )
 
 (defmethod check-pickup ((this beam-generator))
-  (let ((v1-0 *target*)
-        (s5-0 (new 'stack-no-clear 'vector))
-        )
-    (when v1-0
-      (vector-copy! s5-0 (-> v1-0 control trans))
-      (set! (-> s5-0 w) 4096.0)
-      (when (focus-test? v1-0 pilot)
-        (let ((a1-4 (the-as process-focusable (handle->process (-> v1-0 pilot vehicle)))))
-          (vector-copy! s5-0 (-> a1-4 root root-prim prim-core world-sphere))
-          )
-        )
-      (let ((f0-1 (vector-vector-distance-squared (-> this root trans) s5-0)))
-        (when (>= (square (+ 12288.0 (-> s5-0 w))) f0-1)
-          (talker-spawn-func (-> *talker-speech* 128) *entity-pool* (target-pos 0) (the-as region #f))
-          (send-event (handle->process (-> this arrow)) 'die)
-          (go (method-of-object this die))
-          )
-        )
-      )
+  ;; og:preserve-this coop
+  (when (coop-either? tgt (coop-mission-pickup? tgt (-> this root trans)))
+    (talker-spawn-func (-> *talker-speech* 128) *entity-pool* (target-pos 0) (the-as region #f))
+    (send-event (handle->process (-> this arrow)) 'die)
+    (go (method-of-object this die))
     )
   0
   (none)
@@ -709,9 +695,12 @@
        (spawn-beam-generator self (-> *desjump-vehicle-path* 0 (+ (length (-> *desjump-vehicle-path* 0)) -1) pos))
        )
       (else
-        (if (and *target* (nonzero? (-> *target* pilot)))
-            (send-event (handle->process (-> *target* pilot vehicle)) 'scale-max-hit-points 2.7)
-            )
+        ;; og:preserve-this coop: apply the boost once, even with a passenger.
+        (let ((pilot (if (coop-active?) (coop-mission-pilot) *target*)))
+          (if (and pilot (nonzero? (-> pilot pilot)))
+              (send-event (handle->process (-> pilot pilot vehicle)) 'scale-max-hit-points 2.7)
+              )
+          )
         (let ((gp-1 (the-as entity-actor (entity-by-name "wascity-airlock-5"))))
           (when gp-1
             (vector-z-quaternion! (-> self plane) (-> gp-1 quat))

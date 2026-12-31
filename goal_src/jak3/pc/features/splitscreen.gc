@@ -1778,3 +1778,98 @@
     )
   (none)
   )
+
+;;;;;;;;;;;;;;;;;;;;;;;;
+;; og:preserve-this coop: shared mission goals
+;;;;;;;;;;;;;;;;;;;;;;;;
+
+(defun coop-pos-near ((pos vector))
+  "The nearer live player's position. Keep target-pos's fallback during a restart."
+  (when (coop-active?)
+    (let ((tgt (coop-nearer-street-target pos (coop-street-target 0) (coop-street-target 1))))
+      (if tgt (return (-> tgt control trans)))
+      )
+    )
+  (target-pos 0)
+  )
+
+(defun coop-pos-near-xz ((pos vector))
+  "Compare in the plane of the goal, even when the players fly at different heights."
+  (when (coop-active?)
+    (let ((p1 (coop-street-target 0))
+          (p2 (coop-street-target 1))
+          )
+      (when (and p2 (or (not p1)
+                        (< (vector-vector-xz-distance-squared pos (-> p2 control trans))
+                           (vector-vector-xz-distance-squared pos (-> p1 control trans)))
+                        ))
+        (return (-> p2 control trans))
+        )
+      (if p1 (return (-> p1 control trans)))
+      )
+    )
+  (target-pos 0)
+  )
+
+(defmacro coop-either? (tgt test)
+  "A side-effect-free test on a player. Bind tgt explicitly so mission globals never change."
+  `(or (let ((,tgt (if (coop-active?) (coop-street-target 0) *target*)))
+         (and ,tgt ,test)
+         )
+       (and (coop-active?)
+            (let ((,tgt (coop-street-target 1)))
+              (and ,tgt ,test)
+              )
+            )
+       )
+  )
+
+(defun coop-mission-pilot ()
+  "A pilot with a current vehicle. Before the first ride pilot is zero."
+  (the-as target (coop-either? tgt (and (focus-test? tgt pilot) (coop-camera-vehicle tgt) tgt)))
+  )
+
+;; The vehicle type and flags are level code. Read them at the call site.
+(defmacro coop-hover-transition? ()
+  `(coop-either? tgt
+     (and (focus-test? tgt pilot)
+          (let ((veh (as-type (coop-camera-vehicle tgt) vehicle)))
+            (and veh (logtest? (vehicle-flag flight-level-transition) (-> veh v-flags)))
+            )
+          )
+     )
+  )
+
+(defun coop-mission-pickup? ((tgt target) (pos vector))
+  "The beam generator and the stolen artifact use a 3 m pickup, plus the player or car radius."
+  (if (focus-test? tgt pilot)
+      (let ((veh (as-type (coop-camera-vehicle tgt) process-focusable)))
+        (and veh
+             (let ((bounds (-> veh root root-prim prim-core world-sphere)))
+               (>= (square (+ (meters 3) (-> bounds w))) (vector-vector-distance-squared pos bounds))
+               )
+             )
+        )
+      (>= (square (meters 4)) (vector-vector-distance-squared pos (-> tgt control trans)))
+      )
+  )
+
+(defmacro coop-ridden-car (kind)
+  "Find the requested model even if the first player drives a different one."
+  `(the-as process-focusable
+     (coop-either? rider (and (focus-test? rider pilot-riding) (as-type (coop-camera-vehicle rider) ,kind)))
+     )
+  )
+
+(defun coop-ride-driver ((ride handle))
+  "Either driver for a new task, then only the driver of its assigned car. Solo asks for any ride."
+  (the-as target
+    (coop-either? tgt
+      (and (focus-test? tgt pilot-riding)
+           (or (not (coop-active?))
+               (and (coop-camera-vehicle tgt) (not (-> tgt pilot passenger?))
+                    (or (= ride #f) (= (-> tgt pilot vehicle) ride))))
+           tgt)
+      )
+    )
+  )
