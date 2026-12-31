@@ -1213,6 +1213,13 @@
 ;; second view
 ;;;;;;;;;;;;;;;;;;;;;;;;
 
+(defun coop-scene-plays? ()
+  "Is a scene's animation on? (movie?) is false again during the credits, while the last scene goes on behind them."
+  (let ((scene (if *scene-player* (ppointer->process *scene-player*))))
+    (and scene (-> scene next-state) (= (-> scene next-state name) 'play-anim))
+    )
+  )
+
 (defun coop-want-split? ()
   "Should the next frame show two views? Menus and cutscenes use one full-screen view of player 1."
   (if (and (coop-active?)
@@ -1220,6 +1227,7 @@
            (handle->process (-> *coop-context-p2* combiner-handle))
            (= *master-mode* 'game)
            (not (movie?))
+           (not (coop-scene-plays?))
            (not *progress-process*)
            )
       #t
@@ -1411,16 +1419,17 @@
   )
 
 (defun coop-draw-hud ((this hud))
-  "Draw a hud piece into its player's view. Player 2 has none on a frame with one view."
-  (cond
-    ((zero? *coop-player*)
-     (draw this)
-     )
-    ((= (-> *coop* views) 2)
-     (let ((frame (-> *display* frames (-> *display* on-screen))))
-       (with-coop-player2-group frame (draw this))
-       )
-     )
+  "Draw a hud piece into its player's view. Player 2 has none on a frame with one view. A boss's health bar runs with the
+   player it attacks: it is for both, or it would jump from view to view. A minigame's is for the one who plays."
+  (let ((both? (and (coop-active?) (coop-pinned? this) (not (-> *coop-pin* view?)))))
+    (if (or (zero? *coop-player*) both?)
+        (draw this)
+        )
+    (when (and (= (-> *coop* views) 2) (or (= *coop-player* 1) both?))
+      (let ((frame (-> *display* frames (-> *display* on-screen))))
+        (with-coop-player2-group frame (draw this))
+        )
+      )
     )
   (none)
   )

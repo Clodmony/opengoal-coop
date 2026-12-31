@@ -1914,6 +1914,97 @@ def test_bosses(pads):
     ev(f"(let ((b {find('whack-a-metal')})) (if b (deactivate b)) (send-event (coop-player-target 1) 'end-mode) 0)")
 
 
+def test_finale(pads):
+    """The final boss with two players: his health in both views, a stage ends while one is dead, both die, the end and its scene."""
+    from PIL import Image
+    import jak2_missions as m
+    kor = '(the-as metalkor (process-by-name "metalkor-1" *active-pool*))'
+    scene = "(if *scene-player* (ppointer->process *scene-player*))"
+
+    def boss():
+        """(state, stage)"""
+        g = re.search(r"@K (\S+) (\d)", ev(f'(let ((b {kor})) (if (and b (-> b next-state)) (format #t "@K ~A ~D~%" (-> b next-state name) (-> b stage))) 0)'))
+        return (g[1], int(g[2])) if g else ("gone", 0)
+
+    def until(what, limit):
+        """(boss, status) as soon as what(boss, status) is true, or after `limit` seconds"""
+        end = time.monotonic() + limit
+        while True:
+            b, s = boss(), m.status()
+            if what(b, s) or time.monotonic() > end:
+                return b, s
+            time.sleep(0.2)
+
+    def last_hit(player):
+        """This player's hit ends the stage: the boss's health is lowered, the rest is his own code."""
+        m.protect()
+        ev(f"""(let ((b {kor}) (e (new 'stack-no-clear 'event-message-block))) (set! (-> b stage-hit-points) 0.004)
+          (set! (-> e from) (process->ppointer (coop-player-target {player - 1}))) (set! (-> e num-params) 2) (set! (-> e message) 'attack)
+          (set! (-> e param 0) (the-as uint #f)) (set! (-> e param 1) (the-as uint (static-attack-info ((id (new-attack-id)) (damage 2.0)))))
+          (send-event-function b e) 0)""")
+
+    def bars():
+        """Is his health bar in the left and in the right view?"""
+        im = Image.open(shot(f"{RUN}/finale.png")).convert("RGB").resize((1920, 1080))
+        return [max(c := im.getpixel((x, 965))) > 200 and min(c) < 60 for x in (625, 1587)]
+
+    m.start("nest-boss")
+    until(lambda b, s: "@#t" in ev(f'(format #t "@~A~%" (if (and {kor} (= (handle->process (-> *coop-pin* proc)) {kor})) #t #f))'), 10)
+    time.sleep(0.5)
+    got = bars()
+    check("final boss: his health is in both views", got == [True, True], got)
+    last_hit(1)
+    b, _ = until(lambda b, s: b == ("hang-shoot-n-launch", 2), 10)
+    check("final boss: player 1 ends the first stage", b == ("hang-shoot-n-launch", 2), b)
+    m.protect()
+    kill(1, "generic")
+    time.sleep(1.2)
+    last_hit(2)
+    until(lambda b, s: s["movie"], 8)
+    b, s = until(lambda b, s: b == ("chase-target", 3) and m.ready(s), 15)
+    check("final boss: player 2 ends the second stage while player 1 is dead: both are in the third", b == ("chase-target", 3) and m.ready(s),
+          (b, m.describe(s)))
+    kill(1, "generic")
+    time.sleep(0.8)
+    kill(2, "generic")
+    time.sleep(3)
+    b, now = until(lambda b, s: b[1] == 1 and m.ready(s), 15)
+    check("final boss: both die, one restart with the first stage", b[1] == 1 and m.ready(now) and now["deaths"] == s["deaths"] + 1,
+          (b, now["deaths"] - s["deaths"], m.describe(now)))
+
+    last_hit(1)
+    until(lambda b, s: b == ("hang-shoot-n-launch", 2), 10)
+    last_hit(2)
+    until(lambda b, s: b == ("chase-target", 3) and m.ready(s), 15)
+    m.protect()
+    kill(1, "generic")
+    time.sleep(1.2)
+    last_hit(2)
+    time.sleep(5)
+    b, s = boss(), m.status()
+    cams = re.findall(r"@(cam-\S+)", ev("""(begin (dotimes (i 2) (let ((c (coop-player-camera i))) (if (and c (-> c slave)) (format #t "@~A " (-> c slave 0 next-state name))))) 0)"""))
+    check("final boss: his end holds both and shows itself to both, also to player 1 who was dead at the last hit", b == ("last-gasp", 4)
+          and [p["state"] for p in s["players"].values()] == ["target-grab"] * 2 and cams == ["cam-circular"] * 2, (b, m.describe(s), cams))
+    b, s = until(lambda b, s: s["movie"], 25)
+    check("final boss: the ending starts and the story is closed", s["movie"] and s["views"] == 1
+          and "@#t" in ev('(format #t "@~A~%" (task-node-closed? (game-task-node nest-boss-resolution)))'), (b, m.describe(s)))
+    # the credits, which are five minutes from here, take these two settings away while the scene goes on
+    until(lambda b, s: "play-anim" in ev(f'(let ((p {scene})) (format #t "@~A~%" (if (and p (-> p next-state)) (-> p next-state name) #f)))'), 15)
+    time.sleep(1)
+    ev(f"""(begin (remove-setting *setting-control* {scene} 'movie) (remove-setting *setting-control* {scene} 'process-mask)
+      (apply-settings *setting-control*) 0)""")
+    time.sleep(1)
+    s = m.status()
+    check("the credits have the whole picture", not s["movie"] and s["views"] == 1, (s["movie"], s["views"]))
+    end = time.monotonic() + 40
+    while not m.ready(s := m.status()) and time.monotonic() < end:
+        if "@#t" in ev('(format #t "@~A~%" (if *scene-player* #t #f))'):
+            press(pads[1], "triangle")
+        time.sleep(1)
+    port = ev('(format #t "@~S~%" (-> *game-info* current-continue name))')
+    check("after the ending both play on in the city", m.ready(s) and "ctyport-start" in port, (m.describe(s), port[:40]))
+
+
 def test_holds(pads):
     """Nobody stays held, locked out or counted twice: both deaths end in one frame, co-op starts while an object
     holds player 1 and stops during player 2's game or gun course, and the rider of a turret dies."""
