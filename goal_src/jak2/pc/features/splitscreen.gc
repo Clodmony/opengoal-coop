@@ -777,6 +777,10 @@
       )
     ;; init-target makes player 1's
     (if (and *target* (= idx 1)) (activate-hud *target*))
+    ;; a mission that listens to both players goes on listening to the new one, e.g. the hoverboard training
+    (let ((other (coop-player-target (- 1 idx))))
+      (if (and *target* other) (set! (-> *target* notify) (-> other notify)))
+      )
     (format 0 "[coop] player ~D spawned: ~A~%" (+ idx 1) *target*)
     (coop-switch-context prev)
     )
@@ -1177,6 +1181,8 @@
                                 (and (< COOP_MAX_DISTANCE (vector-vector-distance (-> p1 control trans) (-> p2 control trans)))
                                      ;; both race
                                      (not (and (coop-racing? p1) (coop-racing? p2)))
+                                     ;; og:preserve-this coop: a run on the board for points, it would be lost
+                                     (zero? (-> (the-as fact-info-target (-> p2 fact)) trick-point-duration))
                                      )
                                 )
                             )
