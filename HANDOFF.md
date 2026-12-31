@@ -11,7 +11,10 @@ This note is about Jak 1 and what both games share (tools, release, lessons). **
 `HANDOFF-JAK2.md` on `jak2-coop` (`git show origin/jak2-coop:HANDOFF-JAK2.md`). Rewrite the one of the
 game you worked on.
 
-Last updated 2026-12-31 (v0.2.1 beta published; two unreliable autopilot tests corrected).
+Last updated 2027-01-01 (controller list crash fixed, after v0.2.1).
+
+**In the next release, not in v0.2.1:** zoomer respawn on the pad (#287); the game thread locks to read the
+controller list (same commit as Jak 2's #291). The second **changes C++**: the next package needs new binaries.
 
 ## Upstream sync (2026-12-28, #184)
 
