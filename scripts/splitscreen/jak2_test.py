@@ -552,31 +552,33 @@ def test_passenger(pads):
 
 def test_own_cars(pads):
     """Two empty cars, one player at each: both get into their own (the carc outbids the cara for the prompt)."""
-    cars = ["(the-as vehicle (ppointer->process *coop-own-a*))", "(the-as vehicle (ppointer->process *coop-own-b*))"]
+    # by handle: a car that is gone reads as #f, its ppointer would name another process
+    cars = [f"(the-as vehicle (handle->process (-> *coop-own* {i})))" for i in (0, 1)]
+    ev("(define *coop-own* (new 'global 'array 'handle 2))")
     for kinds, order in ((("cara", "carc"), (1, 2)), (("carc", "cara"), (2, 1))):  # the cara's player presses first
         go("ctysluma-start")
-        for name, car, ahead in zip(("*coop-own-a*", "*coop-own-b*"), kinds, (0, 12)):
+        for i, car, ahead in zip((0, 1), kinds, (0, 12)):
             ev(f"""(let ((p (new 'static 'traffic-object-spawn-params)) (c (-> (coop-player-target 0) control)))
               (set! (-> p position quad) (-> c trans quad)) (+! (-> p position x) (meters 4)) (+! (-> p position y) (meters 1))
               (+! (-> p position z) (meters {ahead}))
               (quaternion-copy! (-> p rotation) (-> c quat)) (set! (-> p behavior) (the-as uint 0)) (set! (-> p id) (the-as uint 0))
-              (define {name} (process->ppointer (vehicle-spawn *traffic-manager* {car} p))) 0)""")
+              (set! (-> *coop-own* {i}) (process->handle (vehicle-spawn *traffic-manager* {car} p))) 0)""")
         time.sleep(1.5)
         for player, v in zip((1, 2), cars):  # 2 m beside their own car, on the street
-            ev(f"""(let ((c (-> (coop-player-target {player - 1}) control)) (o (new 'stack 'vector)))
+            ev(f"""(if {v} (let ((c (-> (coop-player-target {player - 1}) control)) (o (new 'stack 'vector)))
               (set-vector! o (meters -2) 0.0 0.0 1.0) (vector-matrix*! o o (-> {v} node-list data 0 bone transform))
-              (set! (-> o y) (-> c trans y)) (move-to-point! c o) 0)""")
+              (set! (-> o y) (-> c trans y)) (move-to-point! c o) 0))""")
         time.sleep(1.5)
         for player in order:
             press(pads[player - 1], "triangle")
             time.sleep(2.5)
             out = ev(f"""(let ((p (coop-player-target {player - 1}))) (format #t "@O ~D ~A~%" (if (and (focus-test? p pilot-riding)
-              (= (handle->process (-> p pilot vehicle)) (ppointer->process {'*coop-own-a*' if player == 1 else '*coop-own-b*'}))) 1 0)
+              {cars[player - 1]} (= (handle->process (-> p pilot vehicle)) {cars[player - 1]})) 1 0)
               (-> p state name)))""")
             m = re.search(r"@O (\d) (\S+)", out)
             check(f"{kinds[player - 1]} beside the partner's {kinds[2 - player]}: player {player} gets into their own",
                   m and m[1] == "1", m and m[2])
-        ev("(begin (coop-stop) (deactivate (-> *coop-own-a* 0)) (deactivate (-> *coop-own-b* 0)) 0)")
+        ev("(begin (coop-stop) (dotimes (i 2) (let ((v (handle->process (-> *coop-own* i)))) (if v (deactivate v)))) 0)")
 
 
 def test_ridedeath(pads):
