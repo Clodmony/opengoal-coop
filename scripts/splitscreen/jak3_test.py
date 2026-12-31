@@ -2409,6 +2409,125 @@ def test_mission_pickups(_pads):
     unpin()
 
 
+def test_races(pads):
+    """Grid, HUD inputs, two kinds of DNF, a single retry and both results. Shorten laps at the scoring boundary."""
+    import jak3_missions as missions
+
+    course = "desert-course-race"
+    pair = """(and (coop-race-two?) (= (-> *race-state* racer-count) 6)
+      (logtest? (-> *race-state* flags) (race-flag rf1))
+      (coop-race-driving? 0 (-> *race-state* racer-array 4 racer))
+      (coop-race-driving? 1 (-> *race-state* racer-array 5 racer))
+      (!= (-> *race-state* racer-array 4 racer) (-> *race-state* racer-array 5 racer)))"""
+
+    def expect(label, condition, timeout=6):
+        form = f'(format #t "@R~D~%" (if {condition} 1 0))'
+        end = time.monotonic() + timeout
+        while True:
+            out = ev(form, 5)
+            ok = "@R1" in out
+            if ok or time.monotonic() >= end:
+                check(label, ok, "" if ok else (out[-200:], mission()))
+                return ok
+            time.sleep(0.15)
+
+    def finish(slot, ahead):
+        ev(f"""(let* ((s *race-state*) (r (-> s racer-array {slot})))
+          (set! (-> s finished-count) {ahead}) (set! (-> r lap-count) 2)
+          (set! (-> r lap-start) (-> s race-start-time)) (end-lap r s) 0)""")
+        result = "lose" if ahead else "win"
+        return expect(f"slot {slot} finishes with {ahead} ahead, {result}",
+                      f"""(let ((rm (process-by-name "race-manager" *active-pool*)))
+                         (and rm (= (-> rm state name) '{result}) (= *coop-race-result* {slot})))""")
+
+    for task, count in (("desert-bbush-time-trial-1", 1), ("desert-bbush-rally", 5)):
+        play(task)
+        expect(f"{task} has one human entry",
+               f"(and (not (coop-race-two?)) (= (-> *race-state* racer-count) {count}))")
+
+    play("wascity-leaper-race")
+    m = until(5, lambda x: x["solo"] == "0" and x["p2"] == "held")
+    check("leaper race holds the partner", (m["solo"], m["p2"]) == ("0", "held"), m)
+
+    for n in (1, 2):
+        task = f"desert-artifact-race-{n}"
+        play(task)
+        if not expect(f"{task} has two different drivers", """(and (-> *coop-artifact* two?)
+                (coop-artifact-driver 0) (coop-artifact-driver 1)
+                (!= (-> *coop-artifact* car 0) (-> *coop-artifact* car 1)))"""):
+            continue
+        # With both cars stationary, put the door through the second without moving either vehicle.
+        # Restore all mission geometry in this one listener evaluation.
+        expect(f"{task} accepts the second driver at the door", f"""(let* ((task (the-as task-manager-desert-artifact-race {MANAGER}))
+            (p2 (coop-artifact-driver 1)) (p1 (coop-artifact-driver 0)) (d (new 'stack 'vector)) (ok #f))
+          (protect ((-> task end-pos quad) (-> task door-plane quad))
+            (vector-copy! (-> task end-pos) (-> p2 control trans))
+            (vector-! d (-> p1 control trans) (-> p2 control trans)) (vector-normalize! d 1.0)
+            (vector-copy! (-> task door-plane) d)
+            (set! (-> task door-plane w) (- (meters -9) (vector-dot d (-> p2 control trans))))
+            (set! ok (= (coop-artifact-return task) p2))) ok)""")
+        if n == 2:
+            # Move the current item to each car in turn. Only the item process may call its own die state.
+            tm = f"(the-as task-manager-desert-artifact-race {MANAGER})"
+            for idx in (1, 0):
+                if not expect("artifact spawned", f"(handle->process (-> {tm} slave))"):
+                    break
+                out = ev(f"""(let* ((task {tm}) (item (the-as was-artifact (handle->process (-> task slave))))
+                      (v (the-as process-focusable (coop-camera-vehicle (coop-artifact-driver {idx})))))
+                    (when (and item v)
+                      (vector-copy! (-> item pos) (-> v root root-prim prim-core world-sphere))
+                      (set! (-> item pos w) 1.0) (vector-copy! (-> item root trans) (-> item pos))
+                      (format #t "@C~D~%" (-> task count))) 0)""")
+                count = re.search(r"@C(\d+)", out)
+                if not count or not expect(f"player {idx + 1} gets one artifact", f"(= (-> {tm} count) {int(count[1]) + 1})"):
+                    check("shared artifact progression", False, out)
+                    break
+            kill(1, "generic")
+            expect("artifact run continues with player 2", """(and (not (coop-artifact-driver 0))
+                   (coop-artifact-driver 1) (not (coop-mission-failing?)))""")
+            time.sleep(3)
+            check("artifact run still active", mission()["manager"] == "active", mission())
+
+    play(course)
+    if not expect("six racers and two drivers", pair, 12):
+        return
+    ev("(begin (set! (-> *race-state* racer-array 5 lap-count) 1) 0)")
+    expect("different laps and positions", """(and (= (-> (coop-race-shown 0) lap-count) 0)
+        (= (-> (coop-race-shown 1) lap-count) 1)
+        (!= (-> (coop-race-shown 0) rank) (-> (coop-race-shown 1) rank)))""")
+    kill(2, "generic")
+    expect("player 2 out, player 1 races on", """(and (logtest? (-> *race-state* racer-array 5 flags) (racer-state-flags rsf2))
+           (coop-race-driving? 0 (-> *race-state* racer-array 4 racer)) (not (coop-mission-failing?)))""")
+    time.sleep(4)
+    before = missions.m.status()["players"][1]["pid"]
+    kill(1, "generic")
+    after, seen = missions.watch(40, 8, pads)
+    starts = {pid for pid in seen["pids"][1] if pid != before}
+    check("both out, restart once", seen["settled"] and len(starts) == 1 and len(seen["fails"]) == 1, (after, seen))
+    if not seen["settled"] or not expect("pair is back at the grid", pair, 12):
+        return
+    if not finish(4, 1):
+        return
+    time.sleep(1.5)
+    press(pads[1], "cross")
+    after, seen = missions.watch(35, 6, pads)
+    check("pad 2 retries", seen["settled"] and bool(seen["fails"]), seen)
+    if not seen["settled"] or not expect("two drivers after retry", pair, 12):
+        return
+    ev("""(let ((v (the-as vehicle (handle->process (-> *race-state* racer-array 4 racer)))))
+          (set! (-> v hit-points) -0.2) 0)""")
+    expect("player 1 wrecked, player 2 racing", """(and (logtest? (-> *race-state* racer-array 4 flags) (racer-state-flags rsf2))
+           (coop-race-driving? 1 (-> *race-state* racer-array 5 racer)) (not (coop-mission-failing?)))""")
+    time.sleep(5)
+    s = state()
+    check("eliminated partner travels with player 2", 0 <= gap(s) < 8 and mission()["manager"] == "active", s)
+    if finish(5, 0):
+        missions.watch(30, 3, pads)
+        time.sleep(1.7)
+        press(pads[1], "cross")
+        check("course win advances", until(12, lambda x: x["manager"] != "finished")["manager"] != "finished", mission())
+
+
 TESTS = {k[5:]: v for k, v in globals().items() if k.startswith("test_")}
 
 

@@ -26,6 +26,17 @@
 (define-extern race-turbo-pickup-spawn (function process vector turbo-pickup))
 (define-extern race-vehicle-entity-hack (function none))
 
+;; og:preserve-this coop: the source grid stays unchanged. Only race-state has a sixth slot in use.
+(define *coop-race-second* -1)
+(define *coop-race-result* -1)
+(define *coop-race-track-time* (the-as time-frame 0))
+(define *coop-race-hold* (new 'static 'coop-hold-info))
+(set! (-> *coop-race-hold* player) (the-as handle #f))
+
+(defun coop-race-two? ()
+  (and (coop-active?) (>= *coop-race-second* 0))
+  )
+
 ;; DECOMP BEGINS
 
 (defun race-find-ground ((arg0 vector) (arg1 vector))
@@ -416,6 +427,10 @@
     (dotimes (a0-1 (-> this racer-count))
       (let ((a1-3 (-> this racer-array a0-1)))
         (cond
+          ;; og:preserve-this coop: a retired car no longer holds a place ahead of a live one
+          ((and (coop-race-two?) (logtest? (-> a1-3 flags) (racer-state-flags rsf2)))
+           (set! (-> v1-0 a0-1) -1.0)
+           )
           ((logtest? (-> a1-3 flags) (racer-state-flags rsf1))
            (set! (-> v1-0 a0-1) (the float (- 1000 (-> a1-3 finish-count))))
            )
@@ -741,6 +756,12 @@
 
 ;; WARN: Return type mismatch symbol vs none.
 (defmethod deactivate-race ((this race-state))
+  ;; og:preserve-this coop
+  (when (>= *coop-race-second* 0)
+    (send-event (handle->process (-> this racer-array *coop-race-second* racer)) 'race-deactivate)
+    (coop-release-partner *coop-race-hold*)
+    (set! *coop-race-second* -1)
+    )
   (dotimes (s5-0 (-> this info racer-count))
     (let ((v1-3 (-> this racer-array s5-0)))
       (send-event (handle->process (-> v1-3 racer)) 'race-deactivate)
@@ -767,6 +788,9 @@
   (set! (-> this racer-count) (-> arg1 racer-count))
   (set! (-> this finished-count) 0)
   (set! (-> this i-player) -1)
+  ;; og:preserve-this coop
+  (set! *coop-race-second* -1)
+  (set! *coop-race-result* -1)
   (set! (-> this player-win?) #f)
   (set! (-> this new-score?) #f)
   (dotimes (v1-5 (-> arg1 racer-count))
@@ -1175,6 +1199,11 @@
      v0-0
      )
     (('begin-race)
+     ;; og:preserve-this coop
+     (when (coop-race-two?)
+       (set-time! (-> self player-on-track-time))
+       (set-time! *coop-race-track-time*)
+       )
      (send-event (ppointer->process (-> self parent)) 'fail-on-death #t)
      )
     (('win)
@@ -1247,15 +1276,103 @@
     )
   )
 
+;; og:preserve-this coop
+(defun coop-race-update ((manager race-manager))
+  "Return the player car to score, or -1 if neither can race. The race mesh assigns finish-count in crossing order."
+  (let* ((state (-> manager race-state))
+         (best -1)
+         (out -1)
+         )
+    (dotimes (i 2)
+      (let* ((idx (if (zero? i) (-> state i-player) *coop-race-second*))
+             (racer (-> state racer-array idx))
+             (car (handle->process (-> racer racer)))
+             )
+        (when (not (logtest? (-> racer flags) (racer-state-flags rsf1 rsf2)))
+          (cond
+            ((not (coop-race-driving? i (-> racer racer)))
+             (logior! (-> racer flags) (racer-state-flags rsf2))
+             )
+            ((logtest? (-> racer flags) (racer-state-flags rsf6))
+             (if (zero? i)
+                 (set-time! (-> manager player-on-track-time))
+                 (set-time! *coop-race-track-time*))
+             )
+            ((and (time-elapsed? (if (zero? i) (-> manager player-on-track-time) *coop-race-track-time*) (seconds 0.5))
+                  (logtest? (-> (the-as rigid-body-object car) flags) (rigid-body-object-flag on-flight-level)))
+             (logior! (-> racer flags) (racer-state-flags rsf2))
+             )
+            )
+          )
+        (cond
+          ((logtest? (-> racer flags) (racer-state-flags rsf2))
+           (set! out i)
+           )
+          ((or (< best 0)
+               (let ((leader (-> state racer-array best)))
+                 (if (logtest? (-> racer flags) (racer-state-flags rsf1))
+                     (or (not (logtest? (-> leader flags) (racer-state-flags rsf1)))
+                         (< (-> racer finish-count) (-> leader finish-count)))
+                     (and (not (logtest? (-> leader flags) (racer-state-flags rsf1)))
+                          (> (-> racer pos) (-> leader pos))))
+                 ))
+           (set! best idx)
+           )
+          )
+        )
+      )
+    (cond
+      ((< best 0)
+       (coop-release-partner *coop-race-hold*)
+       )
+      ((logtest? (-> state racer-array best flags) (racer-state-flags rsf1))
+       (coop-release-partner *coop-race-hold*)
+       (set! *coop-race-result* best)
+       (set! (-> state state) (race-state-enum rs8))
+       (let ((other (-> state racer-array (if (= best *coop-race-second*) (-> state i-player) *coop-race-second*))))
+         (if (not (logtest? (-> other flags) (racer-state-flags rsf1 rsf2)))
+             (send-event (handle->process (-> other racer)) 'race-finished (-> state info safe-paths)))
+         )
+       )
+      ((>= out 0)
+       (coop-race-follow *coop-race-hold* out)
+       )
+      )
+    best
+    )
+  )
+
 (defstate active (race-manager)
   :virtual #t
   :event race-manager-event-handler
   :code sleep-code
   :post (behavior ()
-    (update self)
-    (let ((s5-0 (-> self race-state racer-array (-> self race-state i-player)))
-          (gp-0 (-> self race-state))
+    ;; og:preserve-this coop: switching co-op off retires the extra car.
+    (when (and (>= *coop-race-second* 0) (not (coop-active?)))
+      (let ((state (-> self race-state))
+            (next 0))
+        (send-event (handle->process (-> state racer-array *coop-race-second* racer)) 'race-deactivate)
+        (dotimes (i (-> state racer-count))
+          (when (!= (-> state rankings i) *coop-race-second*)
+            (set! (-> state rankings next) (-> state rankings i))
+            (+! next 1)
+            )
           )
+        (set! (-> state racer-count) (-> state info racer-count))
+        (set! *coop-race-second* -1)
+        (coop-release-partner *coop-race-hold*)
+        )
+      )
+    (update self)
+    ;; og:preserve-this coop: share the original result, score and retry path
+    (let* ((gp-0 (-> self race-state))
+           (two? (coop-race-two?))
+           (idx (if (and two? (logtest? (-> gp-0 flags) (race-flag rf1)))
+                    (coop-race-update self)
+                    (-> gp-0 i-player)))
+           (s5-0 (-> gp-0 racer-array (if (< idx 0) (-> gp-0 i-player) idx)))
+           )
+      (if (< idx 0) (go-virtual fail))
       (set! (-> gp-0 target-pos) (-> s5-0 pos))
       (let ((v1-5 *game-info*))
         (set! (-> v1-5 race-position) (-> s5-0 rank))
@@ -1273,7 +1390,7 @@
             )
           )
         )
-      (when (logtest? (-> gp-0 flags) (race-flag rf1))
+      (when (and (not two?) (logtest? (-> gp-0 flags) (race-flag rf1))) ;; og:preserve-this coop
         (cond
           ((logtest? (-> s5-0 flags) (racer-state-flags rsf6))
            (set-time! (-> self player-on-track-time))
@@ -1291,10 +1408,11 @@
             )
           )
         )
-      (if (or (logtest? (-> s5-0 flags) (racer-state-flags rsf2)) (not *target*) (focus-test? *target* dead))
+      (if (and (not two?) ;; og:preserve-this coop
+               (or (logtest? (-> s5-0 flags) (racer-state-flags rsf2)) (not *target*) (focus-test? *target* dead)))
           (go-virtual fail)
           )
-      (when (logtest? (-> s5-0 flags) (racer-state-flags rsf1))
+      (when (and (>= idx 0) (logtest? (-> s5-0 flags) (racer-state-flags rsf1))) ;; og:preserve-this coop
         (when (not (logtest? (-> s5-0 flags) (racer-state-flags rsf5)))
           (logior! (-> s5-0 flags) (racer-state-flags rsf5))
           (set! (-> gp-0 new-score?) (save-score self (the-as int (- (-> s5-0 finish-time) (-> gp-0 race-start-time)))))
@@ -1346,13 +1464,13 @@
          (draw-message-retry self)
          (when (time-elapsed? (-> self state-time) (seconds 0.5))
            (cond
-             ((cpad-pressed? 0 confirm)
+             ((if (coop-active?) (coop-cpad-take? confirm) (cpad-pressed? 0 confirm)) ;; og:preserve-this coop
               (stop-speech self)
               (send-event (ppointer->process (-> self parent)) 'allow-fail #t)
               (send-event (ppointer->process (-> self parent)) 'restart)
               (sleep-code)
               )
-             ((cpad-pressed? 0 triangle)
+             ((if (coop-active?) (coop-cpad-take? triangle) (cpad-pressed? 0 triangle)) ;; og:preserve-this coop
               (stop-speech self)
               (send-event (ppointer->process (-> self parent)) 'allow-fail #t)
               (send-event (ppointer->process (-> self parent)) 'quit)
@@ -1364,7 +1482,7 @@
         (else
           (when (time-elapsed? (-> self state-time) (seconds 1.5))
             (draw-message-continue self)
-            (when (cpad-pressed? 0 confirm)
+            (when (if (coop-active?) (coop-cpad-take? confirm) (cpad-pressed? 0 confirm)) ;; og:preserve-this coop
               (stop-speech self)
               (send-event (ppointer->process (-> self parent)) 'complete)
               (sleep-code)
@@ -1404,13 +1522,13 @@
       (-> self race-state info)
       (when (time-elapsed? (-> self state-time) (seconds 0.5))
         (cond
-          ((cpad-pressed? 0 confirm)
+          ((if (coop-active?) (coop-cpad-take? confirm) (cpad-pressed? 0 confirm)) ;; og:preserve-this coop
            (stop-speech self)
            (send-event (ppointer->process (-> self parent)) 'allow-fail #t)
            (send-event (ppointer->process (-> self parent)) 'restart)
            (sleep-code)
            )
-          ((cpad-pressed? 0 triangle)
+          ((if (coop-active?) (coop-cpad-take? triangle) (cpad-pressed? 0 triangle)) ;; og:preserve-this coop
            (stop-speech self)
            (send-event (ppointer->process (-> self parent)) 'allow-fail #t)
            (send-event (ppointer->process (-> self parent)) 'quit)

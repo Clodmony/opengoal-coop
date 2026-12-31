@@ -130,17 +130,17 @@
                       (vector-copy! (-> arg0 pos) (-> v1-5 position))
                       (quaternion-copy! (-> arg0 quat) (the-as quaternion (-> v1-5 rot)))
                       )
-                    (set! (-> arg0 stick-x) (analog-input (the-as int (-> *cpad-list* cpads 0 leftx)) 128.0 48.0 110.0 -1.0))
-                    (set! (-> arg0 stick-y) (analog-input (the-as int (-> *cpad-list* cpads 0 lefty)) 128.0 48.0 110.0 -1.0))
-                    (set! (-> arg0 throttle) (fmin 1.0 (* 0.023529412 (the float (-> *cpad-list* cpads 0 abutton 6)))))
+                    (set! (-> arg0 stick-x) (analog-input (the-as int (-> (coop-player-cpad) leftx)) 128.0 48.0 110.0 -1.0)) ;; og:preserve-this coop
+                    (set! (-> arg0 stick-y) (analog-input (the-as int (-> (coop-player-cpad) lefty)) 128.0 48.0 110.0 -1.0)) ;; og:preserve-this coop
+                    (set! (-> arg0 throttle) (fmin 1.0 (* 0.023529412 (the float (-> (coop-player-cpad) abutton 6))))) ;; og:preserve-this coop
                     (let ((flag (pilrec-sample-flag)))
-                      (if (>= (fmin 1.0 (* 0.023529412 (the float (-> *cpad-list* cpads 0 abutton 7)))) 0.5)
+                      (if (>= (fmin 1.0 (* 0.023529412 (the float (-> (coop-player-cpad) abutton 7)))) 0.5) ;; og:preserve-this coop
                           (set! flag (the-as pilrec-sample-flag (logior (the-as int flag) (pilrec-sample-flag square))))
                           )
-                      (if (cpad-hold? 0 l1)
+                      (if (cpad-hold? (coop-pad) l1) ;; og:preserve-this coop
                           (set! flag (the-as pilrec-sample-flag (logior (the-as int flag) (pilrec-sample-flag l1))))
                           )
-                      (if (>= (fmin 1.0 (* 0.023529412 (the float (-> *cpad-list* cpads 0 abutton 6)))) 0.5)
+                      (if (>= (fmin 1.0 (* 0.023529412 (the float (-> (coop-player-cpad) abutton 6)))) 0.5) ;; og:preserve-this coop
                           (set! flag (the-as pilrec-sample-flag (logior (the-as int flag) (pilrec-sample-flag x))))
                           )
                       (set! (-> arg0 flags) (the-as pilrec-sample-flag flag))
