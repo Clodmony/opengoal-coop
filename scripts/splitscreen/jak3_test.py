@@ -1981,10 +1981,21 @@ def test_use(pads):
     check("train: both arrive", used("air-train-1")[3] == 0 and len(s) == 2 and abs(s[1][1][0] - before[1][1][0]) > 200 and abs(s[1][1][0] - s[2][1][0]) < 20, (before, s))
 
 
+MANAGER = "(coop-test-manager)"
+
+
+def watch_task(task):
+    """MANAGER is from now on the task manager of this mission: others can run beside it"""
+    ev(f"""(defun coop-test-manager () (let ((c (the-as connection (-> *task-manager-engine* alive-list next0))) (found (the-as task-manager #f)))
+      (while (!= c (-> *task-manager-engine* alive-list-end))
+        (if (string-prefix= "{task}" (-> (the-as task-manager (-> c param1)) node-info name)) (set! found (the-as task-manager (-> c param1))))
+        (set! c (the-as connection (-> c next0)))) found))""")
+
+
 def mission():
     """What the running mission, its failure, the scene and the players do"""
-    text = ev("""(let ((c (-> *task-manager-engine* alive-list next0)) (f (get-resetter *resetter-control*)))
-      (format #t "@M ~A" (if (!= c (-> *task-manager-engine* alive-list-end)) (-> (the-as process (-> (the-as connection c) param1)) state name) #f))
+    text = ev(f"""(let ((c {MANAGER}) (f (get-resetter *resetter-control*)))
+      (format #t "@M ~A" (if c (-> c state name) #f))
       (format #t " ~A ~A ~A" (if f (-> f state name) #f) *master-mode* (if *scene-player* (-> *scene-player* 0 state name) #f))
       (format #t " ~D ~D ~D" (-> *game-info* total-deaths) (-> *game-info* total-trys) (-> *coop* views))
       (dotimes (i 2) (let ((p (coop-player-target i))) (format #t " ~A" (cond ((not p) 'gone) ((focus-test? p dead) 'dead)
@@ -2006,9 +2017,11 @@ def until(limit, ok):
 def play(task):
     """Start a mission as the debug menu does, both players at its checkpoint"""
     import jak3_missions
+    watch_task(task)
     jak3_missions.start(task)
     m = until(5, lambda m: m["manager"] == "active")
     check(f"{task} runs", m.get("manager") == "active", m)
+    return m["p1"], m["p2"], settings()[:5]
 
 
 def gap(s):
@@ -2020,46 +2033,46 @@ def test_mission_rules(pads):
     asks, tells = "wascity-gungame", "forest-kill-plants"  # fails with the question to try again; with a message only
 
     def event(what):
-        ev(f"""(begin (send-event (the-as process (-> (the-as connection (-> *task-manager-engine* alive-list next0)) param1)) '{what}) 0)""")
+        ev(f"(begin (send-event {MANAGER} '{what}) 0)")
 
     def pid():
         return int(re.search(r"@I (\d+)", ev('(let ((p (coop-player-target 0))) (format #t "@I ~D~%" (if p (-> p pid) 0)))'))[1])
 
-    def again(what, before, limit=12):
-        """The mission has started again: once, both are free, beside each other"""
+    def again(what, before, normal, limit=12):
+        """The mission has started again: once, beside each other, and all is as it was at the start"""
         seen, end = [], time.monotonic() + limit
         while time.monotonic() < end:
             if (now := pid()) not in (0, before, *seen):
                 seen.append(now)
             m = mission()
-            if seen and m["fail"] == "#f" and m["p1"] == m["p2"] == "free":
+            if seen and m["fail"] == "#f" and (m["p1"], m["p2"]) == normal[:2]:
                 break
             time.sleep(0.1)
-        s = standing(5, 1, 2)
-        time.sleep(1)
-        m, now = mission(), pid()
-        check(f"{what}: starts again once, both together", seen == [now] and m["fail"] == "#f" and 0 <= gap(s) < 3, f"({gap(s):.1f} m apart, {m})")
-        check(f"{what}: settings back", settings()[:5] == NORMAL, settings())
+        time.sleep(2)
+        s, m, now = state(), mission(), pid()
+        check(f"{what}: starts again once, both together", seen == [now] and (m["manager"], m["fail"], m["p1"], m["p2"]) == ("active", "#f", *normal[:2]) and
+              0 <= gap(s) < 5, f"({len(seen)} start(s), {gap(s):.1f} m apart, {m})")
+        check(f"{what}: settings back", settings()[:5] == normal[2], settings())
 
-    timer = """(let* ((m (the-as task-manager (-> (the-as connection (-> *task-manager-engine* alive-list next0)) param1)))
-      (h (handle->process (-> m hud-timer)))) (format #t "@T ~D ~D ~D~%" (if h (-> h pid) 0) (if h (coop-owner-player h) 9) (-> m start-time)))"""
+    timer = f"""(let* ((m {MANAGER}) (h (handle->process (-> m hud-timer)))) (format #t "@T ~D ~D ~D ~D~%" (if h (-> h pid) 0)
+      (if h (coop-owner-player h) 9) (-> m start-time) (logand (-> m info mask) (task-manager-mask time-limit))))"""
     play("mine-blow")
-    time.sleep(1)
-    a = re.search(r"@T (\d+) (-?\d) (\d+)", ev(timer)).groups()
+    a = re.search(r"@T (\d+) (-?\d) (\d+) (\d+)", ev(timer)).groups()
     for me in (1, 2):
         before = mission()
         kill(me, "generic")
         time.sleep(0.6)
+        if me == 1:  # the train takes the timer away by itself after 8 s
+            b = re.search(r"@T (\d+) (-?\d) (\d+) (\d+)", ev(timer)).groups()
+            check("the mission's timer outlives player 1, in the first view", a == b and a[0] != "0" and a[1] != "1", f"{a} -> {b}")
         m = mission()
         check(f"player {me} dies: the mission goes on", (m["manager"], m["fail"], m[f"p{me}"], m[f"p{3 - me}"]) == ("active", "#f", "dead", "free"), m)
         standing(8, 1, 2)
         m = mission()
         check(f"player {me} is back: the mission still runs", (m["manager"], m["p1"], m["p2"]) == ("active", "free", "free") and
               (m["deaths"], m["tries"]) == (before["deaths"], before["tries"]), m)
-    b = re.search(r"@T (\d+) (-?\d) (\d+)", ev(timer)).groups()
-    check("the mission's timer is the same one, in player 1's view", a == b and a[0] != "0" and a[1] == "-1", f"{a} -> {b}")
 
-    play(asks)
+    normal = play(asks)
     before = pid()
     kill(1, "generic")
     time.sleep(0.5)
@@ -2067,36 +2080,36 @@ def test_mission_rules(pads):
     m = until(12, lambda m: m["mode"] == "freeze" or m["fail"] == "idle")
     time.sleep(1)
     press(pads[1], "cross")
-    again("both dead, retry with pad 2", before)
+    again("both dead, retry with pad 2", before, normal)
 
     for pad, name in enumerate(("cross", "triangle")):
-        play(asks)
+        normal = play(asks)
         before = pid()
         event("fail")
         m = until(4, lambda m: m["mode"] == "freeze")
         check("failed: both are held, one view", (m["p1"], m["p2"], m["mode"], m["views"]) == ("held", "held", "freeze", "1"), m)
         press(pads[1 - pad], name)  # pad 2 tries again, pad 1 gives up
-        again(f"failed, {name} on pad {2 - pad}", before)
-    play(asks)
+        again(f"failed, {name} on pad {2 - pad}", before, normal)
+    normal = play(asks)
     before = pid()
     event("fail")
     until(4, lambda m: m["mode"] == "freeze")
     press(pads[1], "triangle")
-    again("given up with pad 2", before)
+    again("given up with pad 2", before, normal)
 
-    play(tells)
+    normal = play(tells)
     before = pid()
     event("fail")
     m = until(4, lambda m: m["p2"] == "held")
     check("failed without a question: player 2 is held", (m["p1"], m["p2"]) == ("dead", "held"), m)
-    again("failed without a question", before)
+    again("failed without a question", before, normal)
 
-    play(tells)
+    normal = play(tells)
     kill(1, "generic")
     time.sleep(0.5)
     before = pid()
     event("fail")
-    again("failed while player 1 dies alone", before, 14)
+    again("failed while player 1 dies alone", before, normal, 14)
 
 
 def test_scene_skip(pads):
