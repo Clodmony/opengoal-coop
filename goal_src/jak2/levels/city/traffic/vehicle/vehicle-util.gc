@@ -203,7 +203,7 @@
   (let ((seat (get-best-seat-for-vehicle veh (-> tgt control trans) 2 1))
         (pos (new 'stack-no-clear 'vector))
         )
-    (when (!= seat -1)
+    (when (and (!= seat -1) (!= (-> veh pid) *coop-full-car*))
       (compute-seat-position veh pos seat)
       ;; a driven vehicle hovers, its seats are 3 to 4 m above a player on foot
       (and (< (vector-vector-xz-distance pos (-> tgt control trans)) (meters 4))

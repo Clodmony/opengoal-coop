@@ -757,6 +757,7 @@
                                  (if a0-26
                                      (set! (-> arg1 vehicle-handle) (process->handle a0-26))
                                      )
+                                 (set! *coop-full-car* (if a0-26 (-> a0-26 pid) 0)) ;; og:preserve-this coop: its seats are for the kid and the dog
                                  )
                                )
                              )
@@ -1163,6 +1164,7 @@
                                    (not (logtest? (bot-flags bf17) (-> (the-as bot s5-0) bot-flags)))
                                    )
                           (coop-send-players 'end-mode) ;; og:preserve-this coop
+                          (set! *coop-full-car* 0) ;; og:preserve-this coop
                           (ai-task-control-method-12 (-> arg1 ai-ctrl) arg1)
                           (go-to-waypoint! arg1 19 #f)
                           (ai-task-control-method-10 (-> arg1 ai-ctrl) arg1)
