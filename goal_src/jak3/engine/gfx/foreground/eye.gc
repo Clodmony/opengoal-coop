@@ -130,6 +130,25 @@
   0
   )
 
+;; og:preserve-this coop
+(defun coop-eye-pair ((eyes eye-control))
+  "The pair of pictures these eyes are drawn into. Eyes are drawn once per frame, just before their model: in the second view a pair
+   that two characters share shows the last one's. So who shares Jak's or Daxter's gets the free pair 18 or 19; big eyes, which are drawn
+   into every fourth pair, get the last of those, 12. Merc2 finds them by name."
+  (let ((slot (-> eyes eye-slot))
+        (proc (handle->process (-> eyes process)))
+        )
+    (if (and (coop-active?) proc (< slot (the-as uint 2)) (!= (-> proc type) target) (!= (-> proc type) sidekick))
+        (cond
+          ((not (-> eyes high-res?)) (+ slot 18))
+          ((zero? slot) (the-as uint 3))
+          (else slot)
+          )
+        slot
+        )
+    )
+  )
+
 (defun render-eyes-32 ((arg0 dma-buffer) (arg1 eye-control) (arg2 int))
   (local-vars (sv-16 float))
   (let ((v1-0 *display*)
@@ -143,7 +162,7 @@
             )
         )
       (when (not (-> v1-0 dma-buffer-overflow))
-        (let* ((v1-2 (-> arg1 eye-slot))
+        (let* ((v1-2 (coop-eye-pair arg1)) ;; og:preserve-this coop
                (s4-0 32)
                (s3-0 (+ (* v1-2 32) 32))
                (s2-0 (* v1-2 32))
@@ -437,7 +456,7 @@
             )
         )
       (when (not (-> v1-0 dma-buffer-overflow))
-        (let* ((v1-2 (-> arg1 eye-slot))
+        (let* ((v1-2 (coop-eye-pair arg1)) ;; og:preserve-this coop
                (s4-0 64)
                (s3-0 (+ (* v1-2 64) 64))
                (s2-0 (* v1-2 64))

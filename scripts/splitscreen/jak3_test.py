@@ -2456,6 +2456,18 @@ def test_one_gun(pads):
         check(f"{task}, closed: both are free, together", (m["solo"], m["p1"], m["p2"]) == ("-1", "free", "free") and 0 <= gap(s) < 5, f"({gap(s):.1f} m apart, {m})")
 
 
+def test_eyes(pads):
+    """Where a character shares Jak's pair of eye pictures, both find their eyes in the second view, too."""
+    import jak3_missions
+    jak3_missions.m_pads = pads
+    for task in ("factory-boss", "city-gun-course-1"):  # the boss has small eyes, Tess big ones
+        jak3_missions.start(task)
+        n = len(t.log("gk"))
+        time.sleep(5)
+        lost = t.log("gk")[n:].count("lookup eye failed")
+        check(f"{task}: nobody's eyes are missing", not lost, f"({lost} messages in 5 s)")
+
+
 def pin(p1, p2):
     """Hold both players at points of the world, each a form that yields a vector or #f to let go. In the mission's manager
     only the distances count, so it does not matter that they hang in the air."""
@@ -2547,7 +2559,7 @@ def test_mission_pickups(_pads):
 TESTS = {k[5:]: v for k, v in globals().items() if k.startswith("test_")}
 
 
-MISSIONS = "mission_rules", "scene_skip", "one_player", "one_gun", "mission_goals", "mission_pickups"
+MISSIONS = "mission_rules", "scene_skip", "one_player", "one_gun", "eyes", "mission_goals", "mission_pickups"
 
 
 def new_story():
