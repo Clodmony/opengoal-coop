@@ -1138,6 +1138,7 @@
   (none)
   )
 
+;; og:preserve-this coop
 (defun coop-race-add ((this race-manager))
   "Before the start: player 2's bike, the same as player 1's, beside it if they walk to it, else on the grid. It is an
    added racer that race-info does not have."

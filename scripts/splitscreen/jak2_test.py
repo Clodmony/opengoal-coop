@@ -3309,18 +3309,9 @@ def test_second_missions(pads):
     pixels = text()
     check("a new pass is announced in both views", min(pixels) > 5000, pixels)
 
-    m.start("stadium-board1")
-    ev("""(begin (task-node-close! (game-task-node stadium-board1-board)) (task-node-close! (game-task-node stadium-board1-training))
-      (start 'play (get-continue-by-name *game-info* "skatea-training-judge")) 0)""")
-    time.sleep(3)
-    standing(30, 1, 2)
-    for i in (1, 2):  # the training starts anew, at the judged run
-        kill(i, "endlessfall")
-    time.sleep(3)
-    m.watch(20, pads=pads)
-
     def trick(player, name, points):
-        ev(f"(begin (add-to-trick-list (-> (coop-player-target {player - 1}) board) (board-tricks {name}) {points}) 0)")
+        ev(f"""(let ((prev (coop-switch-context {player - 1}))) (add-to-trick-list (-> *target* board) (board-tricks {name}) {points})
+          (coop-switch-context prev) 0)""")
 
     def training():
         """The training's state and the last trick it was told of, the judge's process during a run, player 2's process"""
@@ -3331,18 +3322,39 @@ def test_second_missions(pads):
         got = re.search(r"@T (\S+) (\d+) (\d+) (\d+)", out)
         return (got[1], *map(int, got.groups()[1:])) if got else ("gone", 0, 0, 0)
 
-    until(lambda: training()[0] == "idle", 25)
-    ev("""(begin (dotimes (i 2) (send-event (coop-player-target i) 'get-notify (process-by-ename "hoverboard-training-manager-1"))) 0)""")
+    def anew(point):
+        """The training starts from this point: both die, so its manager is made anew"""
+        ev(f"""(begin (start 'play (get-continue-by-name *game-info* "{point}")) 0)""")
+        time.sleep(3)
+        standing(30, 1, 2)
+        for i in (1, 2):
+            kill(i, "endlessfall")
+        time.sleep(3)
+        m.watch(20, pads=pads)
+
+    m.start("stadium-board1")
+    anew("skatea-training")
+    until(lambda: training()[0] == "wait-for-pickup", 10)
+    put((1, 121.4, -9.2, -631.8), (2, 123.4, -9.2, -618.6))  # the board lies here
+    until(lambda: training()[0] == "jump", 5)
+    time.sleep(1)
+    press(pads[1], "r2")
+    # the lesson begins when one is on the board; it listens to both as soon as its speech is over
+    until(lambda: "@#t" in ev("""(let ((p (coop-player-target 1))) (format #t "@~A~%" (if (and p (handle->process (-> p notify))) #t #f)))"""), 30)
     kill(2, "endlessfall")
     time.sleep(1)
     standing(12, 1, 2)
-    ev("""(begin (set! (-> (the-as hoverboard-training-manager (process-by-ename "hoverboard-training-manager-1")) trick-type) (board-tricks none)) 0)""")
-    trick(2, "board-kickflip", 100.0)
-    check("stadium-board1: the training counts the tricks of a player who died", until(lambda: training()[1], 3), training())
+    lesson = training()[0]
+    trick(2, "board-jump", 100.0)
+    check("stadium-board1: the training counts the jump of a player who died", lesson == "jump" and until(lambda: training()[0] != "jump", 4),
+          (lesson, training()))
+
+    ev("(begin (task-node-close! (game-task-node stadium-board1-training)) 0)")
+    anew("skatea-training-judge")
+    until(lambda: training()[0] == "idle", 25)
 
     def judged():
         """Player 2 starts the judged run, over its line"""
-        ev("(begin (dotimes (i 2) (send-event (coop-player-target i) 'get-notify #f)) 0)")
         m.protect()
         put((1, 70, -12, -530), (2, 60, -12, -530))
         time.sleep(0.7)
@@ -3364,12 +3376,17 @@ def test_second_missions(pads):
 
     m.start("city-power")
     turret = lambda: re.search(r"@(\S+)", ev("""(let ((p (process-by-ename "cty-guard-turret-3"))) (format #t "@~A~%" (if (and p (-> p next-state)) (-> p next-state name) #f)))"""))[1]  # noqa: E731
-    put((1, 1059.5, 8.5, 1015.4), (2, 1043.3, 10.3, 1027.5))  # player 2 is nearer: it watches this one
-    before = until(lambda: turret() == "hostile", 10)
-    kill(2, "endlessfall")
+    put((1, 966.5, 27.5, 908.6), (2, 963.2, 27.5, 908.6))  # out of its range: it sleeps, with an eye on the nearer one
     asleep = until(lambda: turret() == "idle", 12)
-    after = until(lambda: turret() == "hostile", 10)
-    check("city-power: a turret's player dies, it comes out again for them and can be destroyed", before and after, (before, asleep, turret()))
+    time.sleep(1)
+    for i in (1, 2):
+        kill(i, "endlessfall")  # the other one lives on
+        time.sleep(1)
+        standing(12, 1, 2)
+    m.protect()
+    put((1, 1059.5, 8.5, 1015.4), (2, 1043.3, 10.3, 1027.5))
+    awake = until(lambda: turret() == "hostile", 6)
+    check("city-power: a sleeping turret comes out for players who died before, only then it can be destroyed", asleep and awake, (asleep, turret()))
 
     begin("forest-scouts", "mountain-kiosk")
     lift = """(the-as mtn-plat-return (process-by-ename "trans-plat-1"))"""
