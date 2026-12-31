@@ -3651,6 +3651,41 @@ def test_fourth_missions(pads):
     now = places()
     check("fortress-save-friends: the gate that unloads the level brings the other player through", loaded and shut and now[1][3] < 72 and now[2][3] < 72, (loaded, shut, now))
 
+    # the two doors between the fuel dump and the slums have the same data. The scene at the foot of the slums' one counts
+    # as seen, or it starts in the passage and removes the doors
+    m.start("fortress-dump")
+    ev("(begin " + "".join(f"(task-node-close! (game-task-node fortress-dump-{n}))" for n in ("deal", "missile", "resolution")) + " 0)")
+    hidden = """(let ((l (level-get *level* 'ctysluma))) (format #t "@~A~%" (and l (-> l display?))))"""
+    gone = """(format #t "@~A~%" (level-get *level* 'fordumpc))"""
+
+    def both(y, ok):
+        now = places()
+        return len(now) == 2 and all(abs(p[2] - y) < 2 and ok(p[1]) and "death" not in p[0] for p in now.values())
+
+    go_to("fordumpc-movie-end")
+    put((1, 731, 36.3, 348), (2, 731, 36.3, 350))
+    time.sleep(2)
+    way(2, (731, 36.3, 349), (741, 36.3, 349), (748, 36.3, 349), (753, 36.3, 349), (758, 36.3, 349))
+    time.sleep(3)
+    way(2, (759, 8.5, 349), (766, 8.5, 349), (772, 8.5, 349))
+    shut = until(lambda: state_of("fort-entry-gate-18") == "close" and "@#f" in ev(gone), 8)
+    time.sleep(1.5)
+    check("fortress-dump: the slums' gate brings the player up there down before it unloads the dump",
+          shut and both(8, lambda x: x > 755), (shut, places()))
+
+    go_to("fordumpc-movie-end")
+    put((1, 731, 36.3, 348), (2, 731, 36.3, 350))
+    time.sleep(2)
+    put((2, 750, 36.3, 349))
+    time.sleep(1)
+    way(1, (731, 36.3, 348), (741, 36.3, 348), (748, 36.3, 348))
+    time.sleep(0.5)
+    way(1, (748, 36.3, 348), (741, 36.3, 348), (731, 36.3, 348), (718, 36.3, 348), (704, 36.3, 348))
+    shut = until(lambda: state_of("fort-entry-gate-14") == "close" and "@#f" in ev(hidden), 8)
+    time.sleep(1.5)
+    check("fortress-dump: the dump's gate brings the player outside it in before it hides the city",
+          shut and both(36, lambda x: x < 741), (shut, places()))
+
     m.start("drill-mech")
     m.protect()
     # the regions at the start and on the jump down load the upper level again
