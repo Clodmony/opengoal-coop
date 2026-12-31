@@ -138,6 +138,8 @@ a non-debug build, other hardware, two people.
   `coop-abandoned?`: `pilot` is 0, not `#f`, for a player who was never in a vehicle. Test: `city_missions`.
 - **Double doors** (air locks) follow whoever leads; the partner is brought through before levels change. Test: `airlock`.
 - **Passenger's seat**: the hint and the button share `coop-passenger-check`; the text is in the view of the one getting in.
+  The passenger holds the middle riding pose with the hands on the thighs (arm IK targets relative to the seat in
+  `target-pilot-post`); impacts, getting in and out and the gun use the driver's code. Test: `passenger`.
 - **City traffic** updates once per frame. A cell stays active near either player or in either camera's normal range;
   new traffic appears outside both views only. More than 40 m apart, each street leaves part of each type to the
   other. Guards share the alarm and remember each player's last sighting (`traffic-guard-status`).
@@ -183,7 +185,7 @@ skipped when all 128 are alive. The city's traffic hash (253 places) was checked
 ## Known gaps
 
 - Other grabs than scenes (doors, lifts, talks) hold only the player they grab.
-- No on-screen text for the passenger seat; the passenger sits like a driver.
+- In the cara and carb the passenger's side has its own handlebar, just above the passenger's hands.
 - Dark Jak's lightning slows the world for both.
 - Player 2 comes back with full health at the distance limit, and on foot if they drove.
 - Level loading follows player 1. Loading around player 2 too would take about 200 to 350 lines and is risky: the
