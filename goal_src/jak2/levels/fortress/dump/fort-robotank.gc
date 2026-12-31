@@ -696,7 +696,10 @@
         )
     (let ((a0-1 (the-as target (as-type *target* process-focusable))))
       (when a0-1
-        (if (< (-> (get-trans a0-1 0) y) (+ -18432.0 (-> self root trans y)))
+        ;; og:preserve-this coop: not while the partner of a falling player is still up there, they need the tank for the fences
+        (if (and (< (-> (get-trans a0-1 0) y) (+ -18432.0 (-> self root trans y)))
+                 (not (coop-either? (>= (-> *target* control trans y) (+ -18432.0 (-> self root trans y)))))
+                 )
             (go-virtual die)
             )
         )

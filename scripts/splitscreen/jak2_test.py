@@ -3202,27 +3202,57 @@ def test_first_missions(pads):
     """The story's first missions with two players: what broke when they were played from their start to their end."""
     import jak2_missions as m
 
-    def fallen(name):
-        """Has this platform of the tower fallen?"""
-        return "@fall" in ev(f'(let ((p (process-by-name "{name}" *active-pool*))) (if (and p (-> p next-state)) (format #t "@~A~%" (-> p next-state name))) 0)')
+    def state(name):
+        """The state of the actor with this name, "#f" without one"""
+        return re.search(r"@(\S+)", ev(f'(let ((p (process-by-ename "{name}"))) (format #t "@~A~%" (if (and p (-> p next-state)) (-> p next-state name) #f)))'))[1]
 
     def until(what, limit):
         end = time.monotonic() + limit
         while not (got := what()) and time.monotonic() < end:
-            time.sleep(0.3)
+            time.sleep(0.2)
         return got
 
-    m.start("ruins-tower")
-    ev("""(begin (start 'play (get-continue-by-name *game-info* "ruins-tower")) 0)""")
-    time.sleep(3)
-    standing(30, 1, 2)
-    m.protect()
-    # by hand onto the bridge and onto the first platform behind it: both fall below the player on them
-    for name, x, y, z in (("ruins-bridge-1", 1028.5, 25, -254.6), ("ruins-drop-plat-17", 1066.5, 37.2, -223.6)):
-        ev(f"(begin (move-to-point! (-> (coop-player-target 0) control) (new 'static 'vector :x (meters {x}) :y (meters {y}) :z (meters {z}) :w 1.0)) 0)")
-        fell = until(lambda: fallen(name), 5)
-        back = until(lambda: not fallen(name), 14)
+    def put(player, x, y, z):
+        ev(f"""(begin (move-to-point! (-> (coop-player-target {player - 1}) control)
+          (new 'static 'vector :x (meters {x}) :y (meters {y}) :z (meters {z}) :w 1.0)) 0)""")
+
+    def begin(task, point):
+        m.start(task)
+        ev(f"""(begin (start 'play (get-continue-by-name *game-info* "{point}")) 0)""")
+        time.sleep(3)
+        standing(30, 1, 2)
+        m.protect()
+
+    begin("ruins-tower", "ruins-tower")
+    # onto the bridge and onto the first platform behind it: both fall below the player on them
+    for name, *spot in (("ruins-bridge-1", 1028.5, 25, -254.6), ("ruins-drop-plat-17", 1066.5, 37.2, -223.6)):
+        put(1, *spot)
+        fell = until(lambda: state(name) == "fall", 5)
+        back = until(lambda: state(name) == "idle", 14)
         check(f"ruins-tower: {name} falls and comes back for the partner", fell and back, (fell, back))
+
+    begin("fortress-dump", "fordumpa-start")
+    put(1, 731, 9, 240)
+    time.sleep(0.3)
+    put(2, 730, 9, 242)
+    time.sleep(0.3)
+    put(2, 730, 9, 251)  # over the line that starts the tank
+    moving = until(lambda: state("fort-robotank-2") == "moving", 5)
+    time.sleep(3)  # its first camera
+    put(2, 730, 9, 268)
+    ev("""(let ((k (process-by-ename "fort-robotank-2")) (v (new 'stack-no-clear 'vector))) (vector-copy! v (-> (the-as process-drawable k) root trans))
+      (set! (-> v y) (- (-> v y) (meters 7))) (set! (-> v w) 1.0) (move-to-point! (-> (coop-player-target 0) control) v) 0)""")
+    time.sleep(0.5)
+    check("fortress-dump: a player falls from the tank's way, the tank goes on for the other", moving and state("fort-robotank-2") == "moving",
+          (moving, state("fort-robotank-2")))
+
+    begin("fortress-dump", "fordumpc-movie-end")
+    before = m.status()["deaths"]
+    ev("(begin (send-event (process-by-ename \"fort-missile-2\") 'die) 0)")  # as when the ten seconds are over
+    until(lambda: m.status()["deaths"] > before, 15)
+    now, _ = m.watch(15, pads=pads)
+    check("fortress-dump: the missile explodes, one restart for both", m.ready(now) and now["deaths"] == before + 1,
+          (now["deaths"] - before, m.describe(now)))
 
 
 TESTS = {k[5:]: v for k, v in list(globals().items()) if k.startswith("test_")}
