@@ -1027,11 +1027,11 @@
 
 (defun camera-slave-debug ((arg0 camera-slave))
   (when *display-camera-marks*
-    (if (-> *setting-control* cam-current use-point-of-interest)
+    (if (-> (coop-cam-current) use-point-of-interest) ;; og:preserve-this coop
         (camera-cross
           (new 'static 'vector :y 1024.0)
           (new 'static 'vector :z 1024.0)
-          (-> *setting-control* cam-current point-of-interest)
+          (-> (coop-cam-current) point-of-interest) ;; og:preserve-this coop
           (new 'static 'vector4w :x #x80 :z #x80 :w #x80)
           (meters 0.25)
           )
@@ -1132,14 +1132,14 @@
         s5-1
         (-> *camera* tpos-curr)
         (-> *camera* local-down)
-        (-> *setting-control* cam-current foot-offset)
+        (-> (coop-cam-current) foot-offset) ;; og:preserve-this coop
         )
       (camera-sphere s5-1 512.0 (new 'static 'vector4w :y #xff :w #x80))
       (vector--float*!
         s5-1
         (-> *camera* tpos-curr)
         (-> *camera* local-down)
-        (-> *setting-control* cam-current head-offset)
+        (-> (coop-cam-current) head-offset) ;; og:preserve-this coop
         )
       (camera-sphere s5-1 512.0 (new 'static 'vector4w :y #xff :w #x80))
       )

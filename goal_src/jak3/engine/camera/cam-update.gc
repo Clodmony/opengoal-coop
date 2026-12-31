@@ -461,7 +461,7 @@
           (-> gp-0 trans z)
           (-> gp-0 fov)
           )
-        (let ((v1-115 (-> *setting-control* cam-current)))
+        (let ((v1-115 (coop-cam-current))) ;; og:preserve-this coop
           (format
             *stdcon*
             "string info min-l ~M max-l ~M min-h ~M max-h ~M~%"

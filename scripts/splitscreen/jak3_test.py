@@ -769,6 +769,168 @@ def test_hud_deaths(pads):
     check("after that, pad 2's L3 shows player 2's health only", h[2]["health"][0] and not h[1]["health"][0], h)
 
 
+CAM_FIELDS = ("fov", "string-min-height", "string-max-height", "string-min-length", "string-max-length", "gun-max-height", "target-height",
+              "head-offset", "foot-offset", "string-spline-max-move", "string-spline-accel", "string-spline-max-move-player",
+              "string-spline-accel-player", "matrix-blend-max-angle", "matrix-blend-max-partial", "extra-follow-height")
+
+
+def cams():
+    """{player: ({camera setting: its value}, "fixed camera and mode of the settings, state and process id of the camera at work")}"""
+    text = ev(f"""(dotimes (i 2) (let ((c (coop-player-camera i))) (when c (format #t "@C ~D" (+ i 1))
+      (format #t " ~D ~D" (-> c settings slave-options) (-> c settings master-options))
+      {" ".join(f'(format #t " ~f" (-> c settings {f}))' for f in CAM_FIELDS)}
+      (format #t " | ~A ~A ~A ~D~%" (-> c settings entity-name) (-> c settings mode-name) (if (-> c slave) (-> c slave 0 next-state name) #f) (if (-> c slave) (-> c slave 0 pid) 0)))))""")
+    return {int(m[1]): (dict(zip(("slave-options", "master-options") + CAM_FIELDS, map(float, m[2].split()))), m[3])
+            for m in re.finditer(r"@C (\d)((?: -?[\d.]+)+) \| (.*)", text)}
+
+
+def cam_changes(a, b):
+    """{setting: (before, now)}"""
+    return {k: (a[k], b[k]) for k in a if abs(a[k] - b[k]) > 0.001 * max(1.0, abs(a[k]))}
+
+
+def test_cameras(pads):
+    """The hoverboard, the red gun and a car change the camera settings of their own player only, and they go back."""
+    def goes(me, what, expected, start, stop, limit=1.5):
+        """start() changes these settings of `me`, {setting: factor or None}; the partner's camera isn't touched, stop() ends it"""
+        other, base = 3 - me, cams()
+        seen, theirs = {}, {}
+
+        def look(c):
+            theirs.update(cam_changes(base[other][0], c[other][0]))
+            if c[other][1] != base[other][1]:
+                theirs["camera"] = (base[other][1], c[other][1])
+            return cam_changes(base[me][0], c[me][0])
+        start()
+        end = time.monotonic() + limit
+        while time.monotonic() < end:  # short changes count too, such as a camera mode of 0.2 s
+            seen.update(look(cams()))
+        check(f"player {me} {what}: their camera settings change", all(k in seen and (v is None or abs(seen[k][1] / seen[k][0] - v) < 0.01)
+              for k, v in expected.items()), seen)
+        stop()
+        end = time.monotonic() + 8
+        while (left := look(cams())) and time.monotonic() < end:
+            pass
+        check(f"player {me} {what}: and go back", not left, left)
+        check(f"player {me} {what}: player {other}'s camera stays as it was", not theirs, theirs)
+
+    def press_until(me, button, form):
+        """The game swallows a press now and then"""
+        for _ in range(6):
+            press(pads[me - 1], button)
+            time.sleep(0.7)
+            if "@#t" in ev(f'(let ((p (coop-player-target {me - 1}))) (format #t "@~A~%" (if {form} #t #f)))'):
+                return
+
+    arm()
+    both("desert-start")
+    time.sleep(2)  # the views have settled
+    base = cams()
+    check("two players on foot have the same camera settings", len(base) == 2 and not cam_changes(base[1][0], base[2][0]), base)
+    red = "(= (-> p gun gun-type) (pickup-type gun-red-1))"
+    for me in (1, 2):
+        goes(me, "rides the hoverboard", {"string-spline-max-move": None}, lambda: press_until(me, "r2", "(focus-test? p board)"),  # noqa: B023
+             lambda: press_until(me, "r2", "(not (focus-test? p board))"))  # noqa: B023
+        goes(me, "holds the red gun", {"gun-max-height": 0.75}, lambda: press_until(me, "up", red),  # noqa: B023
+             lambda: press_until(me, "down", f"(not {red})"))  # noqa: B023
+        goes(me, "drives", {"head-offset": None}, lambda: ev(f"""(begin (send-event (coop-player-target {me - 1})
+          'change-mode 'pilot #f (vehicle-type v-turtle)) 0)"""), lambda: press_until(me, "triangle", "(not (focus-test? p pilot))"), 3)  # noqa: B023
+
+
+def clocks():
+    """(world, players, picture effect, freezes): the speeds are 1.0 without a freeze"""
+    out = ev("""(let ((n 0)) (dotimes (i 2) (let ((p (coop-player-target i)))
+        (if (and p (nonzero? (-> p lightjak)) (handle->process (-> p lightjak freeze-control))) (+! n 1))))
+      (format #t "@K ~f ~f ~f ~D~%" (-> *display* entity-clock clock-ratio) (-> *display* target-clock clock-ratio)
+        (-> *setting-control* user-current slow-time) n))""")
+    return tuple(map(float, out.split("@K ")[1].split("\n")[0].split()))
+
+
+def test_freeze(pads):
+    """Light Jak's time freeze: the world stops, both players move on. However it ends, time is normal again."""
+    def freeze(me, wait=1.6):
+        ev(f"(let ((prev (coop-switch-context {me - 1}))) (set! (-> *game-info* eco-pill-light) 100.0) (coop-switch-context prev) 0)")
+        ev(f"(begin (send-event (coop-player-target {me - 1}) 'change-mode 'lightjak #f (lightjak-stage ls2 freeze)) 0)")
+        end = time.monotonic() + 6
+        n = clocks()[3]
+        while clocks()[3] <= n and time.monotonic() < end:
+            time.sleep(0.05)
+        time.sleep(wait)
+
+    def release(me):
+        ev(f"(begin (send-event (coop-player-target {me - 1}) 'end-mode 'lightjak) 0)")
+
+    def normal(limit=5):
+        end = time.monotonic() + limit
+        while (c := clocks()) != (1.0, 1.0, 0.0, 0.0) and time.monotonic() < end:
+            time.sleep(0.05)
+        return c
+
+    def walk(me, way):
+        a = state()
+        pads[me - 1].stick("l", 0.0, way)
+        time.sleep(1)
+        b = state()
+        pads[me - 1].neutral()
+        time.sleep(0.5)
+        return dist(a, b, me)
+    frozen = lambda c: abs(c[0] - 0.05) < 0.01 and abs(c[1] - 0.905) < 0.01  # noqa: E731
+    arm()
+    both("desert-start")
+    for me, other in ((1, 2), (2, 1)):
+        usual = walk(other, 1.0)
+        freeze(me)
+        c = clocks()
+        check(f"player {me} freezes time: the world nearly stops", frozen(c) and c[2] > 0.9, c)
+        slow = walk(other, -1.0)
+        check(f"player {me} freezes time: player {other} walks on", slow > 0.75 * usual > 1, f"({usual:.1f} m in a second before, {slow:.1f} m now)")
+        screen(f"freeze-{me}")
+        release(me)
+        c = normal()
+        check(f"player {me} ends it: time is normal", c == (1.0, 1.0, 0.0, 0.0), c)
+        time.sleep(1.5)
+    for first, second in ((1, 2), (2, 1)):
+        freeze(first, 0.4)
+        freeze(second)
+        release(first)
+        time.sleep(1.2)
+        c = clocks()
+        check(f"both freeze, player {first} ends theirs: the other's goes on", frozen(c) and c[3] == 1, c)
+        release(second)
+        c = normal()
+        check(f"then player {second} ends theirs: time is normal", c == (1.0, 1.0, 0.0, 0.0), c)
+        time.sleep(1.5)
+    for me in (1, 2):
+        freeze(me, 0.3 if me == 1 else 1.6)
+        kill(me, "generic")
+        c = normal()
+        s = standing(15, 1, 2)
+        check(f"player {me} dies while they freeze time: time is normal", c == (1.0, 1.0, 0.0, 0.0) and len(s) == 2, (c, s))
+        time.sleep(1.5)
+    freeze(1)
+    ev("""(dotimes (i 2) (send-event (coop-player-target i) 'attack-invinc #f (static-attack-info ((id (new-attack-id)) (mode 'instant-death)))))""")
+    c = normal(12)
+    s = standing(15, 1, 2)
+    check("both die in a freeze: time is normal", c == (1.0, 1.0, 0.0, 0.0) and len(s) == 2, (c, s))
+    time.sleep(1.5)
+    for who in ((1,), (2,), (1, 2)):
+        for p in who:
+            freeze(p, 0.8)
+        ev("(begin (coop-stop) 0)")
+        c = normal(2)
+        check(f"co-op ends while {who} freeze time: time is normal", c == (1.0, 1.0, 0.0, 0.0), c)
+        time.sleep(1)
+        both("desert-start")
+        time.sleep(1)
+    ev("(begin (coop-stop) 0)")
+    time.sleep(0.5)
+    freeze(1)
+    c = clocks()
+    release(1)
+    d = normal()
+    check("alone: a freeze starts and ends as always", frozen(c) and d == (1.0, 1.0, 0.0, 0.0), (c, d))
+
+
 TESTS = {k[5:]: v for k, v in globals().items() if k.startswith("test_")}
 
 

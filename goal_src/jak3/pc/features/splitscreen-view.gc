@@ -113,6 +113,7 @@
         (set! *artist-all-visible* #t)
         (set! *start-timer* (the-as int #f))
         (coop-update-player2-camera)
+        (coop-pose-freeze-screen)
         (coop-draw-view-only)
         )
       )

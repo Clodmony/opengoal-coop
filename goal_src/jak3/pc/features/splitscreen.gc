@@ -756,3 +756,105 @@
     )
   (none)
   )
+
+;;;;;;;;;;;;;;;;;;;;;;;;
+;; og:preserve-this coop: camera settings
+;;;;;;;;;;;;;;;;;;;;;;;;
+
+(defun coop-camera-vehicle ((tgt target))
+  "A pilot keeps the old handle after dismounting. Before the first ride pilot is zero."
+  (if (and tgt (focus-test? tgt pilot pilot-riding) (nonzero? (-> tgt pilot)))
+      (handle->process (-> tgt pilot vehicle))
+      (the-as process #f)
+      )
+  )
+
+(defun coop-turret? ((proc process))
+  (and (type? proc process-focusable) (focus-test? (the-as process-focusable proc) turret))
+  )
+
+(defun coop-holds-camera? ((proc process))
+  "A turret sets its camera from a world process. Only the rider takes it, including while firing."
+  (if (and *target* (-> *target* next-state))
+      (case (-> *target* next-state name)
+        (('target-turret-get-on)
+         ;; The target hasn't recorded the handle yet. Ordinary turrets expose their rider.
+         (and (coop-turret? proc) (= (the-as handle (send-event proc 'rider)) (process->handle *target*)))
+         )
+        (('target-turret-stance 'target-turret-stance-fire)
+         ;; target-turret-get-on copies the handle here for turrets and gun managers alike.
+         (= (process->handle proc) (-> *target* control unknown-handle02))
+         )
+        (else #f)
+        )
+      #f
+      )
+  )
+
+(defun coop-camera-setting? ((proc process) (key object))
+  "Filter at merge time, so an ignored mode never displaces the partner's own camera."
+  (let ((other (coop-player-target (- 1 *coop-player*))))
+    (cond
+      ;; Both riders get the vehicle, even if it was spawned under the other player's pool.
+      ((= proc (coop-camera-vehicle *target*)) #t)
+      ((or (= proc (coop-camera-vehicle other))
+           ;; During a seat change neither player may be marked as piloting yet.
+           (and (logtest? (-> proc mask) (process-mask vehicle)) (type? proc process-focusable))) #f)
+      ((or (coop-turret? proc) (= (-> proc type symbol) 'scorpion-gun-manager) (= (-> proc type symbol) 'bt-gun-manager))
+       (coop-holds-camera? proc))
+      (else
+        (let ((owner (coop-owner-player proc)))
+          (if (>= owner 0)
+              (= owner *coop-player*)
+              ;; A switch or gate with a fixed camera has grabbed just one player.
+              (not (and (or (= key 'entity-name) (= key 'mode-name) (= key 'interp-time))
+                        (not (movie?)) other (focus-test? other grabbed)
+                        (not (and *target* (focus-test? *target* grabbed)))))
+              )
+          )
+        )
+      )
+    )
+  )
+
+;; The persister compares keys as opaque words. Above the address bits, 01 and 10 mark the two
+;; players, 11 a vehicle. Its four timed settings follow its live pid even if the riders change.
+(defun coop-vehicle-key ((veh process) (key symbol))
+  (let ((slot (case key
+                (('mode-name) 0)
+                (('interp-time) 1)
+                (('string-startup-vector) 2)
+                (('butt-handle) 3)
+                (else -1))))
+    (if (< slot 0)
+        key
+        (the-as symbol (logior #x60000000 (logior (shl (logand (-> veh pid) #x7ffffff) 2) slot)))
+        )
+    )
+  )
+
+(defun coop-own-key ((key symbol))
+  "Key at persist-with-delay, or when the camera cancels its vehicle's butt-handle."
+  (let ((proc (with-pp pp)))
+    (cond
+      ((not (coop-active?)) key)
+      ((logtest? (-> proc mask) (process-mask vehicle)) (coop-vehicle-key proc key))
+      ((and (= key 'butt-handle) (coop-camera-vehicle *target*))
+       (coop-vehicle-key (coop-camera-vehicle *target*) key))
+      ((or (>= (coop-owner-player proc) 0) (coop-turret? proc))
+       (the-as symbol (logior (the-as int key) (ash #x20000000 *coop-player*))))
+      (else key)
+      )
+    )
+  )
+
+(defun coop-partner-key? ((key object))
+  "A timed setting has no connection to its owner. Keep filtering player 2's keys after drop-out."
+  (let ((bits (the-as int key)))
+    (if (= (logand bits #x60000000) #x60000000)
+        (let ((veh (coop-camera-vehicle *target*)))
+          (or (not veh) (!= (logand (-> veh pid) #x7ffffff) (shr (logand bits #x1fffffff) 2))))
+        (logtest? bits (ash #x20000000 (- 1 *coop-player*)))
+        )
+    )
+  )

@@ -71,6 +71,7 @@
 (define-extern coop-switch-context (function int int))
 (define-extern coop-kill-camera-processes (function none))
 (define-extern coop-want-split? (function symbol))
+(define-extern coop-pose-freeze-screen (function none))
 (define-extern coop-own-art (function process-tree art-group art-group))
 (define-extern coop-link-art (function external-art-buffer art-group symbol symbol))
 (define-extern coop-sync-art (function none))

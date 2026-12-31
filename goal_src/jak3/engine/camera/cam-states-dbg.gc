@@ -136,7 +136,7 @@
              )
          (when (< -8192.0 (vector-dot (-> arg0 fvec) s3-0))
            (let ((t0-1 (new 'static 'vector :w 1.0)))
-             (vector+*! t0-1 (-> *setting-control* cam-current mouse-tumble-point) (-> arg0 fvec) 8192.0)
+             (vector+*! t0-1 (-> (coop-cam-current) mouse-tumble-point) (-> arg0 fvec) 8192.0) ;; og:preserve-this coop
              (set-setting! 'mouse-tumble-point 'abs t0-1 0)
              )
            )
@@ -155,10 +155,10 @@
 (defun cam-free-floating-input ((arg0 matrix) (arg1 vector) (arg2 vector) (arg3 int) (arg4 int))
   (with-pp
     (when *camera*
-      (if (-> *setting-control* cam-current mouse-input)
+      (if (-> (coop-cam-current) mouse-input) ;; og:preserve-this coop
           (cam-mouse-input arg0 arg1 arg2)
           )
-      (let ((s3-0 (and (-> *setting-control* cam-current cpad1-skip-buttons) (= arg4 1)))
+      (let ((s3-0 (and (-> (coop-cam-current) cpad1-skip-buttons) (= arg4 1))) ;; og:preserve-this coop
             (f30-0 (-> *CAM_FREE-bank* speed))
             )
         (if *camera-turbo-free*
@@ -278,7 +278,7 @@
             )
           )
         )
-      (when (not (-> *setting-control* cam-current mouse-input))
+      (when (not (-> (coop-cam-current) mouse-input)) ;; og:preserve-this coop
         (vector-float*! arg1 arg1 (-> pp clock time-adjust-ratio))
         (vector-float*! arg2 arg2 (-> pp clock time-adjust-ratio))
         )
@@ -356,7 +356,7 @@
         (if (logtest? (-> self options) (cam-slave-options-u32 ALLOW_Z_ROT))
             (set! gp-0 (the-as vector #f))
             )
-        (when (not (-> *setting-control* cam-current mouse-input))
+        (when (not (-> (coop-cam-current) mouse-input)) ;; og:preserve-this coop
           (if *amy-cam*
               (matrix-rotate-y! (-> self tracking inv-mat) 32768.0)
               )

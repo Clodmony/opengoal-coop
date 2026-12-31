@@ -422,7 +422,7 @@
   (init (-> self tracking tilt-adjust) (-> *CAMERA-bank* default-tilt-adjust) 9.102222 91.022224 0.25)
   (init
     (-> self tracking follow-height-extra)
-    (-> *setting-control* cam-current extra-follow-height)
+    (-> (coop-cam-current) extra-follow-height) ;; og:preserve-this coop
     81.92
     819.2
     0.5

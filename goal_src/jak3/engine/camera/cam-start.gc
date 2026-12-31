@@ -25,6 +25,13 @@
 
 (defun cam-start ((arg0 symbol))
   (cam-stop)
+  ;; og:preserve-this coop: both the combiner and the first slave read settings during init.
+  (when (nonzero? *coop-player*)
+    (mem-copy! (the-as pointer *coop-p2-cam-current*) (the-as pointer (-> *setting-control* cam-default)) (size-of cam-setting-data))
+    (mem-copy! (the-as pointer *coop-p2-cam-target*) (the-as pointer *coop-p2-cam-current*) (size-of cam-setting-data))
+    ;; Force the first merge to resolve cam-string even if it was already the default.
+    (set! (-> *coop-p2-cam-current* mode-name) #f)
+    )
   (set! *camera-combiner* (the-as camera-combiner (ppointer->process (process-spawn
                                                                        camera-combiner
                                                                        :init cam-combiner-init
