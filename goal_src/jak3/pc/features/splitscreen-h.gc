@@ -1,0 +1,67 @@
+;;-*-Lisp-*-
+(in-package goal)
+
+#|
+  Local split-screen co-op for Jak 3 (PC port addition), header. Proof of concept.
+  The design is Jak 2's (goal_src/jak2/pc/features/splitscreen-h.gc), with the same names: one world simulation,
+  one copy of the "player globals" (*target*, *camera*, *math-camera* ...) per player, swapped as a unit around each
+  process run and each event. Everything is inert until coop-start.
+
+  Different from Jak 2: Jak's normal, hoverboard, dark and light animations are streamed into one buffer, one set at
+  a time. Player 2 has a buffer of their own and their own list of Jak's and Daxter's art, see splitscreen.gc.
+|#
+
+(deftype coop-settings (structure)
+  ((active? symbol) ;; player contexts installed, player 2 may exist
+   (views   int32)  ;; views of the frame being drawn
+   ))
+
+(define *coop* (new 'static 'coop-settings :active? #f :views 1))
+
+(defmacro coop-active? ()
+  "Is local co-op running?"
+  `(-> *coop* active?))
+
+(defmacro coop-pad ()
+  "The pad number of the player whose context the code runs in (0 without co-op)."
+  '*coop-player*
+  )
+
+(defmacro coop-player-cpad ()
+  "The pad of the player whose context the code runs in (pad 0 without co-op)."
+  `(-> *cpad-list* cpads (coop-pad)))
+
+(defmacro with-coop-view-camera (&rest body)
+  "Camera updates inside body use the aspect ratio of one view (side by side) on split-screen frames,
+   and the PC (non-vis) projection, which handles any aspect ratio."
+  `(let ((coop-saved-aspect (-> *pc-settings* aspect-ratio))
+         (coop-saved-use-vis (-> *pc-settings* use-vis?))
+         )
+     (when (= (-> *coop* views) 2)
+       (set! (-> *pc-settings* aspect-ratio) (* 0.5 coop-saved-aspect))
+       (set! (-> *pc-settings* use-vis?) #f)
+       )
+     ,@body
+     (set! (-> *pc-settings* aspect-ratio) coop-saved-aspect)
+     (set! (-> *pc-settings* use-vis?) coop-saved-use-vis)
+     )
+  )
+
+(declare-type continue-point basic)
+(declare-type process-focusable process-drawable)
+(declare-type process-drawable process)
+(declare-type target process-focusable)
+(declare-type camera-master process)
+(declare-type art basic)
+(declare-type art-group art)
+(declare-type external-art-buffer basic)
+(define-extern *coop-continue* continue-point) ;; target-init's mark for a player who appears beside the other one
+(define-extern coop-owner-player (function process-tree int))
+(define-extern coop-player-target (function int target))
+(define-extern coop-player-camera (function int camera-master))
+(define-extern coop-switch-context (function int int))
+(define-extern coop-kill-camera-processes (function none))
+(define-extern coop-want-split? (function symbol))
+(define-extern coop-own-art (function process-tree art-group art-group))
+(define-extern coop-link-art (function external-art-buffer art-group symbol symbol))
+(define-extern coop-sync-art (function none))

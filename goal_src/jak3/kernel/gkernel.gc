@@ -1748,15 +1748,29 @@
     )
   )
 
+;; og:preserve-this coop: PC local co-op (split-screen), #f unless co-op runs (pc/features/splitscreen.gc).
+;; Each process runs with the player globals (*target*, *camera* ...) of the player it belongs to.
+(define *coop-player* 0) ;; whose globals are installed, 0 = player 1
+(define *player-context-for-process* (the-as (function process int) #f)) ;; returns the previous player, -1: no switch
+(define *player-context-for-event* (the-as (function process process symbol int) #f))
+(define *player-context-restore* (the-as (function int none) #f))
+
 (defun execute-process-tree ((tree process-tree) (callback (function object object)) (context kernel-context))
   "Iterate over all process, calling the run callback on each, if they should run."
   (logclear! (-> tree mask) (process-mask kernel-run))
-  (let ((s3-0 (or (logtest? (-> tree mask) (process-mask process-tree))
-                  (not (and (not (logtest? (-> context prevent-from-run) (-> tree mask))) (run-logic? tree)))
-                  (begin (logior! (-> tree mask) (process-mask kernel-run)) (callback tree))
-                  )
-              )
-        )
+  ;; og:preserve-this coop: run-logic? and the process run in its player's context
+  (let* ((coop-prev (if (and *player-context-for-process* (not (logtest? (-> tree mask) (process-mask process-tree))))
+                        (*player-context-for-process* (the-as process tree))
+                        -1
+                        )
+                    )
+         (s3-0 (or (logtest? (-> tree mask) (process-mask process-tree))
+                   (not (and (not (logtest? (-> context prevent-from-run) (-> tree mask))) (run-logic? tree)))
+                   (begin (logior! (-> tree mask) (process-mask kernel-run)) (callback tree))
+                   )
+               )
+         )
+    (if (>= coop-prev 0) (*player-context-restore* coop-prev)) ;; og:preserve-this coop
     (cond
       ((= s3-0 'dead)
        )

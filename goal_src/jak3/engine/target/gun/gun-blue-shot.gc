@@ -1375,7 +1375,7 @@
       )
     )
   :trans (behavior ()
-    (cpad-set-buzz! (-> *cpad-list* cpads 0) 1 76 (seconds 0.5))
+    (cpad-set-buzz! (coop-player-cpad) 1 76 (seconds 0.5)) ;; og:preserve-this coop
     (if (not (time-elapsed? (-> self active-enter-time) (seconds 0.2)))
         (sound-play
           "blue-gun2-loop"
@@ -1415,7 +1415,7 @@
       (set-time! (-> self last-deduct-ammo-time))
       )
     (spawn (-> self part) (-> *target* gun fire-point))
-    (if (or (not (cpad-hold? 0 r1))
+    (if (or (not (cpad-hold? (coop-pad) r1)) ;; og:preserve-this coop
             (or (>= 0.0 (get-remaining-player-ammo (pickup-type ammo-blue)))
                 (!= (-> *target* gun using-gun-type) 33)
                 (not (-> *target* gun active?))
@@ -1923,7 +1923,7 @@
         (sv-612 (-> self gun fire-dir-out))
         (sv-616 (new 'stack-no-clear 'gun-blue-lightning-command))
         )
-    (cpad-set-buzz! (-> *cpad-list* cpads 0) 1 153 (seconds 0.1))
+    (cpad-set-buzz! (coop-player-cpad) 1 153 (seconds 0.1)) ;; og:preserve-this coop
     (set! (-> sv-616 msg) (gun-blue-lightning-cmd-msg active))
     (set! (-> sv-616 lightning-info num-pts) 0)
     (set! (-> sv-616 lightning-info should-draw-terminal-sparks?) #f)
@@ -2151,7 +2151,7 @@
                                  (set! *last-fire-blue-time* (current-time))
                                  )
                                (sound-play "blue-gun3-trace")
-                               (cpad-set-buzz! (-> *cpad-list* cpads 0) 1 127 (seconds 0.1))
+                               (cpad-set-buzz! (coop-player-cpad) 1 127 (seconds 0.1)) ;; og:preserve-this coop
                                (dotimes (s5-2 3)
                                  (gun-fire-blue-3)
                                  )
@@ -2470,7 +2470,7 @@
 (defmethod init-proj-settings! ((this gun-blue-shot))
   (with-pp
     (+! (-> *game-info* shots-fired 2) 1.0)
-    (cpad-set-buzz! (-> *cpad-list* cpads 0) 1 204 (seconds 0.1))
+    (cpad-set-buzz! (coop-player-cpad) 1 204 (seconds 0.1)) ;; og:preserve-this coop
     (vector-copy! (-> this init-pos) (-> this root trans))
     (vector-copy! (-> this init-dir) (-> this starting-dir))
     (vector-normalize-copy! (-> this root transv) (-> this init-dir) (* 327680.0 (-> pp clock frames-per-second)))

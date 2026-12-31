@@ -2776,16 +2776,18 @@
   (set! (-> self control anim-handle) (the-as handle #f))
   (set! (-> self control actor-contact-handle) (the-as handle #f))
   (set! (-> self control yellow-eco-last-use-time) 0)
-  (buzz-stop! 0)
+  (buzz-stop! (coop-pad)) ;; og:preserve-this coop
   self
   )
 
 (defmethod target-init! ((this target) (arg0 continue-point) (arg1 symbol))
   (local-vars (s1-0 int) (s2-0 int) (s3-0 int) (s4-0 int))
-  (set! (-> *setting-control* user-default kg-primary-target) (process->handle this))
-  (set! (-> *setting-control* user-default ff-primary-target) (process->handle this))
-  (set! (-> *setting-control* user-default mh-primary-target) (process->handle this))
-  (set! (-> *setting-control* user-default sound-ear) (process->handle this))
+  (when (zero? *coop-player*) ;; og:preserve-this coop: whom the squads hunt and who hears the sounds is player 1
+    (set! (-> *setting-control* user-default kg-primary-target) (process->handle this))
+    (set! (-> *setting-control* user-default ff-primary-target) (process->handle this))
+    (set! (-> *setting-control* user-default mh-primary-target) (process->handle this))
+    (set! (-> *setting-control* user-default sound-ear) (process->handle this))
+    )
   (set! (-> this tobot?) arg1)
   (set! (-> this tobot-recorder) #f)
   (set! (-> this mode-cache) #f)
@@ -2815,7 +2817,8 @@
   (if (not arg0)
       (set! arg0 (get-current-continue-forced *game-info*))
       )
-  (set-continue! *game-info* arg0 #f)
+  ;; og:preserve-this coop: a player who appears beside the other one doesn't set the continue point
+  (if (!= arg0 *coop-continue*) (set-continue! *game-info* arg0 #f))
   (stack-size-set! (-> this main-thread) 2048)
   (logior! (-> this mask) (process-mask target))
   (set! (-> this state-hook) (the-as (function none :behavior target) nothing))
@@ -2926,7 +2929,7 @@
   (set! (-> this focus-search length) 0)
   (set! (-> this handle-search) (new 'process 'boxed-array handle 128))
   (set! (-> this handle-search length) 0)
-  (set! (-> this control cpad) (-> *cpad-list* cpads 0))
+  (set! (-> this control cpad) (coop-player-cpad)) ;; og:preserve-this coop
   (set! (-> this control current-surface) (new 'process 'surface))
   (set! (-> this control current-surface name) 'current)
   (set! (-> this control current-surface active-hook) nothing)
@@ -3021,7 +3024,7 @@
   (if (and *debug-segment* (!= (-> this tobot?) 'tobot))
       (add-connection *debug-engine* this target-print-stats this *stdcon0* #f)
       )
-  (activate-hud this)
+  (if (zero? *coop-player*) (activate-hud this)) ;; og:preserve-this coop: no hud for player 2 yet
   (set! (-> this fp-hud) (the-as handle #f))
   (set! (-> this burn-proc) (the-as handle #f))
   (set! (-> this water) (new 'process 'water-control this 10 0.0 8192.0 2048.0))
@@ -3053,6 +3056,7 @@
   (target-init! self arg0 #f)
   (set! (-> self event-hook) (-> target-continue event))
   (logior! (-> self focus-status) (focus-status teleporting))
+  (if (= arg0 *coop-continue*) (go target-coop-spawn (-> arg0 trans))) ;; og:preserve-this coop
   (go target-continue arg0)
   (none)
   )
@@ -3086,18 +3090,20 @@
     (sound-stop (-> this board ride-sound-id))
     (sound-stop (-> this board spin-sound-id))
     )
-  (set! (-> *setting-control* cam-default mode-name) #f)
-  (set-zero! *camera-smush-control*)
-  (set! (-> *setting-control* user-default kg-primary-target) (the-as handle #f))
-  (set! (-> *setting-control* user-default ff-primary-target) (the-as handle #f))
-  (set! (-> *setting-control* user-default mh-primary-target) (the-as handle #f))
-  (set! (-> *setting-control* user-default sound-ear) (the-as handle #f))
+  (when (!= (coop-owner-player this) 1) ;; og:preserve-this coop: these are player 1's
+    (set! (-> *setting-control* cam-default mode-name) #f)
+    (set-zero! *camera-smush-control*)
+    (set! (-> *setting-control* user-default kg-primary-target) (the-as handle #f))
+    (set! (-> *setting-control* user-default ff-primary-target) (the-as handle #f))
+    (set! (-> *setting-control* user-default mh-primary-target) (the-as handle #f))
+    (set! (-> *setting-control* user-default sound-ear) (the-as handle #f))
+    )
   (call-parent-method this)
   (none)
   )
 
 (defun stop ((arg0 symbol))
-  (when *target*
+  (when (or *target* (coop-active?)) ;; og:preserve-this coop: both players go, whoever's context this is
     (kill-by-name "target" *active-pool*)
     (set! *target* #f)
     )
@@ -3106,6 +3112,14 @@
   )
 
 (defun start ((arg0 symbol) (arg1 continue-point))
+  ;; og:preserve-this coop: the continue point is player 1's, also when something near player 2 calls this
+  (when (nonzero? *coop-player*)
+    (let ((coop-prev (coop-switch-context 0)))
+      (start arg0 arg1)
+      (coop-switch-context coop-prev)
+      )
+    (return *target*)
+    )
   (let ((v1-0 arg0))
     (set! (-> *level* play?) (if (= v1-0 'play)
                                  #t
