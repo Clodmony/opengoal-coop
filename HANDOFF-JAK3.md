@@ -25,8 +25,7 @@ The decisions for Jak 1 and 2 (`HANDOFF-JAK2.md`) are the default. For Jak 3, 20
 
 ## In work
 
-- #259, second player, pad and camera (`Clodmony/j3-player2`).
-- #260, two views (`Clodmony/j3-views`, by Codex: it is compiled and tested by the coordinator).
+- Pull requests #268 (second player) and the one for #260 (two views, contains #268) wait for the owner's yes.
 
 ## Next
 
