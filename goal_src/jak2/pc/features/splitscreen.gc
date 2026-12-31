@@ -1560,6 +1560,10 @@
     (when (and *target* (= *target* (handle->process (-> *coop-hold* player))))
       (coop-release-partner *coop-hold*)
       )
+    ;; og:preserve-this coop: update-eyes tests raw handles when deciding which scene eyes may draw.
+    (dotimes (i 2)
+      (set! (-> *eye-control-arrays* data 0 data (+ i 2) process) (the-as handle #f))
+      )
     (set! *coop-contact?* #f)
     (coop-unpin) ;; og:preserve-this coop: a still-live boss or host cannot keep the departing player's pin
     (set! (-> *coop-hold* solo) -1)

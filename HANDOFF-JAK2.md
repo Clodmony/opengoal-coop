@@ -4,7 +4,7 @@ The session note for Jak 2 co-op, on `jak2-coop`. Read it first when you work on
 every session. Jak 1, the release, the shared tools and the general lessons are in `HANDOFF.md` on `jak1-coop`; the
 copy of that file on this branch is old. Design, results and known gaps: `docs/splitscreen/JAK2.md`.
 
-Last updated 2026-12-30 (Dark Jak skin per player merged, not in the package yet; next: own eyes, then a new package).
+Last updated 2026-12-30 (Dark Jak skin and eyes per player merged, new package; next: the owner plays it).
 
 ## State
 
@@ -20,7 +20,7 @@ Last updated 2026-12-30 (Dark Jak skin per player merged, not in the package yet
   mode, a whole race ridden by hand, Errol's challenge to its finish, friendly fire during missions, Windows.
 - Two crashes of test games on 2026-12-29 (09:51, 09:56) are unexplained; none in the full test after them.
 - Menus are placed in player 1's view (#231); their frame was off to the side when player 2 stood nearer to the camera.
-- The package in the tools checkout, `builds/jak2-coop.tar.gz`, is a static build of `616e8f3cd` and has everything here.
+- The package in the tools checkout, `builds/jak2-coop.tar.gz`, is a static build of `79aeee48a` and has everything here.
   It was installed as the launcher does and started; a new co-op game began from its menu and both players walked. `builds/jak2-city-save/` is a save in the city, to skip the prologue.
 - The list of touching things holds two players' worth (#236, a precaution: no overflow was seen in Jak 2), and
   `all-types.gc` matches the co-op types again.
@@ -37,9 +37,11 @@ Last updated 2026-12-30 (Dark Jak skin per player merged, not in the package yet
 - Each player's camera settings stay with their own camera (#246): the board, giant Dark Jak, the red gun, vehicles, fixed cameras of
   regions. The whole list passed 354 of 355 checks; player 2's ground pound did not shake pad 2 once, then passed 16 times, cause not
   known. `atoll-start` has an attacker that hits a player every 2 s in a new game: tests there need `jak2_missions.protect()`.
-- Each Jak keeps his own Dark Jak skin in both views (#247, C++ renderer: needs a new `gk`, the package has neither yet). Not tested:
+- Each Jak keeps his own Dark Jak skin in both views (#247, C++ renderer). Not tested:
   the transformation in motion, giant Dark Jak's skin, cutscenes, frame time, Jak 1 and Jak 3 with this renderer.
-- In work: each Jak and Daxter has his own eyes (`Clodmony/j2-eyes`, by Codex, being tested). Until then both show player 2's eyes.
+- Each Jak and Daxter has his own eyes (#250, C++ renderer too). Whole list 359 of 360 checks.
+- In work: the passenger sits with hands in the lap (`Clodmony/j2-seat`, by Codex, not compiled yet; report in the workers' scratch
+  folder), and the test `moves`, which fails about 3 of 143 checks on any version (`Clodmony/j2-movestest`, cause not known yet).
 
 ## Owner decisions
 
