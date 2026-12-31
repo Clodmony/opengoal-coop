@@ -2414,6 +2414,34 @@
               :bounds (static-spherem 0 0 0 4.8)
               )
 
+;; og:preserve-this coop: the ride to the forest changes the level and passes places that kill a player who is not held.
+(defbehavior coop-grab-riders mtn-plat-return ()
+  "Hold the rider for the ride. In co-op the partner comes along; it waits for one who is dead or busy."
+  (let ((p1 (coop-player-target 0))
+        (p2 (coop-player-target 1))
+        )
+    (cond
+      ((not (and (coop-active?) p1 p2))
+       (and *target* (process-grab? *target* #f))
+       )
+      ((and (process-grab? p1 #t) (process-grab? p2 #t))
+       (let* ((query (new 'stack-no-clear 'collide-query))
+              (on1 (on-platform (-> self root) (-> p1 control) query))
+              (on2 (on-platform (-> self root) (-> p2 control) query))
+              )
+         (when (or on1 on2)
+           (if (not (and on1 on2))
+               (coop-move-player-to! (if on1 1 0) (-> (if on1 p1 p2) control trans))
+               )
+           (coop-for-each-target tgt (process-grab? tgt #f))
+           #t
+           )
+         )
+       )
+      )
+    )
+  )
+
 (defstate waiting (mtn-plat-return)
   :virtual #t
   :event (behavior ((proc process) (argc int) (message symbol) (block event-message-block))
@@ -2442,7 +2470,7 @@
     (let ((v1-10 (and (time-elapsed? (-> self ride-timer) (seconds 0.5))
                       (logtest? (-> self flags) (mtn-plat-flags mtpflags-0))
                       (if (logtest? (-> self flags) (mtn-plat-flags mtpflags-1))
-                          (and *target* (process-grab? *target* #f))
+                          (coop-grab-riders) ;; og:preserve-this coop
                           #t
                           )
                       )
@@ -3102,7 +3130,7 @@
           )
       )
     (if (logtest? (-> self flags) (mtn-plat-flags mtpflags-0))
-        (process-release? *target*)
+        (coop-for-each-target tgt (process-release? tgt)) ;; og:preserve-this coop
         )
     )
   )
