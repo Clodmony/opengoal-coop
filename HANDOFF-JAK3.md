@@ -4,7 +4,7 @@ The session note for Jak 3 co-op, on `jak3-coop`. Read it first when you work on
 Findings, design and plan: `docs/splitscreen/JAK3.md`. Shared tools, builds and lessons: `HANDOFF.md` on `jak1-coop`; the design this one
 follows: `docs/splitscreen/JAK2.md` and `HANDOFF-JAK2.md`.
 
-Last updated 2026-12-31 (free roam merged: cars, cameras, menu, crowds, using the world; missions next).
+Last updated 2026-12-31 (free roam merged, own skins and eyes too; missions in work).
 
 ## State
 
@@ -31,13 +31,15 @@ The decisions for Jak 1 and 2 (`HANDOFF-JAK2.md`) are the default. For Jak 3, 20
 
 - Missions (#266): the rules for two with a tool that starts every mission, and goals that count either player.
 - Merged with the owner's OK on 2026-12-31: #268, #270, #272, #273, and together #274 (cameras, time freeze), #276 (menu, saves, friendly
-  fire), #277 (vehicles, turrets), #279 (crowds, traffic), #280 (using the world). All tests of `jak3_test.py` passed on the merged code.
+  fire), #277 (vehicles, turrets), #279 (crowds, traffic), #280 (using the world), then #282 (own skin and eyes).
+- #282 changes `Merc2` in the shared renderer: build `gk` again. Jak 2 passes 136 checks on it (solo, eyes, moves, views, pads, coop_off, hud,
+  cameras, lightning, menu).
 
 ## Next
 
 1. Missions (#266), then bosses, races and minigames (#267).
-2. Rest of free roam: dark and light Jak's looks in both views (#263), level loading around player 2 (#265): measure first whether ground is missing at the
-   border of a district.
+2. Rest of free roam (#265): levels load around player 1 only. Between the slums and the war zone the ground is missing from 25 m on for a
+   player 2 who walks ahead (measured, numbers in the issue). First bring them back instead of letting them fall.
 3. Not tested yet: real controllers, guards that hunt both, talking to people, other lifts and gates, a weak graphics card.
 4. Before the shared renderer files go into `jak1-coop`: run Jak 1's tests on the new game program.
 
