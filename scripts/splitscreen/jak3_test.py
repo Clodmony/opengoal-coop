@@ -2160,6 +2160,7 @@ def test_one_player(pads):
         return until(4, lambda m: m["solo"] == str(player - 1) and m[f"p{3 - player}"] == "held")
 
     import jak3_missions
+    watch_task("factory-assault")  # mission() calls the function this defines: without it the game jumps to address 0
     jak3_missions.start("factory-assault")
     if mission()["solo"] != "-1":
         end(int(mission()["solo"]) + 1)
