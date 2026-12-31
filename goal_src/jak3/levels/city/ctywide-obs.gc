@@ -1322,6 +1322,7 @@
 (defstate collect-gems (burning-bush)
   :virtual #t
   :enter (behavior ()
+    (coop-begin-use self) ;; og:preserve-this coop
     (set-time! (-> self state-time))
     )
   :exit (behavior ()
@@ -1350,6 +1351,7 @@
 
 (defstate idle (burning-bush)
   :virtual #t
+  :enter (behavior () (coop-finish-use self)) ;; og:preserve-this coop
   :exit (behavior ()
     '()
     )
@@ -1407,22 +1409,21 @@
              )
            (cond
              ((zero? (-> self bb-perm user-object 0))
-              (let ((s3-1 print-game-text))
+              (let ((s3-1 coop-print-query)) ;; og:preserve-this coop
                 (format (clear *temp-string*) (lookup-text! *common-text* (text-id text-061d) #f) s5-1)
                 (s3-1 *temp-string* s4-2 #f 44 (bucket-id hud-draw-hud-alpha))
                 )
               (logior! (-> *hud-skullgem* 0 flags) (hud-flags show))
               )
              (else
-               (let ((s3-2 print-game-text))
+               (let ((s3-2 coop-print-query)) ;; og:preserve-this coop
                  (format (clear *temp-string*) (lookup-text! *common-text* (text-id press-triangle-to-talk) #f))
                  (s3-2 *temp-string* s4-2 #f 44 (bucket-id hud-draw-hud-alpha))
                  )
                )
              )
-           (when (cpad-pressed? 0 triangle)
-             (logclear! (-> *cpad-list* cpads 0 button0-abs 0) (pad-buttons triangle))
-             (logclear! (-> *cpad-list* cpads 0 button0-rel 0) (pad-buttons triangle))
+           (when (cpad-pressed? (coop-pad) triangle) ;; og:preserve-this coop
+             (cpad-clear! (coop-pad) triangle) ;; og:preserve-this coop
              (cond
                ((= (-> gp-0 action) (game-task-action menu))
                 (go-virtual menu)
@@ -1469,6 +1470,7 @@
 (defstate talking (burning-bush)
   :virtual #t
   :enter (behavior ()
+    (coop-begin-use self) ;; og:preserve-this coop
     (set-setting! 'minimap 'clear 0.0 (minimap-flag minimap))
     (set! (-> self time) -1.0)
     (process-entity-status! self (entity-perm-status no-kill) #t)
@@ -1553,9 +1555,8 @@
         (while (and (nonzero? (get-status *gui-control* gp-0)) (not (time-elapsed? s5-0 (seconds 60))))
           (set! (-> self time) (* 0.0033333334 (the float (- (current-time) (-> self state-time)))))
           (suspend)
-          (when (cpad-pressed? 0 triangle)
-            (logclear! (-> *cpad-list* cpads 0 button0-abs 0) (pad-buttons triangle))
-            (logclear! (-> *cpad-list* cpads 0 button0-rel 0) (pad-buttons triangle))
+          (when (cpad-pressed? (coop-pad) triangle) ;; og:preserve-this coop
+            (cpad-clear! (coop-pad) triangle) ;; og:preserve-this coop
             (sound-play "inter-burn-bush")
             (goto cfg-13)
             )
@@ -1594,6 +1595,7 @@
 (defstate menu (burning-bush)
   :virtual #t
   :enter (behavior ()
+    (coop-begin-use self) ;; og:preserve-this coop
     (set-setting! 'minimap 'clear 0.0 (minimap-flag minimap))
     (set! (-> self time) -1.0)
     (set-time! (-> self state-time))
@@ -1609,14 +1611,14 @@
       (let ((gp-0 0)
             (s5-0 0)
             )
-        (when (cpad-pressed? 0 down l-analog-down)
+        (when (cpad-pressed? (coop-pad) down l-analog-down) ;; og:preserve-this coop
           (+! s5-0 1)
           (if (< (+ gp-0 -1) s5-0)
               (set! s5-0 (+ gp-0 -1))
               (sound-play "menu-up-down")
               )
           )
-        (when (cpad-pressed? 0 up l-analog-up)
+        (when (cpad-pressed? (coop-pad) up l-analog-up) ;; og:preserve-this coop
           (+! s5-0 -1)
           (if (< s5-0 0)
               (set! s5-0 0)
@@ -1711,9 +1713,8 @@
         (let ((s5-0 (current-time)))
           (while (and (nonzero? (get-status *gui-control* gp-0)) (not (time-elapsed? s5-0 (seconds 60))) (not s4-0))
             (suspend)
-            (when (or (cpad-pressed? 0 triangle) (cpad-pressed? 0 confirm))
-              (logclear! (-> *cpad-list* cpads 0 button0-abs 0) (pad-buttons triangle circle x confirm))
-              (logclear! (-> *cpad-list* cpads 0 button0-rel 0) (pad-buttons triangle circle x confirm))
+            (when (or (cpad-pressed? (coop-pad) triangle) (cpad-pressed? (coop-pad) confirm)) ;; og:preserve-this coop
+              (cpad-clear! (coop-pad) triangle circle x confirm) ;; og:preserve-this coop
               (sound-play "inter-burn-bush")
               (set! s4-0 #t)
               )
@@ -1732,9 +1733,8 @@
         )
       (when (not s4-0)
         (until #f
-          (when (or (cpad-pressed? 0 confirm) (cpad-pressed? 0 triangle))
-            (logclear! (-> *cpad-list* cpads 0 button0-abs 0) (pad-buttons triangle circle x confirm))
-            (logclear! (-> *cpad-list* cpads 0 button0-rel 0) (pad-buttons triangle circle x confirm))
+          (when (or (cpad-pressed? (coop-pad) confirm) (cpad-pressed? (coop-pad) triangle)) ;; og:preserve-this coop
+            (cpad-clear! (coop-pad) triangle circle x confirm) ;; og:preserve-this coop
             (sound-play "menu-pick")
             #t
             (goto cfg-23)

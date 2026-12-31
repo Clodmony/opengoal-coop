@@ -92,7 +92,7 @@
     (seek! (-> self rot-vel) 87381.336 (* 87381.336 (seconds-per-frame)))
     )
   :code (behavior ()
-    (cpad-set-buzz! (-> *cpad-list* cpads 0) 1 178 (seconds 0.1))
+    (cpad-set-buzz! (coop-player-cpad) 1 178 (seconds 0.1)) ;; og:preserve-this coop
     (if (-> self jump-sound)
         (sound-play-by-spec (-> self jump-sound) (new-sound-id) (the-as vector #t))
         )

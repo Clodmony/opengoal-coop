@@ -560,9 +560,11 @@
                      )
                    (time-elapsed? (-> self state-time) (seconds 0.1))
                    )
-          (if (and (cpad-pressed? 0 triangle) (process-grab? *target* #f))
-              (go-virtual use (-> self continue))
-              )
+          ;; og:preserve-this coop: consume only the initiating pad, as for a talk.
+          (when (and (cpad-pressed? (coop-pad) triangle) (process-grab? *target* #f))
+            (if (coop-active?) (cpad-clear! (coop-pad) triangle))
+            (go-virtual use (-> self continue))
+            )
           (script-eval (-> self on-close))
           (let ((gp-0
                   (new 'stack 'font-context *font-default-matrix* 32 320 0.0 (font-color default) (font-flags shadow kerning))
@@ -580,7 +582,7 @@
                     )
               )
             (set! (-> gp-0 flags) (font-flags shadow kerning large))
-            (print-game-text
+            (coop-print-query ;; og:preserve-this coop
               (lookup-text! *common-text* (text-id text-0083) #f)
               gp-0
               #f
@@ -611,6 +613,7 @@
 
 (defstate use (warp-gate)
   :virtual #t
+  :enter (behavior ((dest continue-point)) (coop-begin-use self)) ;; og:preserve-this coop
   :event (behavior ((proc process) (argc int) (message symbol) (block event-message-block))
     (case message
       (('effect)
@@ -619,6 +622,7 @@
       )
     )
   :exit (behavior ()
+    (coop-finish-use self) ;; og:preserve-this coop
     (remove-setting! 'mode-name)
     (remove-setting! 'interp-time)
     )
@@ -682,6 +686,7 @@
     (if (not (logtest? (-> arg0 flags) (continue-flags no-blackout)))
         (set-blackout-frames (seconds 0.05))
         )
+    (coop-finish-use self) ;; og:preserve-this coop: start replaces both targets
     (start 'play arg0)
     (suspend-for (seconds 1)
       )

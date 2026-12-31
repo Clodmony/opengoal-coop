@@ -1619,6 +1619,7 @@
 ;; ---text-id
 
 (define-extern print-game-text (function string font-context symbol int bucket-id float))
+(define-extern coop-print-query (function string font-context symbol int bucket-id float)) ;; og:preserve-this coop
 (define-extern disable-level-text-file-loading (function none))
 (define-extern enable-level-text-file-loading (function none))
 (define-extern load-level-text-files (function int none))

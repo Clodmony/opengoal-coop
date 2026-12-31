@@ -1875,6 +1875,112 @@ def test_streets(pads):
         stop()
 
 
+def put(player, x, y, z):
+    """The player stands there, in metres."""
+    ev(f"""(begin (move-to-point! (-> (coop-player-target {player - 1}) control) (new 'static 'vector :x (meters {x}) :y (meters {y}) :z (meters {z}) :w 1.0)) 0)""")
+
+
+def used(name):
+    """A thing of the world: its state, height, who uses it (1, 2, or 0 for nobody) and who is held by anything."""
+    m = re.search(r"@O (\S+) (\S+) (\S+) (\S+) (\S+)", ev(f"""(let ((p (the-as process-drawable (process-by-name "{name}" *active-pool*))) (held 0))
+      (dotimes (i 2) (let ((tgt (coop-player-target i))) (if (and tgt (focus-test? tgt grabbed)) (+! held (+ i 1)))))
+      (if p (format #t "@O ~A ~M ~D ~D ~D~%" (-> p state name) (-> p root trans y) (coop-use-player p) held 0) (format #t "@O none 0.0 -1 ~D 0~%" held)))"""))
+    return m[1], float(m[2]), int(m[3]) + 1, int(m[4])
+
+
+def used_until(name, ok, limit):
+    end = time.monotonic() + limit
+    u = used(name)
+    while not ok(u) and time.monotonic() < end:
+        time.sleep(0.3)
+        u = used(name)
+    return u
+
+
+LIFT = "waspala-elevator-2"
+
+
+def test_use(pads):
+    """Player 2 uses the world with their own controller: the palace lift, a totem, the train to the city."""
+    # alone on the lift: the other is far away and stays free, also when co-op ends on the way
+    both("waspala-start")
+    time.sleep(0.5)
+    put(2, 1989.4, 243.3, -461.2)
+    u = used_until(LIFT, lambda u: u[0] == "running" and u[1] < 236, 12)
+    s = state()
+    check("lift: goes with player 2 alone, player 1 stays free", u[0] == "running" and u[2] == 2 and u[3] == 2 and s[1][1][1] > 240, (u, s))
+    ev("(begin (coop-stop) 0)")
+    time.sleep(0.5)
+    check("lift: co-op ends on the way, player 1 stays free", used(LIFT)[3] == 0 and state()[1][0].startswith("target-stance"), (used(LIFT), state()))
+
+    # one on it, the other beside it: both go down
+    both("waspala-start")
+    used_until(LIFT, lambda u: u[0] == "waiting" and u[1] > 242, 40)  # it comes back up first
+    put(2, 1994.5, 243.6, -452.5)
+    put(1, 1989.4, 243.3, -461.2)
+    u = used_until(LIFT, lambda u: u[1] < 225, 15)
+    s = state()
+    check("lift: takes the partner who stands beside it", u[3] == 3 and abs(s[1][1][1] - s[2][1][1]) < 1.5 and s[2][1][1] < 230, (u, s))
+    u = used_until(LIFT, lambda u: u[0] != "running" and u[3] == 0, 40)
+    time.sleep(1)
+    s = state()
+    check("lift: both are free below", u[3] == 0 and s[1][1][1] < 45 and s[2][1][1] < 45, (u, s))
+
+    # a totem: whoever presses has it, although the other stands closer, and the other pad does nothing
+    for me, pad, other in ((2, pads[1], pads[0]), (1, pads[0], pads[1])):
+        both("ctyslumb-start")
+        time.sleep(0.5)
+        ev("""(set! (-> (get-current-task-event (-> (the-as burning-bush (process-by-name "burning-bush-27" *active-pool*)) task)) action) (game-task-action menu))""")
+        ev(f"""(let* ((b (the-as process-drawable (process-by-name "burning-bush-27" *active-pool*))) (f (vector-z-quaternion! (new 'stack 'vector) (-> b root quat))) (v (new 'stack 'vector)))
+          (dotimes (i 2) (vector+float*! v (-> b root trans) f (if (= i {me - 1}) (meters 3.5) (meters 2))) (+! (-> v y) (meters 0.3)) (move-to-point! (-> (coop-player-target i) control) v)) 0)""")
+        time.sleep(1)
+        press(pad, "triangle")
+        u = used_until("burning-bush-27", lambda u: u[0] == "menu" and u[3], 4)
+        check(f"totem: player {me} opens it", u[0] == "menu" and u[2] == me and u[3] == me, u)
+        time.sleep(2.5)  # the camera glides to its place at the totem
+        s = state()
+        other.stick("r", 1.0, 0.0)
+        other.stick("l", 0.0, -1.0)
+        time.sleep(1.5)
+        if me == 2:
+            screen("use-totem")
+        other.neutral()
+        t = state()
+        moved = {k: (dist(s, t, k), dist(s, t, k, 3, 5)) for k in s}
+        check(f"totem: the other one walks and looks around, player {me} does not", min(moved[3 - me]) > 1 and max(moved[me]) < 0.5, moved)
+        press(other, "triangle")
+        time.sleep(1)
+        u = used("burning-bush-27")
+        check(f"totem: the other controller does not close it", u[0] == "menu" and u[3] == me, u)
+        press(pad, "triangle")
+        u = used_until("burning-bush-27", lambda u: u[0] == "idle" and not u[3], 6)
+        check(f"totem: player {me} closes it, everyone is free", u[0] == "idle" and u[2] == 0 and u[3] == 0, u)
+
+    # the train: player 2 takes both along
+    both("desert-warp")
+    time.sleep(1)
+    before = state()
+    # as after the mission that opens it
+    ev("""(begin (set! (-> (the-as warp-gate (process-by-name "air-train-5" *active-pool*)) on-notice)
+      '(quote ("ctyport-warp" (scene-play '("desert-air-train-in" "city-air-train-out")) #f (want-anim "desert-air-train-in")))) 0)""")
+    ev("""(let ((t (the-as process-drawable (process-by-name "air-train-5" *active-pool*))) (v (new 'stack 'vector)) (p (-> (coop-player-target 0) control trans)))
+      (vector-! v p (-> t root trans)) (set! (-> v y) 0.0) (vector-normalize! v (meters 6)) (vector+! v v (-> t root trans)) (set! (-> v y) (+ (-> p y) (meters 0.3)))
+      (move-to-point! (-> (coop-player-target 1) control) v) 0)""")
+    time.sleep(1)
+    screen("use-train")
+    press(pads[1], "triangle")
+    u = used_until("air-train-5", lambda u: u[0] != "idle", 4)
+    check("train: player 2 starts it", u[0] in ("use", "none"), u)
+    end = time.monotonic() + 60
+    s = before
+    while time.monotonic() < end and not (len(s) == 2 and all(v[0] == "target-stance" for v in s.values()) and abs(s[1][1][0] - before[1][1][0]) > 200):
+        time.sleep(1)
+        s = state()
+    time.sleep(2)
+    s = state()
+    check("train: both arrive", used("air-train-1")[3] == 0 and len(s) == 2 and abs(s[1][1][0] - before[1][1][0]) > 200 and abs(s[1][1][0] - s[2][1][0]) < 20, (before, s))
+
+
 TESTS = {k[5:]: v for k, v in globals().items() if k.startswith("test_")}
 
 

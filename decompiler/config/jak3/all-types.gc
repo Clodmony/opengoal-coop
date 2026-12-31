@@ -22404,14 +22404,15 @@
     )
   )
 
+;; og:preserve-this coop
 (deftype touching-prims-entry-pool (structure)
-  "A pool of up to 64 touching prim records."
+  "A pool of touching prim records."
   ((head  touching-prims-entry    :offset-assert 0)
-   (nodes touching-prims-entry 64 :inline :offset-assert 16) ;; guessed by decompiler
+   (nodes touching-prims-entry 128 :inline :offset-assert 16) ;; guessed by decompiler
    )
   :method-count-assert 13
-  :size-assert         #x3c10
-  :flag-assert         #xd00003c10
+  :size-assert         #x7810
+  :flag-assert         #xd00007810
   (:methods
     (new (symbol type) _type_) ;; 0
     (alloc-node (_type_) touching-prims-entry) ;; 9
@@ -22445,15 +22446,16 @@
     )
   )
 
+;; og:preserve-this coop
 (deftype touching-list (structure)
   "Contains a record of touching collide shape pairs."
   ((num-touching-shapes int32                    :offset-assert 0)
    (resolve-u           int8                     :offset-assert 4)
-   (touching-shapes     touching-shapes-entry 32 :inline :offset-assert 8) ;; guessed by decompiler
+   (touching-shapes     touching-shapes-entry 64 :inline :offset-assert 8) ;; guessed by decompiler
    )
   :method-count-assert 14
-  :size-assert         #x408
-  :flag-assert         #xe00000408
+  :size-assert         #x808
+  :flag-assert         #xe00000808
   (:methods
     (new (symbol type) _type_) ;; 0
     (add-touching-prims (_type_ collide-shape-prim collide-shape-prim float collide-tri-result collide-tri-result) none) ;; 9
@@ -42484,6 +42486,8 @@
   (waiting-to-descend)
   (waiting-to-ascend)
   (moving)
+  (coop-ride) ;; og:preserve-this coop: keep the choice through arrival, even after coop-stop
+  (coop-p2) ;; og:preserve-this coop
   )
 ;; ---elevator:elevator-status
 

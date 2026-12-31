@@ -259,7 +259,7 @@
                     )
               )
             (set! (-> gp-0 flags) (font-flags shadow kerning large))
-            (print-game-text
+            (coop-print-query ;; og:preserve-this coop
               (lookup-text! *common-text* (text-id text-0083) #f)
               gp-0
               #f

@@ -317,6 +317,11 @@
       )
   )
 
+;; og:preserve-this coop
+(define-extern coop-world-player (function process vector int))
+(define-extern coop-use-player (function process int))
+(define-extern coop-end-use (function none))
+
 (defun coop-player-for-process ((proc process))
   "The player whose globals proc runs with: the driver of a vehicle or the rider of a turret, else its owner,
    for a world process with a body the nearest."
@@ -344,18 +349,16 @@
       ((>= owner 0) owner)
       ;; a scene or a menu fills the picture with player 1's view
       ((or (type? proc scene-player) (type? proc progress)) 0)
+      ;; og:preserve-this coop: a talker has a position but no drawable root.
+      ((and (type? proc external-camera-controller) (-> proc entity))
+       (coop-world-player proc (-> proc entity trans))
+       )
+      ((and (type? proc talker) (-> (the-as talker proc) message)
+            (-> (the-as talker proc) message camera))
+       (coop-world-player proc (-> (the-as talker proc) trans))
+       )
       ((and (type? proc process-drawable) (nonzero? (-> (the-as process-drawable proc) root)))
-       (let ((p1 (coop-player-target 0))
-             (p2 (coop-player-target 1))
-             (pos (-> (the-as process-drawable proc) root trans))
-             )
-         (if (and p2 (or (not p1)
-                         (< (vector-vector-distance-squared pos (-> p2 control trans))
-                            (vector-vector-distance-squared pos (-> p1 control trans)))))
-             1
-             0
-             )
-         )
+       (coop-world-player proc (-> (the-as process-drawable proc) root trans))
        )
       (else 0)
       )
@@ -373,6 +376,8 @@
   "Kernel hook: an event runs in the context of the player that owns the receiver, else the sender's,
    else the current one."
   (let ((want (coop-owner-player proc)))
+    ;; og:preserve-this coop: another player's event must not transfer an active interaction.
+    (if (and (< want 0) (not (type? proc scene-player))) (set! want (coop-use-player proc)))
     (if (and (< want 0) from (type? from process))
         (set! want (coop-owner-player from))
         )
@@ -720,18 +725,22 @@
       )
   )
 
+(define-extern coop-left-held? (function symbol))
+
 (defun coop-leash-loop ()
-  "While co-op runs: player 2 comes back beside player 1 when they are too far apart or gone. Not while either is dead,
+  "While co-op runs: player 2 comes back beside player 1 when they are too far apart, gone or left held. Not while either is dead,
    travels or is in a scene, and only once there is a place for them."
   (let ((pos (new 'stack-no-clear 'vector)))
     (while (coop-active?)
       (let ((p1 (coop-player-target 0))
             (p2 (coop-player-target 1))
+            (left? (coop-left-held?))
             )
         (when (and p1
                    (not (movie?))
                    (not (focus-test? p1 dead teleporting grabbed))
                    (or (not p2)
+                       left?
                        (and (not (focus-test? p2 dead teleporting grabbed))
                             (< (coop-max-distance p1 p2) (vector-vector-distance (-> p1 control trans) (-> p2 control trans)))
                             )
@@ -827,6 +836,7 @@
           )
       )
     (coop-switch-context 1)
+    (coop-end-use) ;; og:preserve-this coop
     (if *target* (deactivate *target*))
     (set! *target* #f)
     (coop-kill-camera-processes)
@@ -841,108 +851,6 @@
     (pc-coop-set-input-enabled! #f)
     )
   (none)
-  )
-
-;;;;;;;;;;;;;;;;;;;;;;;;
-;; og:preserve-this coop: camera settings
-;;;;;;;;;;;;;;;;;;;;;;;;
-
-(defun coop-camera-vehicle ((tgt target))
-  "A pilot keeps the old handle after dismounting. Before the first ride pilot is zero."
-  (if (and tgt (focus-test? tgt pilot pilot-riding) (nonzero? (-> tgt pilot)))
-      (handle->process (-> tgt pilot vehicle))
-      (the-as process #f)
-      )
-  )
-
-(defun coop-turret? ((proc process))
-  (and (type? proc process-focusable) (focus-test? (the-as process-focusable proc) turret))
-  )
-
-(defun coop-holds-camera? ((proc process))
-  "A turret sets its camera from a world process. Only the rider takes it, including while firing."
-  (if (and *target* (-> *target* next-state))
-      (case (-> *target* next-state name)
-        (('target-turret-get-on)
-         ;; The target hasn't recorded the handle yet. Ordinary turrets expose their rider.
-         (and (coop-turret? proc) (= (the-as handle (send-event proc 'rider)) (process->handle *target*)))
-         )
-        (('target-turret-stance 'target-turret-stance-fire)
-         ;; target-turret-get-on copies the handle here for turrets and gun managers alike.
-         (= (process->handle proc) (-> *target* control unknown-handle02))
-         )
-        (else #f)
-        )
-      #f
-      )
-  )
-
-(defun coop-camera-setting? ((proc process) (key object))
-  "Filter at merge time, so an ignored mode never displaces the partner's own camera."
-  (let ((other (coop-player-target (- 1 *coop-player*))))
-    (cond
-      ;; Both riders get the vehicle, even if it was spawned under the other player's pool.
-      ((= proc (coop-camera-vehicle *target*)) #t)
-      ((or (= proc (coop-camera-vehicle other))
-           ;; During a seat change neither player may be marked as piloting yet.
-           (and (logtest? (-> proc mask) (process-mask vehicle)) (type? proc process-focusable))) #f)
-      ((or (coop-turret? proc) (= (-> proc type symbol) 'scorpion-gun-manager) (= (-> proc type symbol) 'bt-gun-manager))
-       (coop-holds-camera? proc))
-      (else
-        (let ((owner (coop-owner-player proc)))
-          (if (>= owner 0)
-              (= owner *coop-player*)
-              ;; A switch or gate with a fixed camera has grabbed just one player.
-              (not (and (or (= key 'entity-name) (= key 'mode-name) (= key 'interp-time))
-                        (not (movie?)) other (focus-test? other grabbed)
-                        (not (and *target* (focus-test? *target* grabbed)))))
-              )
-          )
-        )
-      )
-    )
-  )
-
-;; The persister compares keys as opaque words. Above the address bits, 01 and 10 mark the two
-;; players, 11 a vehicle. Its four timed settings follow its live pid even if the riders change.
-(defun coop-vehicle-key ((veh process) (key symbol))
-  (let ((slot (case key
-                (('mode-name) 0)
-                (('interp-time) 1)
-                (('string-startup-vector) 2)
-                (('butt-handle) 3)
-                (else -1))))
-    (if (< slot 0)
-        key
-        (the-as symbol (logior #x60000000 (logior (shl (logand (-> veh pid) #x7ffffff) 2) slot)))
-        )
-    )
-  )
-
-(defun coop-own-key ((key symbol))
-  "Key at persist-with-delay, or when the camera cancels its vehicle's butt-handle."
-  (let ((proc (with-pp pp)))
-    (cond
-      ((not (coop-active?)) key)
-      ((logtest? (-> proc mask) (process-mask vehicle)) (coop-vehicle-key proc key))
-      ((and (= key 'butt-handle) (coop-camera-vehicle *target*))
-       (coop-vehicle-key (coop-camera-vehicle *target*) key))
-      ((or (>= (coop-owner-player proc) 0) (coop-turret? proc))
-       (the-as symbol (logior (the-as int key) (ash #x20000000 *coop-player*))))
-      (else key)
-      )
-    )
-  )
-
-(defun coop-partner-key? ((key object))
-  "A timed setting has no connection to its owner. Keep filtering player 2's keys after drop-out."
-  (let ((bits (the-as int key)))
-    (if (= (logand bits #x60000000) #x60000000)
-        (let ((veh (coop-camera-vehicle *target*)))
-          (or (not veh) (!= (logand (-> veh pid) #x7ffffff) (shr (logand bits #x1fffffff) 2))))
-        (logtest? bits (ash #x20000000 (- 1 *coop-player*)))
-        )
-    )
   )
 
 ;; og:preserve-this coop
@@ -1066,6 +974,108 @@
       )
     )
   (none)
+  )
+
+;;;;;;;;;;;;;;;;;;;;;;;;
+;; og:preserve-this coop: camera settings
+;;;;;;;;;;;;;;;;;;;;;;;;
+
+(defun coop-camera-vehicle ((tgt target))
+  "A pilot keeps the old handle after dismounting. Before the first ride pilot is zero."
+  (if (and tgt (focus-test? tgt pilot pilot-riding) (nonzero? (-> tgt pilot)))
+      (handle->process (-> tgt pilot vehicle))
+      (the-as process #f)
+      )
+  )
+
+(defun coop-turret? ((proc process))
+  (and (type? proc process-focusable) (focus-test? (the-as process-focusable proc) turret))
+  )
+
+(defun coop-holds-camera? ((proc process))
+  "A turret sets its camera from a world process. Only the rider takes it, including while firing."
+  (if (and *target* (-> *target* next-state))
+      (case (-> *target* next-state name)
+        (('target-turret-get-on)
+         ;; The target hasn't recorded the handle yet. Ordinary turrets expose their rider.
+         (and (coop-turret? proc) (= (the-as handle (send-event proc 'rider)) (process->handle *target*)))
+         )
+        (('target-turret-stance 'target-turret-stance-fire)
+         ;; target-turret-get-on copies the handle here for turrets and gun managers alike.
+         (= (process->handle proc) (-> *target* control unknown-handle02))
+         )
+        (else #f)
+        )
+      #f
+      )
+  )
+
+(defun coop-camera-setting? ((proc process) (key object))
+  "Filter at merge time, so an ignored mode never displaces the partner's own camera."
+  (let ((other (coop-player-target (- 1 *coop-player*))))
+    (cond
+      ;; Both riders get the vehicle, even if it was spawned under the other player's pool.
+      ((= proc (coop-camera-vehicle *target*)) #t)
+      ((or (= proc (coop-camera-vehicle other))
+           ;; During a seat change neither player may be marked as piloting yet.
+           (and (logtest? (-> proc mask) (process-mask vehicle)) (type? proc process-focusable))) #f)
+      ((or (coop-turret? proc) (= (-> proc type symbol) 'scorpion-gun-manager) (= (-> proc type symbol) 'bt-gun-manager))
+       (coop-holds-camera? proc))
+      (else
+        (let ((owner (coop-owner-player proc)))
+          (if (>= owner 0)
+              (= owner *coop-player*)
+              ;; A switch or gate with a fixed camera has grabbed just one player.
+              (not (and (or (= key 'entity-name) (= key 'mode-name) (= key 'interp-time))
+                        (not (movie?)) other (focus-test? other grabbed)
+                        (not (and *target* (focus-test? *target* grabbed)))))
+              )
+          )
+        )
+      )
+    )
+  )
+
+;; The persister compares keys as opaque words. Above the address bits, 01 and 10 mark the two
+;; players, 11 a vehicle. Its four timed settings follow its live pid even if the riders change.
+(defun coop-vehicle-key ((veh process) (key symbol))
+  (let ((slot (case key
+                (('mode-name) 0)
+                (('interp-time) 1)
+                (('string-startup-vector) 2)
+                (('butt-handle) 3)
+                (else -1))))
+    (if (< slot 0)
+        key
+        (the-as symbol (logior #x60000000 (logior (shl (logand (-> veh pid) #x7ffffff) 2) slot)))
+        )
+    )
+  )
+
+(defun coop-own-key ((key symbol))
+  "Key at persist-with-delay, or when the camera cancels its vehicle's butt-handle."
+  (let ((proc (with-pp pp)))
+    (cond
+      ((not (coop-active?)) key)
+      ((logtest? (-> proc mask) (process-mask vehicle)) (coop-vehicle-key proc key))
+      ((and (= key 'butt-handle) (coop-camera-vehicle *target*))
+       (coop-vehicle-key (coop-camera-vehicle *target*) key))
+      ((or (>= (coop-owner-player proc) 0) (coop-turret? proc))
+       (the-as symbol (logior (the-as int key) (ash #x20000000 *coop-player*))))
+      (else key)
+      )
+    )
+  )
+
+(defun coop-partner-key? ((key object))
+  "A timed setting has no connection to its owner. Keep filtering player 2's keys after drop-out."
+  (let ((bits (the-as int key)))
+    (if (= (logand bits #x60000000) #x60000000)
+        (let ((veh (coop-camera-vehicle *target*)))
+          (or (not veh) (!= (logand (-> veh pid) #x7ffffff) (shr (logand bits #x1fffffff) 2))))
+        (logtest? bits (ash #x20000000 (- 1 *coop-player*)))
+        )
+    )
   )
 
 ;; og:preserve-this coop: the city runs once, with both players' positions and last drawn cameras.
@@ -1252,4 +1262,307 @@
          (vector-copy! (-> ,dest velocity) (get-transv ,proc))
          )
        (set-pos-vel ,squad ,dest))
+  )
+
+;;;;;;;;;;;;;;;;;;;;;;;;
+;; og:preserve-this coop: world interactions
+;;;;;;;;;;;;;;;;;;;;;;;;
+
+(defun coop-print-query ((text string) (ctx font-context) (invisible symbol) (size int) (bucket bucket-id))
+  "Draw an interaction prompt in the user's half. print-game-text already fits it to the view."
+  (if (and (= *coop-player* 1) (= (-> *coop* views) 2) (coop-split-frame?))
+      (let ((group (-> (current-frame) bucket-group))
+            (height 0.0)
+            )
+        (set! (-> (current-frame) bucket-group) (the-as (inline-array dma-bucket) (-> group COOP_VIEW_BUCKETS)))
+        (set! height (print-game-text text ctx invisible size bucket))
+        (set! (-> (current-frame) bucket-group) group)
+        height
+        )
+      (print-game-text text ctx invisible size bucket)
+      )
+  )
+
+(deftype coop-use-info (structure)
+  ((grabber-pid int32)
+   (grabbed-pid int32)
+   (use-host    handle) ;; includes the frames before and after a grab
+   (grabber     handle)
+   )
+  )
+
+(define *coop-use* (new 'global 'inline-array 'coop-use-info 2))
+(dotimes (i 2)
+  (set! (-> *coop-use* i grabber-pid) -1)
+  (set! (-> *coop-use* i use-host) (the-as handle #f))
+  (set! (-> *coop-use* i grabber) (the-as handle #f))
+  )
+
+(defun coop-begin-use ((proc process))
+  "Keep the initiating player across suspends, including a delay before the grab."
+  (set! (-> *coop-use* *coop-player* use-host) (process->handle proc))
+  (none)
+  )
+
+(defun coop-finish-use ((proc process))
+  (let ((ctx (-> *coop-use* *coop-player*)))
+    (if (= proc (handle->process (-> ctx use-host)))
+        (set! (-> ctx use-host) (the-as handle #f))
+        )
+    )
+  (none)
+  )
+
+(defun coop-end-use ()
+  "On stop, unwind the departing player's talk, POV or warp before removing their camera and target."
+  (let ((host (handle->process (-> *coop-use* 1 use-host))))
+    (when host
+      (when (or (= (-> host type symbol) 'warp-gate) (= (-> host type symbol) 'air-train))
+        (set! (-> *setting-control* user-default border-mode) #f)
+        )
+      (deactivate host)
+      )
+    (set! (-> *coop-use* 1 use-host) (the-as handle #f))
+    )
+  (none)
+  )
+
+(defun coop-note-grab ((proc process))
+  "Remember both ends. A later target in the same pool is a different player life."
+  (let ((ctx (-> *coop-use* *coop-player*)))
+    (set! (-> ctx grabbed-pid) (-> *target* pid))
+    (set! (-> ctx grabber) (process->handle proc))
+    (set! (-> ctx grabber-pid)
+          (if (or (type? proc process-drawable) (type? proc talker) (type? proc external-camera-controller))
+              (-> proc pid)
+              -1
+              )
+          )
+    (if (or (type? proc pov-camera) (type? proc talker) (type? proc external-camera-controller))
+        (coop-begin-use proc)
+        )
+    )
+  (none)
+  )
+
+(defun coop-grabbed-by? ((proc process) (idx int))
+  (let ((ctx (-> *coop-use* idx)))
+    (and (= (-> proc pid) (-> ctx grabber-pid))
+         (let ((tgt (coop-player-target idx)))
+           (and tgt (= (-> tgt pid) (-> ctx grabbed-pid)) (focus-test? tgt grabbed))
+           )
+         )
+    )
+  )
+
+;; og:preserve-this coop
+(define *coop-left-time* (the-as time-frame 0))
+
+(defun coop-left-held? ()
+  "Has whatever holds player 2 been gone for a second? A scene takes the train away that player 2 started, and nobody lets them go."
+  (let ((tgt (coop-player-target 1))
+        (ctx (-> *coop-use* 1))
+        )
+    (cond
+      ((and tgt (focus-test? tgt grabbed) (not (focus-test? tgt dead teleporting))
+            (= (-> tgt pid) (-> ctx grabbed-pid))
+            (not (handle->process (-> ctx grabber)))
+            )
+       (time-elapsed? *coop-left-time* (seconds 1))
+       )
+      (else
+        (set! *coop-left-time* (current-time))
+        #f
+        )
+      )
+    )
+  )
+
+(defun coop-use-player ((proc process))
+  "The player using this object, or -1. A world grab lasts only for that target's lifetime."
+  (dotimes (i 2)
+    (when (or (= proc (handle->process (-> *coop-use* i use-host))) (coop-grabbed-by? proc i))
+      (return i)
+      )
+    )
+  -1
+  )
+
+(defun coop-world-player ((proc process) (pos vector))
+  "For idle prompts prefer the pad that pressed Triangle. The object checks distance,
+   facing, equipment and task state for that player."
+  (let ((user (coop-use-player proc))
+        (p1 (coop-player-target 0))
+        (p2 (coop-player-target 1))
+        )
+    (cond
+      ((>= user 0) user)
+      ((not p2) 0)
+      ((not p1) 1)
+      ((and (focus-test? p1 dead teleporting) (not (focus-test? p2 dead teleporting))) 1)
+      ((and (focus-test? p2 dead teleporting) (not (focus-test? p1 dead teleporting))) 0)
+      ((and (-> proc next-state) (= (-> proc next-state name) 'idle)
+            (or (type? proc process-taskable)
+                (case (-> proc type symbol)
+                  (('warp-gate 'air-train 'burning-bush 'des-burning-bush 'wascity-burning-bush 'city-des-burning-bush
+                    'mech 'flut 'dark-maker-idol) #t)
+                  (else #f)
+                  )
+                )
+            (!= (cpad-pressed? 0 triangle) (cpad-pressed? 1 triangle))
+            )
+       (if (cpad-pressed? 1 triangle) 1 0)
+       )
+      ((< (vector-vector-distance-squared pos (-> p2 control trans))
+          (vector-vector-distance-squared pos (-> p1 control trans))) 1)
+      (else 0)
+      )
+    )
+  )
+
+;; og:preserve-this coop: target regions. Camera, streaming and mission state remain with the first pass.
+(define *coop-region-pos* (new 'global 'vector))
+(define *coop-region-pid* -1)
+
+(defun-recursive coop-region-shared? symbol ((script object))
+  "Keep a compound script together if any command changes the session or its load state."
+  (while (and (pair? script) (not (null? script)))
+    (let ((head (car script)))
+      (if (or (case head
+                (('want-load 'want-display 'want-vis 'want-sound 'want-force-vis 'want-force-inside
+                  'want-continue 'want-vehicle 'want-anim 'scene-play 'teleport 'auto-save 'save
+                  'task-open! 'task-close! 'play-task 'task-manager 'restart-mission 'birth-pickup
+                  'apply 'eval 'setting-set 'setting-reset 'setting-pers 'setting-unset 'setting-update) #t)
+                (else #f)
+                )
+              (and (pair? head) (not (null? head)) (coop-region-shared? head))
+              )
+          (return #t)
+          )
+      )
+    (set! script (cdr script))
+    )
+  #f
+  )
+
+(defun coop-region-script ((script pair) (exit-region region))
+  "Only the last player leaving a volume runs its exit. A plane has no inside."
+  (when (and (coop-active?) script (or exit-region (= *coop-player* 1)))
+    (cond
+      ((coop-region-shared? script)
+       (if (= *coop-player* 1) (return (the-as pair #f)))
+       )
+      (exit-region
+       (let ((other (coop-player-target (- 1 *coop-player*))))
+         (when (and other (not (focus-test? other dead teleporting))
+                    (point-in-region-debug! exit-region (-> other control trans)))
+           (return (the-as pair #f))
+           )
+         )
+       )
+      )
+    )
+  script
+  )
+
+(defun coop-region-partner ()
+  "Run a separate sweep after the first one has finished with the region scratchpad."
+  (let ((p2 (coop-player-target 1)))
+    (cond
+      ((or (not p2) (focus-test? p2 dead teleporting) *scene-player* (movie?))
+       (set! *coop-region-pid* -1)
+       )
+      (else
+        (let ((prev (coop-switch-context 1))
+              (now (new 'stack-no-clear 'vector))
+              )
+          (vector-copy! now (-> p2 control trans))
+          (when (!= *coop-region-pid* (-> p2 pid))
+            (vector-copy! *coop-region-pos* now)
+            (set! *coop-region-pid* (-> p2 pid))
+            )
+          (region-tree-execute 'target *coop-region-pos* now)
+          (vector-copy! *coop-region-pos* now)
+          (coop-switch-context prev)
+          )
+        )
+      )
+    )
+  (none)
+  )
+
+;; og:preserve-this coop: elevators
+(defbehavior coop-elevator-grab process ((deck collide-shape) (p2? symbol))
+  "Hold the rider, and the partner who stands on the deck, too: they could walk off. After stop a departing player no longer has a target."
+  (dotimes (i 2)
+    (when (or (coop-active?) (and (zero? i) (not p2?)))
+      (let ((prev (coop-switch-context i)))
+        (when (and *target* (not (focus-test? *target* dead teleporting grabbed))
+                   (on-platform deck (-> *target* control) (new 'stack-no-clear 'collide-query)))
+          (process-grab? *target* #f)
+          )
+        (coop-switch-context prev)
+        )
+      )
+    )
+  (none)
+  )
+
+(defbehavior coop-elevator-release process ()
+  "Let go whomever this lift holds, never a player held by something else."
+  (dotimes (i 2)
+    (when (or (zero? i) (coop-active?))
+      (let ((prev (coop-switch-context i)))
+        (if (and *target* (focus-test? *target* grabbed) (coop-grabbed-by? self i))
+            (process-release? *target*)
+            )
+        (coop-switch-context prev)
+        )
+      )
+    )
+  (none)
+  )
+
+(defun coop-move-player-to! ((idx int) (pos vector))
+  "Bring a free player to the other's spot on a lift or at a level door. Neither player blocks the other."
+  (let ((prev (coop-switch-context idx)))
+    (vector-reset! (-> *target* control transv))
+    (move-to-point! (-> *target* control) pos)
+    (send-event *target* 'reset-height)
+    (set! (-> *target* control camera-pos quad) (-> pos quad))
+    (send-event *camera* 'teleport)
+    (coop-switch-context prev)
+    )
+  (none)
+  )
+
+(defun coop-elevator-board-partner ((deck collide-shape) (xz-limit float) (y-limit float))
+  (let ((p1 (coop-player-target 0))
+        (p2 (coop-player-target 1))
+        (query (new 'stack-no-clear 'collide-query))
+        )
+    (when (and p1 p2 (not (focus-test? p1 dead inactive disable teleporting grabbed))
+               (not (focus-test? p2 dead inactive disable teleporting grabbed)))
+      (let* ((on1 (on-platform deck (-> p1 control) query))
+             (on2 (on-platform deck (-> p2 control) query))
+             (other (if on1 p2 p1))
+             (pos (-> (if on1 p1 p2) control trans))
+             )
+        ;; Only collect a free player on the same landing. The rider's spot is known to be on
+        ;; the deck even on lifts whose origin is at the door. Players don't collide with each other.
+        (when (and (!= on1 on2)
+                   (not (focus-test? other in-air in-head hit edge-grab pole pilot pilot-riding mech flut light dark tube board rail carry
+                                     indax on-water under-water))
+                   (logtest? (-> other control status) (collide-status on-surface))
+                   ;; Cap the call range at the default landing size.
+                   (< (fabs (- (-> other control trans y) (-> pos y))) (fmin (meters 5) y-limit))
+                   (< (vector-vector-xz-distance (-> other control trans) (-> deck trans))
+                      (fmin (meters 20) xz-limit))
+                   )
+          (coop-move-player-to! (if on1 1 0) pos)
+          )
+        )
+      )
+    )
+  (none)
   )

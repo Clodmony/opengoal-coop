@@ -5,19 +5,22 @@
 ;; name in dgo: pov-camera
 ;; dgos: GAME
 
+;; og:preserve-this coop
+(define-extern coop-use-player (function process int))
+
 ;; DECOMP BEGINS
 
 (defmethod abort? ((this pov-camera))
+  ;; og:preserve-this coop: a player's own view is theirs to skip, one that is for both either can skip.
   (when (or (and (time-elapsed? (-> this debounce-start-time) (seconds 0.2))
-                 (or (cpad-pressed? 0 triangle) (and (coop-active?) (cpad-pressed? 1 triangle)))) ;; og:preserve-this coop
+                 (or (cpad-pressed? (coop-pad) triangle)
+                     (and (coop-active?) (< (coop-use-player this) 0) (cpad-pressed? (- 1 (coop-pad)) triangle))))
             (logtest? (-> this flags) (pov-camera-flag allow-abort))
             )
-    (logclear! (-> *cpad-list* cpads 0 button0-abs 0) (pad-buttons triangle))
-    (logclear! (-> *cpad-list* cpads 0 button0-rel 0) (pad-buttons triangle))
-    (when (coop-active?) ;; og:preserve-this coop: either pad can skip the shared POV.
-      (logclear! (-> *cpad-list* cpads 1 button0-abs 0) (pad-buttons triangle))
-      (logclear! (-> *cpad-list* cpads 1 button0-rel 0) (pad-buttons triangle))
-      )
+    (cpad-clear! (coop-pad) triangle)
+    (if (and (coop-active?) (< (coop-use-player this) 0))
+        (cpad-clear! (- 1 (coop-pad)) triangle)
+        )
     (when (logtest? (-> this flags) (pov-camera-flag notify-of-abort))
       (send-event (handle->process (-> this notify-handle)) 'notify 'abort-request)
       #t
