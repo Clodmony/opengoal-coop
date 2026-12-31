@@ -3254,6 +3254,25 @@ def test_first_missions(pads):
     check("fortress-dump: the missile explodes, one restart for both", m.ready(now) and now["deaths"] == before + 1,
           (now["deaths"] - before, m.describe(now)))
 
+    begin("atoll-battle", "atoll-battle")
+    put(2, 551, 54, -1115)  # the nearest to Ashelin: the scene is this player's
+    put(1, 556, 55, -1124)
+    time.sleep(1)
+    for kind in ("juicer", "spyder"):  # battle-39, the one before the scene
+        m.kill_enemies(kind, 80)
+    seen, end = False, time.monotonic() + 40
+    while time.monotonic() < end:
+        now = m.status()
+        if seen and not now["movie"]:
+            break
+        if now["movie"]:
+            seen = True
+            press(pads[1], "triangle")
+        put(2, 551, 50, -1112)  # below the edge all the time: the scene begins and ends in a fall
+    time.sleep(1.5)
+    now = m.status()
+    check("atoll-battle: a player falls through the scene, the battle goes on for the other", seen and not now["fail"], (seen, m.describe(now)))
+
 
 TESTS = {k[5:]: v for k, v in list(globals().items()) if k.startswith("test_")}
 
