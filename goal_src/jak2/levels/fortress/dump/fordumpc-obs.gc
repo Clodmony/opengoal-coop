@@ -829,7 +829,8 @@
    - collision information
    - loading the skeleton group / bones
    - sounds"
-  (stack-size-set! (-> this main-thread) 512)
+  ;; og:preserve-this coop: was 512, the die state needs 592 when time is up and the game stopped there
+  (stack-size-set! (-> this main-thread) 1024)
   (let ((s4-0 (new 'process 'collide-shape this (collide-list-enum usually-hit-by-player))))
     (let ((s3-0 (new 'process 'collide-shape-prim-group s4-0 (the-as uint 2) 0)))
       (set! (-> s4-0 total-prims) (the-as uint 3))

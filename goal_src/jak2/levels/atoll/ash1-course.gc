@@ -159,6 +159,10 @@
         :skip-to -1
         :on-set (lambda ((arg0 ashelin-battle))
           (with-pp
+            ;; og:preserve-this coop: the 4 seconds start now; one player may fall while the scene still holds the other
+            (if (coop-active?)
+                (set-time! (-> arg0 player-in-bounds-time))
+                )
             (send-event arg0 'hide #f)
             (ashelin-method-250 arg0 #t)
             (set! (-> arg0 notice-enemy-dist) 245760.0)
