@@ -610,6 +610,83 @@ def test_streets(pads):
     ev("(begin (send-event *traffic-manager* 'set-alert-level 0) 0)")
 
 
+def test_steer(_pads):
+    """People and guards in the street steer around either player: each nav mesh gets a sphere for both."""
+    # the spheres are in the scratchpad during the update only: look there, the method is wrapped only once
+    ev("""(begin (define-perm *nav-spy-old* object #f) (define-perm *nav-spy-mine* object #f)
+      (define-perm *nav-spy* vector (new 'global 'vector))
+      (when (!= (the-as object (method-of-type nav-engine add-all-spheres)) *nav-spy-mine*)
+        (set! *nav-spy-old* (method-of-type nav-engine add-all-spheres))
+        (defmethod add-all-spheres ((this nav-engine))
+          ((the-as (function nav-engine none) *nav-spy-old*) this)
+          (let ((h (-> this nav-mesh-addr sphere-hash)))
+            (+! (-> *nav-spy* z) 1.0)
+            (dotimes (j 2)
+              (let ((tgt (coop-player-target j)) (found #f))
+                (when tgt
+                  (dotimes (i (-> h object-count))
+                    (if (< (vector-vector-distance (the-as vector (-> h sphere-array i)) (-> tgt control trans)) (meters 0.1))
+                        (set! found #t))))
+                (if found (+! (-> *nav-spy* data j) 1.0)))))
+          (none))
+        (set! *nav-spy-mine* (the-as object (method-of-type nav-engine add-all-spheres)))) 0)""")
+
+    def held():
+        """shares of the mesh updates in one second with a sphere at [player 1, player 2], standing still"""
+        time.sleep(1)
+        ev("(begin (vector-reset! *nav-spy*) 0)")
+        time.sleep(1)
+        x, y, n = [float(v) for v in re.search(r"@S " + " ".join([F] * 3),
+                   ev('(format #t "@S ~f ~f ~f~%" (-> *nav-spy* x) (-> *nav-spy* y) (-> *nav-spy* z))')).groups()]
+        return [round(x / n, 2), round(y / n, 2)] if n else [-1, -1]
+
+    go("ctysluma-start")
+    time.sleep(3)
+    n = held()
+    check("walkers steer around both players", n == [1.0, 1.0], n)
+    ev("(begin (coop-stop) 0)")
+    n = held()
+    check("co-op off: around player 1", n == [1.0, 0.0], n)
+
+
+def test_air_aim(_pads):
+    """A jump shot's wide cone: with co-op, what is behind the player is skipped and the guard in front is still found."""
+    go("ctysluma-start")
+    time.sleep(3)
+    ev("(begin (define-perm *aim-list* object #f) (set! *aim-list* (the-as object (new 'global 'boxed-array collide-shape 2))) 0)")
+
+    def found():
+        """the gun's wide search from between two walkers, toward one of them: which it locks"""
+        # get-trans may hand out one shared vector: the first is copied before the second call
+        out = ev("""(let ((list (the-as (array collide-shape) *aim-list*)) (tr (-> *traffic-engine* vehicle-tracker-array))
+              (at (new 'stack 'vector)) (dir (new 'stack 'vector))
+              (front (the-as process-focusable #f)) (back (the-as process-focusable #f)))
+          (dotimes (i (the int (-> tr active-object-count)))
+            (let ((p (the-as process-focusable (handle->process (-> tr active-object-list i)))))
+              (when (and p (= (-> p type) crimson-guard) (not (focus-test? p dead inactive disable)))
+                (if (not front) (set! front p) (if (not back) (set! back p))))))
+          (when (and front back)
+            (set! (-> dir quad) (-> (get-trans front 3) quad))
+            (vector-average! at dir (get-trans back 3))
+            (vector-! dir dir at)
+            (vector-normalize! dir 1.0)
+            (set! (-> list 0) (the-as collide-shape (-> front root)))
+            (set! (-> list 1) (the-as collide-shape (-> back root)))
+            (set! (-> list length) 2)
+            (let ((m (find-nearest-focusable list at (meters 1000) (search-info-flag crate enemy cull-angle)
+                       (the-as search-info-flag 3) dir at 16384.0)))
+              (format #t "@M ~A~%" (cond ((= m front) 'front) ((= m back) 'back) (else 'none))))) (none))""")
+        m = re.search(r"@M (\S+)", out)
+        return m[1] if m else out[-300:]
+
+    r = found()
+    check("air aim: the guard in front, with one behind", r == "front", r)
+    ev("(begin (coop-stop) 0)")
+    time.sleep(0.5)
+    r = found()
+    check("co-op off: as the game does, nothing", r == "none", r)
+
+
 def walk_at(pad, player, x, z, seconds=1.6):
     """Hold the stick toward (x, z), camera relative: how near the player came, in metres"""
     nearest, end = 1000.0, time.monotonic() + seconds
