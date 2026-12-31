@@ -219,6 +219,10 @@ def go(place):
     time.sleep(1)
     ev("(begin (coop-start) 0)")
     time.sleep(2)
+    if place == "atoll-start":
+        # a metalmonk about 50 m away comes over within a minute and hits a player every 2 s, in the middle of a check
+        import jak2_missions as missions
+        missions.kill_enemies(radius=100)
 
 
 def ports(pad):
@@ -1798,6 +1802,7 @@ def skin(view, jak):
     move(x, y, z)
     ev("""(begin (send-event (ppointer->process *time-of-day*) 'change 'hour 12) (set! (-> *mood-control* overide cloud) 0.0)
       (set! (-> *mood-control* overide fog) 0.0) (set! (-> *mood-control* overide-weather-flag) #t) 0)""")  # colours of a clear noon
+    ev("(begin (set! (-> *pc-settings* hinttitles?) #f) 0)")  # a spoken hint's white subtitles would be counted as white hair
     ev(f"""(let ((c (-> (coop-player-target {jak - 1}) control)) (a (atan (meters {x - cx}) (meters {z - cz}))))
       (quaternion-axis-angle! (-> c quat-for-control) 0.0 1.0 0.0 a) (quaternion-axis-angle! (-> c quat) 0.0 1.0 0.0 a)
       (rot->dir-targ! c)
@@ -1806,7 +1811,7 @@ def skin(view, jak):
     left = (view - 1) * 960 + 320  # the lower middle of that half, clear of the sky and the hud
     im = Image.open(shot(f"{RUN}/skin-{view}-{jak}.png")).convert("RGB").resize((1920, 1080)).crop((left, 324, left + 480, 1080))
     ev(f"""(begin (logclear! (-> (coop-player-target {2 - jak}) draw status) (draw-control-status no-draw))
-      (set! (-> *mood-control* overide-weather-flag) #f) 0)""")
+      (set! (-> *mood-control* overide-weather-flag) #f) (set! (-> *pc-settings* hinttitles?) #t) 0)""")
     move(*spots[jak][:3])
     colors = im.getcolors(1 << 20)
     green = sum(n for n, (r, g, b) in colors if g > 150 and r > 100 and g > 0.95 * r and b < 0.4 * g)
@@ -1819,12 +1824,12 @@ def skin(view, jak):
 def test_moves(pads):
     """Guns, Dark Jak and the hoverboard with each pad: they work, and the partner is left alone."""
     def players():
-        """{player: (state, health, last attack taken, vulnerable, dark, board, rail, gun)}"""
+        """{player: (state, health, last attack taken, vulnerable, dark, board, rail, gun, gun busy)}"""
         text = ev("""(dotimes (i 2) (let ((p (coop-player-target i))) (when p
           (format #t "@M ~D ~A ~f ~D" (+ i 1) (-> p state name) (-> p fact health) (-> p attack-info-rec id))
           (format #t " ~D ~D ~D" (if (logtest? (-> p state-flags) (state-flags sf2 tinvul1 tinvul2 sf4)) 0 1) (if (focus-test? p dark) 1 0) (if (focus-test? p board) 1 0))
-          (format #t " ~D ~D~%" (if (focus-test? p rail) 1 0) (-> p gun gun-type)))))""")
-        return {int(m[0]): (m[1], float(m[2]), *map(int, m[3:])) for m in re.findall(r"@M (\d) (\S+) (\S+)" + r" (-?\d+)" * 6, text)}
+          (format #t " ~D ~D ~D~%" (if (focus-test? p rail) 1 0) (-> p gun gun-type) (if (-> p skel top-anim frame-targ) 1 0)))))""")
+        return {int(m[0]): (m[1], float(m[2]), *map(int, m[3:])) for m in re.findall(r"@M (\d) (\S+) (\S+)" + r" (-?\d+)" * 7, text)}
 
     def until(what, limit=3.0):
         """The players as soon as what(players) is true, or after `limit` seconds"""
@@ -1833,6 +1838,10 @@ def test_moves(pads):
             p = players()
             if (len(p) == 2 and what(p)) or time.monotonic() > end:
                 return p
+
+    def drawn(me, gun):
+        """The game ignores r1 while the gun is drawn, switched or recoils: wait until this one is ready"""
+        return until(lambda p: p[me][7] == gun and not p[me][8])
 
     def in_front(me, metres):
         ev(f"""(let ((p (-> (coop-player-target {me - 1}) control)) (v (new 'stack 'vector)))
@@ -1853,7 +1862,7 @@ def test_moves(pads):
         other, pad = 3 - me, pads[me - 1]
         for gun, (name, button) in enumerate((("yellow", "down"), ("red", "up"), ("blue", "left"), ("dark", "right"))):
             press(pad, button)
-            until(lambda p: p[me][7] == gun + 1)
+            drawn(me, gun + 1)
             in_front(me, 3)
             a, x = players(), owned()
             pad.button("r1", True)
@@ -1865,10 +1874,11 @@ def test_moves(pads):
             check(f"player {me} fires the {name} gun: its ammo goes, the partner in front is not hit",
                   fired == [gun] and y[other] == x[other] and a[other][3] and alone(a, b, other), f"{x[me]} -> {y[me]}, {b[other]}")
         press(pad, "down")
-        until(lambda p: p[me][7] == 1)
+        drawn(me, 1)
         ev(f"(let ((prev (coop-switch-context {me - 1}))) (set! (-> *game-info* gun-ammo 0) 1.0) (coop-switch-context prev) 0)")
         press(pad, "r1")
         time.sleep(0.6)
+        drawn(me, 1)
         press(pad, "r1")  # the game changes the gun when an empty one is fired
         p = until(lambda p: p[me][7] != 1)
         check(f"player {me} fires an empty gun: another one comes", owned()[me][0] == 0 and p[me][7] in (2, 3, 4), p[me])
@@ -1891,6 +1901,9 @@ def test_moves(pads):
         check(f"player {me} turns: only their view darkens", most[0] == 0 and most[me] > 0.2 and most[other] == 0, most)
         time.sleep(1)  # the view is still dark from turning
         seen = (skin(other, me), skin(me, other))
+        if seen != ("dark", "normal"):  # keep the pictures, the next check overwrites them
+            for view, jak in ((other, me), (me, other)):
+                shutil.copy(f"{RUN}/skin-{view}-{jak}.png", f"{RUN}/skin-failed-{int(time.time())}-{view}-{jak}.png")
         check(f"player {me} is dark: the partner's view draws them dark, theirs draws the partner normal",
               seen == ("dark", "normal"), seen)
         ev(f"(set-time! (-> (the-as fact-info-target (-> (coop-player-target {me - 1}) fact)) darkjak-start-time))")  # full time again
