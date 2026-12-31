@@ -285,7 +285,7 @@
                           (and (= (-> this type symbol) 'hud-timer) (-> this parent)
                                (= (-> this parent 0 type symbol) 'judge) (= 1 (coop-owner-player this)))
                           (and (= (-> this type symbol) 'hud-cty-sniper-fight) (-> this parent)
-                               (= 1 (coop-player-for-process (ppointer->process (-> this parent)))))
+                               (= 1 (coop-player-for-process (the-as process (ppointer->process (-> this parent))))))
                           (and (= (-> this type symbol) 'hud-scorpion-gun) (= 1 (-> *coop-hold* solo)))))))) ;; og:preserve-this coop
     (cond
       ((and (= (-> *coop* views) 2) (coop-split-frame?))

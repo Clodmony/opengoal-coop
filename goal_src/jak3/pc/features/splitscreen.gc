@@ -1948,7 +1948,7 @@
 ;; Record handles, never pointers into a level or an old target pool.
 (deftype coop-attack-info (structure)
   ((boss handle)
-   (player int32)
+   (player int)
    )
   )
 
@@ -2038,7 +2038,7 @@
    (child handle) ;; the gun course spawns separately under the entity pool
    (starter handle) ;; burning bush to jetboard judge
    (life handle)
-   (player int32)
+   (player int)
    )
   )
 
@@ -2135,21 +2135,24 @@
 
 (defun coop-fight-solo? ((tgt target))
   "The partner waits during a mounted turret ride and in the enclosed shooting course."
-  (or (and (-> tgt state)
+  (if (or (and (-> tgt state)
            (case (-> tgt state name)
              (('target-turret-get-on 'target-turret-stance 'target-turret-stance-fire 'target-turret-get-off)
               ;; The forest has several independent emplacements. Both players can mount one.
               (and (nonzero? (-> tgt turret))
                    (let ((gun (handle->process (-> (the-as pilot-info (-> tgt turret)) vehicle))))
-                     (and gun (!= (-> gun type symbol) 'for-turret))
+                     (if (and gun (!= (-> gun type symbol) 'for-turret)) #t #f)
                      )
                    )
               )
              (else #f)
              ))
       (let ((host (handle->process (-> *coop-game* host))))
-        (and host (= (-> host type symbol) 'gungame-task-manager) (= tgt (handle->process (-> *coop-game* life))))
+        (if (and host (= (-> host type symbol) 'gungame-task-manager) (= tgt (handle->process (-> *coop-game* life)))) #t #f)
         )
+      )
+      #t
+      #f
       )
   )
 
