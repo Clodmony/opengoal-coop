@@ -3462,7 +3462,7 @@ def test_third_missions(pads):
     manager = lambda: re.search(r"@(\S+)", ev(f"""(format #t "@~A~%" (if (nonzero? (-> *task-manager-engine* length)) (-> {MANAGER} next-state name) #f))"""))[1]  # noqa: E731
     x, y, z = m.status()["players"][2]["pos"]
     put((2, x, y + 45, z))
-    ev(f"(begin (set! (-> {MANAGER} start-time) (- (current-time) (seconds 119.8))) 0)")
+    ev(f"(begin (set! (-> {MANAGER} start-time) (- (-> {MANAGER} clock frame-counter) (seconds 119.8))) 0)")  # its own clock, not the REPL's
     time.sleep(1)
     waits = manager()
     ends = until(lambda: manager() != "active", 12)
