@@ -46,6 +46,18 @@ the wide view. L3 shows the HUD of its own player. Test: `hud`.
 Player 2 costs 495 KB of global memory once; 13.6 MB stay free. Both views run at 60 fps in all four places on the test computer; a weak
 graphics card was not tried.
 
+## Camera settings and time freeze
+
+**Camera settings** are merged once per view, as in Jak 2 (`coop-camera-setting?`, `*coop-p2-cam-current*`; Jak 3 also reads the target values,
+so player 2 has `*coop-p2-cam-target*`). A view gets the settings of the world and of its own target, camera and vehicle; both riders of a
+vehicle share its settings, a turret's go to its rider. Timed settings (`persist-with-delay`) carry the player or the vehicle in their key
+(`coop-own-key`), so two cars can start at once. Test: `cameras`.
+
+**Light Jak's time freeze** slows the clocks of the world and the background to 5 %. Players, Daxter, guns, shots and hoverboards run on
+`target-clock` at 90 %, for both players; the original already does that. Both views show the picture effect. With two freezes the stronger one
+counts, and when one ends (time, death, co-op off) the other goes on; the last one sets everything back. The warp mesh stands in front of one
+camera, so it is moved for each view (`coop-pose-freeze-screen`). Test: `freeze`.
+
 ## Death, respawn and distance limit
 
 As in Jak 2: a player who dies while the other plays on comes back beside them, and nothing is reset. When both are dead, or a mission
@@ -66,8 +78,7 @@ Tests: `death`, `death_desert`, `distance`, `places`, `hud_deaths`.
 
 - Tube, mech and indax sections restart as for one player. Deaths in the flut and in a vehicle stop the world for a moment.
 - When player 1 dies alone in a mission, displays and timers tied to their old target do not move to the new one.
-- The red gun, hoverboard or Dark Jak of one player also changes the other's camera.
-- Light Jak's time freeze slows both players. Squads hunt player 1, sounds are heard from player 1.
+- Squads hunt player 1, sounds are heard from player 1. Scripted, sniper and minigame cameras have no owner.
 - No rules for vehicles (their health and turbo displays too), turrets and held players. Crates, warp gates, talking and first person view read pad 0.
 - The collision list still holds 32 shapes and 64 parts; Jak 2 went to 64 and 128.
 

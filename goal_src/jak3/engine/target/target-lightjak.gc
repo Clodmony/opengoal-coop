@@ -2208,7 +2208,11 @@
     #f
     )
   :post (behavior ()
-    (freeze-screen-method-24 self)
+    ;; og:preserve-this coop: for player 1's view, not for the nearest player's
+    (let ((prev (coop-switch-context 0)))
+      (freeze-screen-method-24 self)
+      (coop-switch-context prev)
+      )
     (ja-post)
     )
   )
@@ -2238,7 +2242,11 @@
     #f
     )
   :post (behavior ()
-    (freeze-screen-method-24 self)
+    ;; og:preserve-this coop: for player 1's view, not for the nearest player's
+    (let ((prev (coop-switch-context 0)))
+      (freeze-screen-method-24 self)
+      (coop-switch-context prev)
+      )
     (ja-post)
     )
   )
@@ -2268,6 +2276,18 @@
     (vector+*! (-> this root trans) gp-0 s5-0 f30-0)
     )
   0
+  (none)
+  )
+
+;; og:preserve-this coop
+(defun coop-pose-freeze-screen ()
+  "The warp mesh stands right in front of one camera, the other view would see its edges: move it in front of the current one."
+  (let ((mesh (the-as freeze-screen (process-by-name "freeze-screen" *display-pool*))))
+    (when (and mesh (nonzero? (-> mesh draw)))
+      (freeze-screen-method-24 mesh)
+      (do-joint-math (-> mesh draw) (-> mesh node-list) (-> mesh skel))
+      )
+    )
   (none)
   )
 
@@ -2312,6 +2332,30 @@
   )
 
 
+;; og:preserve-this coop: the controller is a child of the target. During a restart the kernel
+;; can deactivate both trees in one player's context, so use the actual parentage on exit.
+(define *coop-freezing?* #f)
+
+(defun coop-other-freeze ((ctrl freeze-control))
+  (when (coop-active?)
+    (let ((other (coop-player-target (- 1 (coop-owner-player ctrl)))))
+      (when (and other (nonzero? (-> other pid)) (nonzero? (-> other lightjak)))
+        (return (the-as freeze-control (handle->process (-> other lightjak freeze-control))))
+        )
+      )
+    )
+  (the-as freeze-control #f)
+  )
+
+(defun lightjak-freeze-clocks ((rate float))
+  ;; Both target trees inherit target-clock, including Daxter, the board, the gun and its
+  ;; projectiles. Both camera trees keep camera-clock at its normal rate.
+  (update-rates! (-> *display* entity-clock) rate)
+  (update-rates! (-> *display* bg-clock) rate)
+  (update-rates! (-> *display* target-clock) (- 1.0 (* 0.1 (- 1.0 rate))))
+  (none)
+  )
+
 (defstate idle (freeze-control)
   :virtual #t
   :event (behavior ((proc process) (argc int) (message symbol) (block event-message-block))
@@ -2351,11 +2395,20 @@
       )
     )
   :exit (behavior ()
-    (update-rates! (-> *display* entity-clock) 1.0)
-    (update-rates! (-> *display* bg-clock) 1.0)
-    (update-rates! (-> *display* part-clock) 1.0)
-    (update-rates! (-> *display* target-clock) 1.0)
-    (send-event (handle->process (-> self freeze-screen)) 'untrigger #t)
+    ;; og:preserve-this coop: leave the shared clocks and screen with the surviving controller.
+    (let* ((other (coop-other-freeze self))
+           (rate (if other (-> other clock-pos) 1.0)))
+      (lightjak-freeze-clocks rate)
+      (when (or (coop-active?) *coop-freezing?*)
+        (set! *coop-freezing?* (if other #t #f))
+        (remove-setting! 'slow-time)
+        (set! (-> *setting-control* user-current slow-time) (lerp-scale 1.0 0.0 rate 0.05 1.0))
+        )
+      (unless other
+        (update-rates! (-> *display* part-clock) 1.0)
+        (send-event (handle->process (-> self freeze-screen)) 'untrigger #t)
+        )
+      )
     (let ((f30-0 1.0))
       (if (>= f30-0 (send-event (ppointer->process (-> self parent)) 'test-pickup (pickup-type eco-pill-light)))
           (send-event (ppointer->process (-> self parent)) 'get-pickup (pickup-type eco-pill-light) -100.0)
@@ -2374,6 +2427,13 @@
     (remove-setting! 'music-volume)
     (remove-setting! 'sfx-volume)
     (remove-setting! 'ambient-volume)
+    )
+  ;; og:preserve-this coop: player 2's tree is destroyed on drop-out. End player 1's
+  ;; co-op freeze on the first tick back in solo, even during the initial ramp.
+  :trans (behavior ()
+    (when (if (coop-active?) (focus-test? (the-as target (-> self parent 0)) dead) *coop-freezing?*)
+      (deactivate self)
+      )
     )
   :code (behavior ()
     (set! (-> self clock-pos) 1.0)
@@ -2416,9 +2476,11 @@
     (set-setting! 'slow-time 'abs (lerp-scale 1.0 0.0 (-> self clock-pos) 0.05 1.0) 0)
     (apply-settings *setting-control*)
     (format *stdebug* "freeze = ~,,2f   ~,,2~%" (-> self clock-pos) (-> *setting-control* user-current slow-time))
-    (update-rates! (-> *display* entity-clock) (-> self clock-pos))
-    (update-rates! (-> *display* bg-clock) (-> self clock-pos))
-    (update-rates! (-> *display* target-clock) (- 1.0 (* 0.1 (- 1.0 (-> self clock-pos)))))
+    ;; og:preserve-this coop: a second ramp or an early release must never speed up the first freeze.
+    (let ((other (coop-other-freeze self)))
+      (if (coop-active?) (set! *coop-freezing?* #t))
+      (lightjak-freeze-clocks (if other (fmin (-> self clock-pos) (-> other clock-pos)) (-> self clock-pos)))
+      )
     )
   )
 
@@ -2426,19 +2488,26 @@
   (set! (-> self clock-pos) 1.0)
   (set! (-> self sound-id) arg0)
   (set! (-> self abort?) #f)
-  (set! (-> self freeze-screen)
-        (ppointer->handle
-          (process-spawn
-            freeze-screen
-            :init freeze-screen-init
-            (math-camera-pos)
-            *null-vector*
-            (-> self entity)
-            :name "freeze-screen"
-            :to *display-pool*
-            )
+  ;; og:preserve-this coop: one warp mesh. The two views already blit slow time separately.
+  (let ((other (coop-other-freeze self)))
+    (if (coop-active?) (set! *coop-freezing?* #t))
+    (set! (-> self freeze-screen)
+          (if other
+              (-> other freeze-screen)
+              (ppointer->handle
+                (process-spawn
+                  freeze-screen
+                  :init freeze-screen-init
+                  (math-camera-pos)
+                  *null-vector*
+                  (-> self entity)
+                  :name "freeze-screen"
+                  :to *display-pool*
+                  )
+                )
+              )
           )
-        )
+    )
   (set! (-> self freeze-id)
         (add-process *gui-control* self (gui-channel freeze) (gui-action play) "freeze" -99.0 0)
         )

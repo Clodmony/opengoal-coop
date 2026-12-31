@@ -986,7 +986,7 @@
   (init (-> self tracking tilt-adjust) (-> *CAMERA-bank* default-tilt-adjust) 9.102222 91.022224 0.25)
   (init
     (-> self tracking follow-height-extra)
-    (-> *setting-control* cam-current extra-follow-height)
+    (-> (coop-cam-current) extra-follow-height) ;; og:preserve-this coop
     81.92
     819.2
     0.5
@@ -1398,7 +1398,8 @@
              (set! f0-3 1.0)
              )
             )
-          (let ((f30-0 (* f0-3 (* (-> *setting-control* cam-current matrix-blend-max-angle) (-> pp clock time-adjust-ratio))))
+          (let* ((cam (coop-cam-current)) ;; og:preserve-this coop: halfpipe rotation limits are the rider's.
+                 (f30-0 (* f0-3 (* (-> cam matrix-blend-max-angle) (-> pp clock time-adjust-ratio))))
                 )
             (matrix->quaternion s4-0 arg0)
             (matrix->quaternion s2-0 arg3)
@@ -1409,11 +1410,11 @@
                 (quaternion-negate! gp-0 gp-0)
                 )
             (let ((f28-0 (acos (-> gp-0 w))))
-              (if (< (* f28-0 (-> *setting-control* cam-current matrix-blend-max-partial) (-> pp clock time-adjust-ratio))
+              (if (< (* f28-0 (-> cam matrix-blend-max-partial) (-> pp clock time-adjust-ratio)) ;; og:preserve-this coop
                      f30-0
                      )
                   (set! f30-0
-                        (* f28-0 (-> *setting-control* cam-current matrix-blend-max-partial) (-> pp clock time-adjust-ratio))
+                        (* f28-0 (-> cam matrix-blend-max-partial) (-> pp clock time-adjust-ratio)) ;; og:preserve-this coop
                         )
                   )
               (cond

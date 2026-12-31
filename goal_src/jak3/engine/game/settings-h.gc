@@ -594,6 +594,17 @@
   )
 
 
+;; og:preserve-this coop: reset-target-tracking reads the destination as well as the interpolated height.
+(define *coop-p2-cam-current* (new 'static 'cam-setting-data))
+(define *coop-p2-cam-target* (new 'static 'cam-setting-data))
+(defmacro coop-cam-current ()
+  `(if (zero? *coop-player*) (-> *setting-control* cam-current) *coop-p2-cam-current*))
+(defmacro coop-cam-target ()
+  `(if (zero? *coop-player*) (-> *setting-control* cam-target) *coop-p2-cam-target*))
+(define-extern coop-camera-setting? (function process object symbol))
+(define-extern coop-own-key (function symbol symbol))
+(define-extern coop-partner-key? (function object symbol))
+
 (defmethod new setting-control ((allocation symbol) (type-to-make type) (arg0 int))
   (let ((s4-0 (object-new allocation type-to-make (the-as int (-> type-to-make size)))))
     (set! (-> s4-0 engine) ((method-of-type engine new) allocation engine 'setting-control arg0 connection))

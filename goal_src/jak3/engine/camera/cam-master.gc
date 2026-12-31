@@ -100,7 +100,7 @@
           )
         )
       (let ((gp-1 (new 'stack-no-clear 'vector)))
-        (set! (-> *setting-control* cam-current target-height) (-> *setting-control* cam-target target-height))
+        (set! (-> self settings target-height) (-> (coop-cam-target) target-height)) ;; og:preserve-this coop
         (vector--float*! gp-1 (-> self tpos-curr-adj) (-> self local-down) (-> self settings target-height))
         (tracking-spline-method-10 (-> self target-spline) gp-1)
         )
@@ -989,7 +989,7 @@
   (stack-size-set! (-> self main-thread) 512)
   (logclear! (-> self mask) (process-mask menu))
   (set! (-> self master-options) (cam-master-options-u32))
-  (set! (-> self settings) (-> *setting-control* cam-current))
+  (set! (-> self settings) (coop-cam-current)) ;; og:preserve-this coop
   (set! (-> self slave) (the-as (pointer camera-slave) #f))
   (set! (-> self decel) (the-as (pointer camera-slave) #f))
   (set! (-> self slave-options) (cam-slave-options-u32 JUMP_PITCHES COLLIDE LINE_OF_SIGHT))
