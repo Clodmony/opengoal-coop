@@ -1789,6 +1789,92 @@ def test_turrets(pads):
         ev('(begin (let ((p (process-by-name "coop-borrow" *active-pool*))) (if p (deactivate p))) 0)')
 
 
+def test_streets(pads):
+    """Crowds around both players, more than 100 m apart, in the city and in Spargus: nobody appears in front of either."""
+    def street():
+        """Player 2 onto the street with ground that is farthest from player 1, up to 145 m: the distance in metres"""
+        out = ev("""(let ((q (new 'static 'collide-query)) (p1 (-> (coop-player-target 0) control trans)) (best (new 'static 'vector)) (far 0.0))
+          (dotimes (k 2) (let ((info (-> *traffic-engine* level-data-array k city-info))) (when (and info (nonzero? info))
+            (dotimes (i (the int (-> info segment-count))) (let* ((c (-> info segment-array i vertex 0)) (d (vector-vector-xz-distance c p1)))
+              (when (and (= (-> info segment-array i tracker-id) 1) (> d far) (< d (meters 145)) (< (fabs (- (-> c y) (-> p1 y))) (meters 25)))
+                (set-vector! (-> q start-pos) (-> c x) (+ (-> c y) (meters 2)) (-> c z) 1.0)
+                (set-vector! (-> q move-dist) 0.0 (meters -5) 0.0 1.0)
+                (set! (-> q best-other-tri intersect y) -1000000000.0)
+                (coop-probe q (meters 0.3))
+                (when (> (-> q best-other-tri intersect y) (meters -100))
+                  (set! far d) (set-vector! best (-> c x) (+ (-> q best-other-tri intersect y) (meters 0.5)) (-> c z) 1.0))))))))
+          (if (> far 0.0) (move-to-point! (-> (coop-player-target 1) control) best))
+          (format #t "@D ~M~%" far))""")
+        return float(re.search("@D " + NUM, out)[1])
+
+    def near(p):
+        """People and vehicles of the traffic within 70 m of a player"""
+        return int(re.search(r"@N (\d+)", ev(f"""(let ((n 0) (at (-> (coop-player-target {p}) control trans)))
+          (dotimes (k 2) (let ((tr (-> *traffic-engine* tracker-array k))) (dotimes (i (the int (-> tr active-object-count)))
+            (let ((p (the-as process-drawable (handle->process (-> tr active-object-list i)))))
+              (if (and p (< (vector-vector-distance (-> p root trans) at) (meters 70))) (+! n 1))))))
+          (format #t "@N ~D~%" n))"""))[1])
+
+    # counts who is new in the traffic since the last frame, and who of them is in one of the views (houses do not hide them here)
+    ev("""(begin (define *coop-new* 0) (define *coop-popped* 0) 0)""")
+    def watch():
+        stop()
+        ev("""(process-spawn-function process (lambda :behavior process ()
+          (let ((old (new 'static 'array int32 252)) (first #t))
+            (while #t
+              (dotimes (k 2) (let ((tr (-> *traffic-engine* tracker-array k)))
+                (dotimes (i (the int (-> tr active-object-count)))
+                  (let ((p (the-as process-drawable (handle->process (-> tr active-object-list i)))) (known #f))
+                    (when p
+                      (dotimes (j 126) (if (= (the int (-> p pid)) (-> old (+ j (* k 126)))) (set! known #t)))
+                      (when (and (not known) (not first))
+                        (+! *coop-new* 1)
+                        (if (coop-traffic-visible? (-> p root trans) (the-as uint k)) (+! *coop-popped* 1))))))
+                (dotimes (i 126)
+                  (let ((p (if (< i (the int (-> tr active-object-count))) (handle->process (-> tr active-object-list i)) (the-as process #f))))
+                    (set! (-> old (+ i (* k 126))) (if p (the int (-> p pid)) 0))))))
+              (set! first #f)
+              (suspend)))
+          (none)) :name "coop-streets-watch")""")
+
+    def stop():
+        ev('(let ((p (process-by-name "coop-streets-watch" *active-pool*))) (if p (deactivate p)) 0)')
+
+    try:
+        for place in ("ctyslumb-start", "wascitya-start"):
+            both(place)
+            time.sleep(3)
+            far = street()
+            time.sleep(2)
+            s = standing(5, 1, 2)
+            ev("(begin (set! *coop-new* 0) (set! *coop-popped* 0) 0)")
+            watch()
+            counts = []
+            end = time.monotonic() + 40  # both streets fill up after an arrival
+            while min(near(0), near(1)) < 4 and time.monotonic() < end:
+                time.sleep(1.5)
+            for pad in pads:  # look around: streets come into view and go
+                pad.stick("r", 0.6, 0.0)
+            for _ in range(10):
+                time.sleep(1.5)
+                counts.append((near(0), near(1)))
+            for pad in pads:
+                pad.neutral()
+            n = [sum(c[i] for c in counts) / len(counts) for i in (0, 1)]
+            check(f"{place}: people around both players", far > 90 and min(n) >= 3, f"({far:.0f} m apart, {n[0]:.1f} and {n[1]:.1f}, {s.get(2)})")
+            new, popped = re.search(r"@C (\d+) (\d+)", ev('(format #t "@C ~D ~D~%" *coop-new* *coop-popped*)')).groups()
+            check(f"{place}: no more appear in a view than alone", int(new) > 0 and int(popped) <= 0.03 * int(new), f"({new} came, {popped} of them in a view)")
+            stop()  # the traffic goes away with the city
+            rate = lambda: int(re.search(r"@F (\d+)", ev('(format #t "@F ~D~%" (-> *display* base-clock integral-frame-counter))'))[1])  # noqa: E731
+            a, start = rate(), time.monotonic()
+            time.sleep(4)
+            fps = (rate() - a) / (time.monotonic() - start)
+            check(f"{place}: 60 frames per second", fps > 57, f"({fps:.1f})")
+            screen(f"streets-{place[:8]}")
+    finally:
+        stop()
+
+
 TESTS = {k[5:]: v for k, v in globals().items() if k.startswith("test_")}
 
 

@@ -105,11 +105,20 @@ In the desert the players may be 400 m apart while one of them drives, else 150 
 
 Tests: `cars`, `cars_city`, `cars_off`, `cars_join`, `cars_distance`, `cars_touch`, `garage`, `car_deaths`, `wrecks`, `turrets`.
 
+## Crowds, traffic and guards
+
+Traffic is simulated once. Street cells near either player or in either view are active, and people and cars come and go only where neither
+looks (`coop-traffic-visible?`; the original lets 1 or 2 in 100 slip through, also alone). More than 40 m apart, each street keeps at least a
+third of every pool (`coop-traffic-over-share?`); after an arrival it can take 20 seconds until both are filled. Both players hold cars and
+people off the road (`coop-traffic-danger`). The city has one alarm, with a record of where each player was last seen; one player's death or
+hiding does not end it for the other. The squads of the factions can choose either player. Test: `streets`; the alarm is not in it, the free
+city has none.
+
 ## Left out so far
 
 - Tube, mech and indax sections restart as for one player.
 - When player 1 dies alone in a mission, displays and timers tied to their old target do not move to the new one.
-- Squads hunt player 1. Sounds are heard from player 1. Scripted, sniper and minigame cameras have no owner.
+- Sounds are heard from player 1. Scripted, sniper and minigame cameras have no owner.
 - Marauders' cars and the catapult have not been looked at. Crates, warp gates, talking and first person view read pad 0.
 - The collision list still holds 32 shapes and 64 parts; Jak 2 went to 64 and 128.
 

@@ -463,7 +463,9 @@
                             (logtest? (-> s0-0 flags) (citizen-flag target-in-sight))
                             (= (-> s0-0 faction-mode) 0)
                             )
-                   (+! s3-0 1)
+                   ;; og:preserve-this coop: a guard fighting another faction cannot keep the players' alarm alive.
+                   (if (or (not (coop-active?)) (valid-target-handle? this (-> s0-0 target-status handle)))
+                       (+! s3-0 1))
                    (when (not (logtest? (-> s0-0 draw status) (draw-control-status on-screen)))
                      (+! s4-0 1)
                      (let ((f0-3 (-> s0-0 target-self-dist)))
@@ -637,7 +639,8 @@
 
 (defmethod ff-squad-control-method-45 ((this ff-squad-control))
   (let ((s5-0 (get-target-focus this)))
-    (let ((a1-0 (-> this alert-state level)))
+    ;; og:preserve-this coop: Jak 3 defines just one 320-byte settings record. A raised alarm would read past it.
+    (let ((a1-0 (if (coop-active?) (the-as uint 0) (-> this alert-state level))))
       (mem-copy!
         (the-as pointer (-> this settings))
         (the-as pointer (+ (the-as uint *alert-level-settings*) (* 320 (the-as int a1-0))))
@@ -655,7 +658,11 @@
                   (fmax 0.0 (fmin 1.0 (* (-> a2-7 ped-tazer inaccuracy) (-> this alert-state guard-inaccuracy-factor))))
                   )
             (when (and s5-0 (= (-> s5-0 type) target))
-              (when (focus-test? *target* pilot)
+              ;; og:preserve-this coop: shared guard settings, including the faster rate against a driver.
+              (when (if (coop-active?)
+                        (or (focus-test? s5-0 pilot)
+                            (let ((other (coop-street-target 1))) (and other (focus-test? other pilot))))
+                        (focus-test? *target* pilot))
                 (set! (-> a2-7 ped-tazer acquire-delay)
                       (the-as uint (the int (* 0.75 (the float (-> a2-7 ped-tazer acquire-delay)))))
                       )
@@ -736,7 +743,10 @@
         (cond
           ((logtest? (-> this alert-state flags) (squad-alert-flag alert-ending))
            (cond
-             ((> (the-as int (ff-squad-control-method-48 this)) 0)
+             ;; og:preserve-this coop: method 48 returns none. Use the pursuit count from both streets.
+             ((if (coop-active?)
+                  (> (-> this alert-state guards-in-sight-of-target) 0)
+                  (> (the-as int (ff-squad-control-method-48 this)) 0))
               (set-time! (-> this alert-state start-time))
               )
              (else
@@ -753,13 +763,15 @@
                     (+ (- (-> this alert-state start-time) (current-time)) (the-as time-frame (-> this alert-state duration)))
                     )
                   )
-              (if (and (get-target-focus this)
-                       (= (-> (get-target-focus this) type) target)
-                       (-> *target* next-state)
-                       (= (-> *target* next-state name) 'target-hide)
-                       )
-                  (set! s4-0 (- s4-0 (the-as time-frame (* (- (current-time) (-> *target* state-time)) 2))))
+              ;; og:preserve-this coop: only time spent hiding together speeds up the shared clock.
+              (when (and (get-target-focus this) (= (-> (get-target-focus this) type) target))
+                (cond
+                  ((coop-active?)
+                   (set! s4-0 (- s4-0 (the-as time-frame (* (coop-traffic-hide-time) 2)))))
+                  ((and (-> *target* next-state) (= (-> *target* next-state name) 'target-hide))
+                   (set! s4-0 (- s4-0 (the-as time-frame (* (- (current-time) (-> *target* state-time)) 2)))))
                   )
+                )
               (if (> s4-0 0)
                   0
                   (logior! (-> this alert-state flags) (squad-alert-flag alert-ending))
@@ -798,7 +810,10 @@
           (logclear! (-> this alert-state flags) (squad-alert-flag alarm-on))
           (ff-squad-control-method-47 this)
           (let ((v1-79 (-> this alert-state target-status-array)))
-            (logclear! (-> v1-79 0 flags) (squad-target-flag visible-now visible-recently visible-ever))
+            ;; og:preserve-this coop
+            (dotimes (i (if (coop-active?) 2 1))
+              (logclear! (-> v1-79 i flags) (squad-target-flag visible-now visible-recently visible-ever))
+              )
             )
           (dotimes (v1-80 29)
             (set! (-> this traffic object-type-info-array v1-80 killed-count) (the-as uint 0))
@@ -823,7 +838,12 @@
              (when (logtest? (-> arg1 flags) (traffic-type-flag ttf0))
                (let ((a0-1 arg0))
                  (if (!= (-> a0-1 faction-mode) 1)
-                     (send-event arg0 'alert-begin (get-target-focus *ff-squad-control*))
+                     ;; og:preserve-this coop: the manager sends these for both streets.
+                     (let ((tgt (if (coop-active?)
+                                    (get-focus-in-range *ff-squad-control* arg0)
+                                    (get-target-focus *ff-squad-control*))))
+                       (if tgt (send-event arg0 'alert-begin tgt))
+                       )
                      )
                  )
                )

@@ -780,6 +780,16 @@
     :delay (empty-form)
     )
   (let ((f0-3 (fmin (-> this player-dist2) (-> this camera-dist2))))
+    ;; og:preserve-this coop: the other player or their camera may be closer
+    (when (coop-active?)
+      (let ((other (coop-other-street-camera))
+            (partner (coop-street-target (- 1 *coop-player*))))
+        (if other
+            (set! f0-3 (fmin f0-3 (vector-vector-distance-squared (-> this root trans) (-> other trans)))))
+        (if partner
+            (set! f0-3 (fmin f0-3 (vector-vector-distance-squared (-> this root trans) (-> partner control trans)))))
+        )
+      )
     (b! (>= (square 819200.0) f0-3) cfg-8)
     (if (< (square 819200.0) f0-3)
         (vehicle-method-109 this)

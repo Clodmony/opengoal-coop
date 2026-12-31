@@ -168,25 +168,26 @@
 
 (defmethod squad-control-method-16 ((this squad-control) (arg0 vector) (arg1 process-focusable) (arg2 squad-target-status))
   (cond
-    ((zero? (get-idx-in-status-arr this (process->handle arg1)))
-     (let ((s5-1 (-> this alert-state target-status-array)))
+    ;; og:preserve-this coop: retain each player's line of sight and last sighting separately.
+    ((valid-target-handle? this (process->handle arg1))
+     (let ((s5-1 (-> this alert-state target-status-array (get-idx-in-status-arr this (process->handle arg1)))))
        (let ((s4-0 (new 'stack-no-clear 'inline-array 'primary-target-pos-vel 2)))
-         (set-pos-vel this (-> s4-0 0))
+         (coop-squad-pos-vel! this arg1 (-> s4-0 0))
          (set! (-> s4-0 1 position quad) (-> s4-0 0 position quad))
-         (logior! (-> s5-1 0 flags) (squad-target-flag updated))
+         (logior! (-> s5-1 flags) (squad-target-flag updated))
          (cond
-           ((or (logtest? (-> s5-1 0 flags) (squad-target-flag force-visible))
+           ((or (logtest? (-> s5-1 flags) (squad-target-flag force-visible))
                 (probe-backgnd-collision this arg0 (-> s4-0 1 position))
                 )
-            (logior! (-> s5-1 0 flags) (squad-target-flag visible-now visible-recently visible-ever))
-            (set-time! (-> s5-1 0 last-seen-time))
-            (vector-copy! (-> s5-1 0 position) (-> s4-0 1 position))
-            (vector-copy! (-> s5-1 0 velocity) (-> s4-0 0 velocity))
+            (logior! (-> s5-1 flags) (squad-target-flag visible-now visible-recently visible-ever))
+            (set-time! (-> s5-1 last-seen-time))
+            (vector-copy! (-> s5-1 position) (-> s4-0 1 position))
+            (vector-copy! (-> s5-1 velocity) (-> s4-0 0 velocity))
             )
            (else
-             (logclear! (-> s5-1 0 flags) (squad-target-flag visible-now))
-             (if (time-elapsed? (-> s5-1 0 last-seen-time) (seconds 2))
-                 (logclear! (-> s5-1 0 flags) (squad-target-flag visible-recently))
+             (logclear! (-> s5-1 flags) (squad-target-flag visible-now))
+             (if (time-elapsed? (-> s5-1 last-seen-time) (seconds 2))
+                 (logclear! (-> s5-1 flags) (squad-target-flag visible-recently))
                  )
              )
            )
@@ -208,7 +209,13 @@
 
 ;; WARN: Return type mismatch object vs symbol.
 (defmethod valid-target-handle? ((this squad-control) (arg0 handle))
-  (the-as symbol (and (handle->process arg0) (= (get-idx-in-status-arr this arg0) 0)))
+  ;; og:preserve-this coop: either live player may raise the same alarm.
+  (let ((proc (handle->process arg0)))
+    (the-as symbol
+      (and proc
+           (or (= (get-idx-in-status-arr this arg0) 0)
+               (and (coop-active?) (= proc (coop-street-target 1)) (= (get-idx-in-status-arr this arg0) 1)))))
+    )
   )
 
 (defmethod squad-control-method-17 ((this squad-control) (arg0 vector) (arg1 int) (arg2 squad-target-status))
@@ -229,12 +236,13 @@
      )
     (else
       (when (and (handle->process (-> arg2 handle)) (valid-target-handle? this (-> arg2 handle)))
-        (let ((s4-1 (-> this alert-state target-status-array)))
-          (when (logtest? (-> s4-1 0 flags) (squad-target-flag visible-recently))
+        ;; og:preserve-this coop: a cached update must not copy the other player's handle.
+        (let ((s4-1 (-> this alert-state target-status-array (get-idx-in-status-arr this (-> arg2 handle)))))
+          (when (logtest? (-> s4-1 flags) (squad-target-flag visible-recently))
             (let ((s3-0 (new 'stack-no-clear 'primary-target-pos-vel)))
-              (set-pos-vel this (the-as primary-target-pos-vel (-> s3-0 position)))
-              (vector-copy! (-> s4-1 0 position) (-> s3-0 position))
-              (vector-copy! (-> s4-1 0 velocity) (-> s3-0 velocity))
+              (coop-squad-pos-vel! this (the-as process-focusable (handle->process (-> arg2 handle))) s3-0)
+              (vector-copy! (-> s4-1 position) (-> s3-0 position))
+              (vector-copy! (-> s4-1 velocity) (-> s3-0 velocity))
               )
             )
           (mem-copy! (the-as pointer arg2) (the-as pointer s4-1) 68)
@@ -323,15 +331,25 @@
 
 ;; WARN: Return type mismatch float vs none.
 (defmethod squad-control-method-27 ((this squad-control) (arg0 process) (arg1 float))
-  (let ((a1-4 (process->handle arg0))
-        (v1-2 (-> this alert-state target-status-array))
+  ;; og:preserve-this coop: the three city settings call this each frame. Respect a scripted primary.
+  (let ((players? (and (coop-active?) (or (not arg0) (= arg0 (coop-player-target 0))))))
+    (dotimes (i 2)
+      (let* ((tgt (if players? (the-as process (coop-street-target i)) (if (zero? i) arg0 (the-as process #f))))
+             (h (process->handle tgt))
+             (status (-> this alert-state target-status-array i))
+             )
+        (when (!= (-> status handle) h)
+          (set! (-> status handle) h)
+          (set! (-> status flags) (squad-target-flag))
+          (vector-reset! (-> status position))
+          (vector-reset! (-> status velocity))
+          (set! (-> status threat-level) arg1)
+          (when (and players? tgt)
+            (vector-copy! (-> status position) (-> (the-as target tgt) control trans))
+            (set! (-> status last-seen-time) (the-as time-frame 0))
+            )
+          )
         )
-    (when (!= (-> v1-2 0 handle) a1-4)
-      (set! (-> v1-2 0 handle) (the-as handle a1-4))
-      (set! (-> v1-2 0 flags) (squad-target-flag))
-      (vector-reset! (-> v1-2 0 position))
-      (vector-reset! (-> v1-2 0 velocity))
-      (set! (-> v1-2 0 threat-level) arg1)
       )
     )
   (none)
@@ -351,9 +369,15 @@
 
 ;; WARN: Return type mismatch process vs process-focusable.
 (defmethod get-target-focus ((this squad-control))
-  (the-as
-    process-focusable
-    (as-type (handle->process (-> this alert-state target-status handle)) process-focusable)
+  ;; og:preserve-this coop: a street process already runs with its nearer player's globals.
+  (let ((primary (as-type (handle->process (-> this alert-state target-status handle)) process-focusable)))
+    (when (and (coop-active?) (or (not primary) (= *coop-player* 1)))
+      (let ((other (coop-street-target 1)))
+        (if (and other (= (-> this alert-state target-status-array 1 handle) (process->handle other)))
+            (return (the-as process-focusable other)))
+        )
+      )
+    (the-as process-focusable primary)
     )
   )
 
