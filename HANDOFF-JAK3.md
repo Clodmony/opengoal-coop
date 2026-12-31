@@ -36,6 +36,11 @@ The decisions for Jak 1 and 2 (`HANDOFF-JAK2.md`) are the default. For Jak 3, 20
   mission section, ask the owner about merging all three.
 - **From Jak 2, not ours to fix:** a rare crash in the shared controller code (`game/system/hid`, the controller list is rebuilt while the
   game reads it). Fixed on `j2-padlock`; take it over when the Jak 2 coordinator says it is tested, with the owner's approval.
+- Merged with the owner's OK on 2026-12-31: #268, #270, #272, #273, and together #274 (cameras, time freeze), #276 (menu, saves, friendly
+  fire), #277 (vehicles, turrets), #279 (crowds, traffic), #280 (using the world), then #282 (own skin and eyes) and #286 (mission
+  rules, goals for either player, `jak3_missions.py`; drawing buffer 5 MB).
+- #282 changes `Merc2` in the shared renderer: build `gk` again. Jak 2 passes 136 checks on it (solo, eyes, moves, views, pads, coop_off, hud,
+  cameras, lightning, menu).
 
 ## Next
 
