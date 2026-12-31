@@ -3147,6 +3147,10 @@
         (set! *target* #f)
         )
     )
+  ;; og:preserve-this coop: player 2 follows
+  (if (and (coop-active?) *target*)
+      (coop-start-player2)
+      )
   *target*
   )
 

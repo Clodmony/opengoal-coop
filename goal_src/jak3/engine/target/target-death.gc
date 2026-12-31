@@ -1794,10 +1794,12 @@
           (-> *death-spool-array* (death-movie-remap (-> *game-info* death-movie-tick) (-> *death-spool-array* length)))
           )
         )
-    (if (= arg0 'bot)
+    (if (or (= arg0 'bot) (coop-dies-alone? self arg0)) ;; og:preserve-this coop: no death movie while the other player plays on
         (set! gp-2 (the-as spool-anim #f))
         )
-    (set-setting! 'allow-progress #f 0.0 0)
+    (if (not (coop-dies-alone? self arg0)) ;; og:preserve-this coop
+        (set-setting! 'allow-progress #f 0.0 0)
+        )
     (target-death-anim gp-2)
     (cond
       ((or (not gp-2)
@@ -1954,6 +1956,11 @@
   )
 
 (defbehavior target-death-reset target ((arg0 symbol) (arg1 symbol))
+  ;; og:preserve-this coop: nothing is reset while the other player plays on
+  (when (coop-dies-alone? self arg0)
+    (coop-respawn self)
+    (sleep-code)
+    )
   (let ((v1-1 (-> *task-manager-engine* alive-list next0)))
     *task-manager-engine*
     (let ((s4-0 (-> v1-1 next0)))
@@ -1989,8 +1996,11 @@
       0
       )
     )
+  ;; og:preserve-this coop: both deaths ended in the same frame, the other player's has started the restart
+  (if (not (coop-first-restart?))
+      (sleep-code)
+      )
   (set! (-> self control transv quad) (the-as uint128 0))
-  (if (nonzero? *coop-player*) (deactivate self)) ;; og:preserve-this coop: player 2 is gone for now, nothing is reset
   (initialize! (-> self game) 'life (the-as game-save #f) (the-as string #f) (-> self death-resetter))
   (set-time! (-> self state-time))
   (sleep-code)
@@ -2008,6 +2018,13 @@
           (if (>= argc 2)
               (mem-copy! (the-as pointer (-> self death-resetter)) (the-as pointer (-> block param 1)) 16)
               )
+          ;; og:preserve-this coop: a failed mission tells only player 1. The other death may be the one that waits for it.
+          (let ((other (coop-player-target (- 1 *coop-player*))))
+            (when (and (coop-active?) (>= argc 2) other (focus-test? other dead))
+              (set! (-> other control unknown-word04) (the-as uint #t))
+              (mem-copy! (the-as pointer (-> other death-resetter)) (the-as pointer (-> block param 1)) 16)
+              )
+            )
           )
          )
        )
@@ -2137,6 +2154,10 @@
           )
         )
       )
+    ;; og:preserve-this coop: the world doesn't stop for the other player
+    (if (coop-dies-alone? self arg0)
+        (remove-setting! 'process-mask)
+        )
     (apply-settings *setting-control*)
     (set! (-> self control transv quad) (the-as uint128 0))
     (logior! (-> self focus-status) (focus-status dead))
@@ -2286,7 +2307,9 @@
                       (add-process *gui-control* *target* (gui-channel daxter) (gui-action play) "jakfall" -99.0 0)
                       )
                 (sound-params-set! *gui-control* (-> self control unknown-sound-id00) #t -1 100 2 -1.0)
-                (set-setting! 'mode-name 'cam-endlessfall 0.0 0)
+                (if (not (coop-dies-alone? self 'endlessfall)) ;; og:preserve-this coop: it would change both players' cameras
+                    (set-setting! 'mode-name 'cam-endlessfall 0.0 0)
+                    )
                 (logclear! (-> self water flags) (water-flag swim-ground))
                 (let ((f0-1 (fmin -4096.0 (- (-> self control ground-impact-vel)))))
                   (set! (-> self control unknown-word04) (the-as uint f0-1))

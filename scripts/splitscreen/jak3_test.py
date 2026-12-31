@@ -15,7 +15,7 @@ import os, random, re, signal, sys, time
 
 os.environ["JAK2_TEST_INSTANCE"] = "7"  # only to import it, everything of the instance is set below
 import jak2_test as t  # noqa: E402
-from jak2_test import Pad, check, dist, ev, ports, press, state, wait, wake  # noqa: E402
+from jak2_test import NORMAL, Pad, check, dist, ev, kill, ports, press, settings, state, wait, wake  # noqa: E402
 
 N = int(os.environ.get("JAK3_TEST_INSTANCE", "8"))
 if N not in (8, 9, 10, 11):
@@ -247,6 +247,164 @@ def test_modes(pads):
     check("co-op off and on while animations load", len(s) == 2 and modes() == [0, 0], (s, modes()))
 
 
+def apart(s):
+    """Metres between the players, -1 if one is missing"""
+    return dist({1: s[1]}, {1: s[2]}, 1) if len(s) == 2 else -1
+
+
+def stand_again(limit, me):
+    """The state as soon as player `me` has died and both stand, or after `limit` seconds. Also: what was seen while they were dead."""
+    end, dying, shared = time.monotonic() + limit, "", []
+    while time.monotonic() < end:
+        s = state()
+        name = s.get(me, ("gone",))[0]
+        if "death" in name and not dying:
+            dying, shared = name, settings()
+        if dying and all(s.get(p, ("",))[0] == "target-stance" for p in (1, 2)):
+            return s, dying, shared
+        time.sleep(0.1)
+    return state(), dying, shared
+
+
+def deaths(pads, place):
+    """One player's death leaves the other alone, both dead start again once."""
+    checkpoint = both(place)
+    time.sleep(1)
+    count = usage()[0]
+    for me, mode, way in ((2, "endlessfall", 1.0), (2, "generic", -1.0), (1, "endlessfall", 1.0), (1, "generic", -1.0)):
+        other = 3 - me
+        pads[other - 1].stick("l", 0.0, way)
+        time.sleep(0.8)
+        pads[other - 1].neutral()
+        time.sleep(0.6)
+        ev(f"(begin (target-timed-invulnerable (seconds 20) (coop-player-target {other - 1}) 1) 0)")
+        a, before = state(), settings()
+        kill(me, mode)
+        b, dying, shared = stand_again(10, me)
+        time.sleep(0.3)
+        name = f"{place}, player {me} dies ({mode})"
+        check(f"{name}: the world goes on meanwhile", dying and shared[0] == "#t" and shared[2:4] == ["cam-string", "0"], f"({dying} {shared})")
+        check(f"{name}: the other stays, they come back beside them", 0 <= dist(a, b, other) < 0.5 and 0.5 < apart(b) < 3,
+              f"(other moved {dist(a, b, other):.1f} m, {apart(b):.1f} m apart)")
+        after = settings()
+        check(f"{name}: settings back, no death counted", after == NORMAL + before[5:], f"({before[5:]} -> {after})")
+    now = usage()[0]
+    check(f"{place}: no process left behind", now == count, f"({count} -> {now})")
+    pads[0].stick("l", 0.0, 1.0)
+    time.sleep(1)
+    pads[0].neutral()
+    for what, act in (("one after the other", lambda: (kill(1, "generic"), time.sleep(1), kill(2, "generic"))),
+                      ("in the same frame", lambda: ev("""(dotimes (i 2) (send-event (coop-player-target i) 'attack-invinc #f
+                        (static-attack-info ((id (new-attack-id)) (mode 'instant-death)))))"""))):
+        before = settings()
+        act()
+        time.sleep(2)
+        b = standing(15, 1, 2)
+        time.sleep(0.5)
+        after = settings()
+        check(f"{place}, both die {what}: both at the checkpoint", 0 <= dist(checkpoint, b, 1) < 1 and 0.5 < apart(b) < 3,
+              f"(player 1 {dist(checkpoint, b, 1):.1f} m from it, {apart(b):.1f} m apart)")
+        check(f"{place}, both die {what}: one death, settings back", after == NORMAL + [str(int(before[5]) + 1)], f"({before[5]}: {after})")
+
+
+def test_death(pads):
+    """Deaths in the city, a failed mission, and a start called by something near player 2."""
+    deaths(pads, "ctyslumb-start")
+    before = settings()
+    kill(1, "bot")
+    time.sleep(1)
+    s = state()
+    check("mission failed: player 1 waits for its end", "death" in s.get(1, ("",))[0], s)
+    ev("""(let ((r (new 'static 'resetter-spec :continue #f :reset-mode 'life :execute #f))) (send-event (coop-player-target 0) 'end-mode 'bot r) 0)""")
+    time.sleep(2)
+    b = standing(15, 1, 2)
+    after = settings()
+    check("mission failed: both start again, once", 0.5 < apart(b) < 3 and after == NORMAL + [str(int(before[5]) + 1)], f"({apart(b):.1f} m apart, {before[5]}: {after})")
+
+
+def test_death_desert(pads):
+    """Deaths in the desert."""
+    deaths(pads, "desert-start")
+
+
+def test_distance(_pads):
+    """Beyond 150 m player 2 comes back beside player 1, not in a menu or a scene."""
+    def move(player, x, z, y=None):
+        """`x` and `z` metres from player 1, on the ground there, or at height y"""
+        ev(f"""(let ((q (new 'static 'collide-query)) (c (-> (coop-player-target 0) control trans)) (v (new 'static 'vector :w 1.0)))
+          (set-vector! (-> q start-pos) (+ (-> c x) (meters {x})) (+ (-> c y) (meters 80)) (+ (-> c z) (meters {z})) 1.0)
+          (set-vector! (-> q move-dist) 0.0 (meters -160) 0.0 1.0) (coop-probe q (meters 0.3))
+          (set-vector! v (-> q start-pos x) {f"(meters {y})" if y is not None else "(+ (-> q best-other-tri intersect y) (meters 0.5))"} (-> q start-pos z) 1.0)
+          (move-to-point! (-> (coop-player-target {player - 1}) control) v) 0)""")
+
+    def back(what, a=None, limit=4.0):
+        end, s = time.monotonic() + limit, state()
+        while not (0.5 < apart(s) < 3 and s[2][0] == "target-stance") and time.monotonic() < end:
+            time.sleep(0.1)
+            s = state()
+        still = dist(a, s, 1) if a else 0
+        check(what, 0.5 < apart(s) < 3 and s[2][0] == "target-stance" and 0 <= still < 1, f"({apart(s):.1f} m apart, player 1 moved {still:.1f} m)")
+
+    def stays(what, seconds=1.5):
+        time.sleep(seconds)
+        s = state()
+        check(what, apart(s) > 130, f"({apart(s):.1f} m apart, {s.get(2, ('gone',))[0]})")
+
+    a = both("desert-start")
+    move(2, 142, 0)
+    stays("desert, 142 m apart: player 2 stays", 2)
+    ev("(begin (set-master-mode 'pause) 0)")
+    move(2, 170, 0)
+    stays("170 m apart, paused: nobody is moved")
+    ev("(begin (set-master-mode 'game) 0)")
+    back("170 m apart: player 2 is brought back", a)
+    ev("(begin (send-event (coop-player-target 0) 'change-mode 'grab #t) 0)")
+    time.sleep(0.3)
+    move(2, 170, 0)
+    stays("player 1 in a scene: nobody is moved")
+    ev("(begin (send-event (coop-player-target 0) 'end-mode 'grab) 0)")
+    back("the scene is over: player 2 is brought back", a)
+    ev("(begin (deactivate (coop-player-target 1)) 0)")
+    back("player 2 is gone: comes back", a)
+    for x in (300, 900):
+        move(1, x, 0)
+        time.sleep(0.2)
+        back(f"player 1 jumps {x} m away: player 2 follows")
+    a = both("ctyslumb-bbush-4")
+    move(2, -3, -140, 1.0)  # water
+    stays("city, 140 m apart: player 2 stays", 2)
+    move(2, -5, -175, 1.0)
+    back("city, 175 m apart: player 2 is brought back", a)
+
+
+def test_places(pads):
+    """Player 2 beside a swimming player 1, two starts in a row, and the end of co-op at the title."""
+    both("ctyslumb-start")
+    ev("""(begin (move-to-point! (-> (coop-player-target 0) control) (new 'static 'vector :x (meters 423.5) :y (meters 0) :z (meters -236) :w 1.0)) 0)""")
+    time.sleep(2)
+    s = state()
+    check("player 1 swims", "swim" in s.get(1, ("",))[0], s.get(1))
+    ev("(begin (deactivate (coop-player-target 1)) 0)")
+    time.sleep(2)
+    s = state()
+    check("player 2 comes back beside player 1 in the water", 0.5 < apart(s) < 4 and "swim" in s[2][0], f"({apart(s):.1f} m apart, {s.get(2)})")
+    # the second start comes while the clothes are loaded for the first one's player
+    ev("""(let ((buf *target-geo-control*)) (unload-from-heap *anim-manager* (-> buf heap)) (unlink-shaders-in-heap *texture-page-dir* (-> buf heap))
+      (set-pending-file buf (the-as string #f) -1 (the-as handle #f) 100000000.0) (update buf) (define *coop-second-start* #f)
+      (start 'play (get-continue-by-name *game-info* "waspala-start"))
+      (process-spawn-function process (lambda :behavior process ((buf external-art-buffer)) (suspend-for (seconds 10) (when (= (-> buf status) 'loading)
+        (set! *coop-second-start* #t) (start 'play (get-continue-by-name *game-info* "desert-start")) (return #f))) (none)) buf) 0)""")
+    time.sleep(3)
+    s = standing(30, 1, 2)
+    second = "@S #t" in ev('(format #t "@S ~A~%" *coop-second-start*)')
+    check("a second start while the clothes load: both arrive", second and 0.5 < apart(s) < 3 and s[1][1][0] > 2200, (second, s))
+    ev("""(begin (initialize! *game-info* 'game (the-as game-save #f) "title-start" (the-as resetter-spec #f)) 0)""")
+    time.sleep(1.5)
+    out = ev('(format #t "@T ~A ~A ~A~%" (-> *coop* active?) (coop-player-target 1) (process-by-name "coop-leash" *default-pool*))')
+    check("the title ends co-op", "@T #f #f #f" in out, out)
+    time.sleep(3)
+
+
 def noise(text):
     """The kinds of error lines in a log, without their numbers"""
     return {re.sub(r"0x[0-9a-f]+|#x[0-9a-f]+|\d+", "N", re.sub(r"^\[[\d:]+\]", "", line)).strip()
@@ -283,13 +441,18 @@ def test_long(pads):
             if "@UP" not in ev('(format #t "@UP~%")', 10):
                 check(f"{place}: the game runs", False)
                 return
-            if len(state()) < 2:  # a dead player 2 does not come back yet
-                gone += 1
+            seen, limit = state(), time.monotonic() + 15
+            gone += any("death" in v[0] or "coop-spawn" in v[0] for v in seen.values()) or len(seen) < 2
+            while len(seen) < 2 and time.monotonic() < limit:  # dead players come back by themselves
+                time.sleep(0.3)
+                seen = state()
+            if len(seen) < 2:
+                check(f"{place}: both players are there", False, seen)
                 both(place)
         check(f"{place}: the game runs", True)
     # the game's own, also alone: Jak's streamed animations are swapped in the frame that drew one of them (he is put on another first)
     new = {n for n in noise(t.log("gk")[size:]) - known if "anim-decomp: removing cache entry" not in n}
-    check("no new kind of error line", not new, sorted(new) or f"(player 2 was gone {gone} times)")
+    check("no new kind of error line", not new, sorted(new) or f"(a player was seen dead {gone} times)")
 
 
 WAITS = """(begin (define *coop-wait* (the-as uint 0)) (define *coop-frames* 0) (define *coop-syncv* syncv)
