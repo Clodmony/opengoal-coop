@@ -610,6 +610,231 @@ def test_streets(pads):
     ev("(begin (send-event *traffic-manager* 'set-alert-level 0) 0)")
 
 
+def walk_at(pad, player, x, z, seconds=1.6):
+    """Hold the stick toward (x, z), camera relative: how near the player came, in metres"""
+    nearest, end = 1000.0, time.monotonic() + seconds
+    while time.monotonic() < end:
+        px, _, pz, cx, cz = state()[player][1]
+        d, n = ((x - px) ** 2 + (z - pz) ** 2) ** 0.5, ((px - cx) ** 2 + (pz - cz) ** 2) ** 0.5 or 1.0
+        nearest = min(nearest, d)
+        fx, fz, dx, dz = (px - cx) / n, (pz - cz) / n, (x - px) / (d or 1.0), (z - pz) / (d or 1.0)
+        pad.stick("l", dz * fx - dx * fz, dx * fx + dz * fz)
+        time.sleep(0.05)
+    pad.neutral()
+    return nearest
+
+
+def place(player, x, y, z):
+    ev(f"""(begin (move-to-point! (-> (coop-player-target {player - 1}) control)
+      (new 'static 'vector :x (meters {x}) :y (meters {y}) :z (meters {z}) :w 1.0)) 0)""")
+
+
+def test_market(pads):
+    """The market holds more solid things than the collision hash (256): each player keeps those around them,
+    wherever the other one is."""
+    tanker, stall, basket = (524.3, 9.0, 475.6), (402.6, 10.0, 519.65), 23706  # 125 m apart; a basket at 399.2, 519.65
+
+    def near(player):
+        """(solid things within 25 m, those of them in the hash)"""
+        out = ev(f"""(let ((at (-> (coop-player-target {player - 1}) control trans)) (p (-> *collide-hit-by-others-list* alive-list next0))
+              (n 0) (k 0))
+          (while (!= p (-> *collide-hit-by-others-list* alive-list-end))
+            (let* ((s (the-as collide-shape (-> (the-as connection p) param1))) (i (-> s actor-hash-index)))
+              (when (< (vector-vector-distance at (-> s trans)) (meters 25))
+                (+! n 1)
+                (if (and (>= i 0) (< i (-> *actor-hash* object-count)) (= s (-> *actor-hash* object-array i object))) (+! k 1))))
+            (set! p (-> p next0)))
+          (format #t "@N ~D ~D~%" n k))""")
+        return tuple(map(int, re.search(r"@N (\d+) (\d+)", out).groups()))
+
+    def kept(what, player):
+        n, k = near(player)
+        check(what, n >= 5 and n == k, f"({k} of {n})")
+
+    def broken():
+        return "@idle" not in ev(f"""(let ((e (entity-by-aid (the-as uint {basket}))))
+          (format #t "@~A~%" (if (and e (-> e extra process)) (-> e extra process state name) 'gone)))""")
+
+    for me, other in ((2, 1), (1, 2)):
+        # an earlier run broke the basket for the rest of the game
+        ev(f"""(let ((e (entity-by-aid (the-as uint {basket}))))
+          (if e (logclear! (-> e extra perm status) (entity-perm-status dead))) 0)""")
+        go("ctymarkb-tanker")
+        place(me, *stall)
+        time.sleep(10)  # the actors are born a few at a time
+        n = int(re.search(r"@L (\d+)", ev('(format #t "@L ~D~%" (-> *collide-hit-by-others-list* length))'))[1])
+        check("the market is over the hash's limit", n > 256, f"({n} solid things)")
+        kept(f"player {me} at the stall, {other} 125 m away: what is around player {me} is in the hash", me)
+        kept(f"and what is around player {other}", other)
+        d = walk_at(pads[me - 1], me, 399.21, 519.65)
+        check(f"player {me} cannot walk through the basket", d > 1.0, f"(came to {d:.1f} m of its middle)")
+        press(pads[me - 1], "circle")
+        time.sleep(1.2)
+        check(f"player {me}'s spin breaks it", broken())
+    ev("(begin (coop-stop) 0)")
+    time.sleep(8)
+    n, k = [int(v) for v in re.search(r"@N (\d+) (\d+)", ev("""(format #t "@N ~D ~D~%" (-> *collide-hit-by-others-list* length)
+      (-> *actor-hash* object-count))"""))[0].split()[1:]]
+    check("co-op off: the hash is filled as far as it goes", k == min(n, 256), f"({k} of {n})")
+
+
+def test_street_danger(pads):
+    """Either player's drawn gun, shot and driving reach the people in the street, once; the guard sounds the alarm."""
+    street, start = (924.7, 9.0, 242.6), (1062.2, 9.0, 221.9)  # 140 m apart
+    def spy():
+        """Counts what the citizens and guards are told. Their code comes with the city and is wrapped only once."""
+        ev("""(begin (define-perm *spy-civ* object #f) (define-perm *spy-guard* object #f) (define-perm *spy-mine* object #f)
+          (define-perm *spy-on* object #f) (set! *spy-on* (the-as object #t))
+          (when (!= (the-as object (method-of-type civilian general-event-handler)) *spy-mine*)
+            (set! *spy-civ* (method-of-type civilian general-event-handler))
+            (set! *spy-guard* (method-of-type crimson-guard general-event-handler))
+            (defmethod general-event-handler ((this civilian) (arg0 process) (arg1 int) (arg2 symbol) (arg3 event-message-block))
+              (if (and *spy-on* (or (= arg2 'clear-path) (= arg2 'avoid) (= arg2 'panic)))
+                  (format 0 "@EV ~D ~A ~X ~D~%" (-> *display* base-clock integral-frame-counter) arg2 (-> arg3 param 0) (-> this pid)))
+              ((the-as (function civilian process int symbol event-message-block object) *spy-civ*) this arg0 arg1 arg2 arg3))
+            (defmethod general-event-handler ((this crimson-guard) (arg0 process) (arg1 int) (arg2 symbol) (arg3 event-message-block))
+              (if (and *spy-on* (or (= arg2 'clear-path) (= arg2 'panic)))
+                  (format 0 "@EV ~D ~A ~X ~D~%" (-> *display* base-clock integral-frame-counter) arg2 (-> arg3 param 0) (-> this pid)))
+              ((the-as (function crimson-guard process int symbol event-message-block object) *spy-guard*) this arg0 arg1 arg2 arg3))
+            (set! *spy-mine* (the-as object (method-of-type civilian general-event-handler)))) 0)""")
+
+    def activate(kind, player, ahead, side):
+        """A citizen or guard of the test's own from the traffic's reserve, in front of the player: their pid"""
+        out = ev(f"""(let* ((s (new 'stack 'traffic-object-spawn-params)) (c (-> (coop-player-target {player - 1}) control))
+              (f (new 'stack 'vector)))
+          (vector-z-quaternion! f (-> c quat))
+          (set! (-> s position quad) (-> c trans quad))
+          (+! (-> s position x) (+ (* (-> f x) (meters {ahead})) (* (-> f z) (meters {side}))))
+          (+! (-> s position z) (- (* (-> f z) (meters {ahead})) (* (-> f x) (meters {side}))))
+          (set! (-> s nav-mesh) (find-nearest-nav-mesh (-> s position) (the-as float #x7f800000)))
+          (quaternion-identity! (-> s rotation)) (vector-reset! (-> s velocity)) (set! (-> s nav-branch) #f)
+          (set! (-> s object-type) (traffic-type {kind})) (set! (-> s behavior) (the-as uint 0)) (set! (-> s id) (the-as uint 0))
+          (set! (-> s flags) (traffic-spawn-flags)) (set! (-> s proc) #f)
+          (send-event *traffic-manager* 'activate-object s)
+          (format #t "@A ~D~%" (if (-> s proc) (-> s proc pid) -1)))""")
+        pid = re.search(r"@A (-?\d+)", out)[1]
+        if pid == "-1":
+            sys.exit(f"FAIL activate: no {kind} left in the traffic's reserve")
+        return pid
+
+    def off(pid):
+        ev(f'(begin (let ((p (process-by-pid (the-as int {pid})))) (if p (send-event p (quote traffic-off-force)))) 0)')
+
+    def told(mark, pid):
+        """[(frame, message, danger)] since mark"""
+        return [(f, m, d) for f, m, d, p in re.findall(r"^@EV (\d+) (\S+) (\S+) (\d+)", log("gk")[mark:], re.M) if p == pid]
+
+    def once(events, dangers=1):
+        """No danger told the same thing twice in one frame; a clear-path carries no sign of whose it is, one each"""
+        return all(events.count(e) <= (dangers if e[1] == "clear-path" else 1) for e in set(events))
+
+    def alert():
+        return int(re.search(r"@AL (\d+)", ev('(format #t "@AL ~D~%" (-> *traffic-engine* alert-state level))'))[1])
+
+    def calm():
+        ev("""(begin (send-event *traffic-manager* 'set-alert-level 0)
+          (dotimes (i 2) (let ((p (coop-player-target i))) (when p (send-event p 'end-mode)
+            (target-timed-invulnerable (seconds 30) p 1)))) 0)""")
+        time.sleep(1)
+
+    def draw(player):
+        ev(f"""(begin (logior! (-> *game-info* features) (game-feature gun gun-red gun-yellow gun-blue gun-dark))
+          (let ((prev (coop-switch-context {player - 1}))) (dotimes (j 4) (set! (-> *game-info* gun-ammo j) 50.0))
+          (coop-switch-context prev))
+          (send-event (coop-player-target {player - 1}) 'change-mode 'gun #f (pickup-type gun-red)) 0)""")
+
+    def stand(player, at):
+        place(player, *at)
+        ev(f"""(let ((c (-> (coop-player-target {player - 1}) control)))
+          (quaternion-axis-angle! (-> c quat-for-control) 0.0 1.0 0.0 (degrees 191.0)) (rot->dir-targ! c) 0)""")
+        time.sleep(3)
+
+    def gun(who, player, dangers=1):
+        """A drawn gun, then a shot past a guard."""
+        calm()
+        civ = activate("citizen-norm-1", player, 8.0, 1.5)
+        time.sleep(1.5)
+        mark = len(log("gk"))
+        draw(player)
+        time.sleep(1.2)
+        got = told(mark, civ)
+        check(f"{who} draws a gun: the citizen is told to get away, once a frame", got and once(got, dangers),
+              f"({len(got)} times, {sorted({m for _, m, _ in got})})")
+        off(civ)  # the shot must not hit anyone
+        check(f"{who}: no alarm yet", alert() == 0)
+        guard = activate("crimson-guard-1", player, 35.0, 1.0)
+        time.sleep(0.5)
+        mark = len(log("gk"))
+        press(pads[player - 1], "r1")
+        time.sleep(1.5)
+        got = told(mark, guard)
+        check(f"{who} fires past a guard: the guard hears it, once a frame", got and once(got, dangers), f"({len(got)} times)")
+        check(f"{who} fires past a guard: the alarm", alert() >= 1, f"(level {alert()})")
+        off(guard)
+        calm()
+
+    def drive(who, player):
+        calm()
+        ev(f"(begin (send-event (coop-player-target {player - 1}) 'change-mode 'pilot #f (vehicle-type bikea)) 0)")
+        time.sleep(3)
+        civ = activate("citizen-norm-1", player, 9.0, 0.5)
+        time.sleep(0.3)
+        mark = len(log("gk"))
+        pads[player - 1].button("cross", True)
+        time.sleep(1.2)
+        pads[player - 1].button("cross", False)
+        got = told(mark, civ)
+        check(f"{who} drives at people: they are told to get away, once a frame", got and once(got),
+              f"({len(got)} times, {sorted({m for _, m, _ in got})})")
+        off(civ)
+
+    go("ctysluma-start")
+    spy()
+    for me, other in ((2, 1), (1, 2)):
+        go("ctysluma-start")
+        stand(other, start)
+        stand(me, street)
+        time.sleep(3)
+        gun(f"player {me}", me)
+        drive(f"player {me}", me)
+
+    go("ctysluma-start")
+    stand(1, start)
+    stand(2, street)
+    calm()
+    kill(2, "generic")
+    time.sleep(1)
+    standing(15, 1, 2)
+    stand(2, street)
+    time.sleep(3)
+    gun("player 2 after a death", 2)
+
+    go("ctysluma-start")
+    stand(1, street)
+    stand(2, (street[0] + 3.0, street[1], street[2]))
+    calm()
+    civ = activate("citizen-norm-1", 1, 8.0, 1.5)
+    time.sleep(1.5)
+    mark = len(log("gk"))
+    draw(1)
+    draw(2)
+    time.sleep(1.2)
+    got = told(mark, civ)
+    sources = {d for _, m, d in got if m != "clear-path"}
+    check("both draw together: each is a danger of their own, once a frame", len(sources) == 2 and once(got, 2),
+          f"({len(got)} times, {len(sources)} sources)")
+    off(civ)
+    calm()
+
+    go("ctysluma-start")
+    ev("(begin (coop-stop) 0)")
+    time.sleep(0.5)
+    stand(1, street)
+    time.sleep(3)
+    gun("player 1 with co-op off", 1)
+    ev("(begin (set! *spy-on* (the-as object #f)) 0)")
+
+
 def test_lift(pads):
     """A lift asks the player who stands on it, and takes along the partner, who is nearer to its origin at the gate."""
     lift = '(the-as elevator (-> (entity-by-name "sew-elevator-15") extra process))'
