@@ -30,6 +30,66 @@
   )
 
 
+;; og:preserve-this coop: each player can take a copy of a car. One is parked for whoever comes next.
+(defun coop-take-car ((veh vehicle))
+  "veh leaves its parking spot: it is its driver's now, and what they had of this type goes."
+  (let* ((v-type (-> veh info vehicle-type))
+         (p1? (zero? (coop-player-for-process veh)))
+         (mine (if p1? *vehicle-info* *coop-vehicle-info*))
+         (other (if p1? *coop-vehicle-info* *vehicle-info*))
+         (old (the-as vehicle (handle->process (-> mine handle-by-vehicle-type v-type))))
+         )
+    (logior! (-> veh v-flags) (vehicle-flag coop-taken))
+    (when (!= old veh)
+      (set! (-> other handle-by-vehicle-type v-type) (the-as handle #f))
+      (set! (-> mine handle-by-vehicle-type v-type) (process->handle veh))
+      ;; a mission fails with player 1's car
+      (if p1?
+          (logior! (-> veh v-flags) (vehicle-flag unique))
+          (logclear! (-> veh v-flags) (vehicle-flag unique))
+          )
+      (when old
+        (if (logtest? (-> old v-flags) (vehicle-flag player-driving))
+            (set! (-> other handle-by-vehicle-type v-type) (process->handle old))
+            (send-event old 'go-die)
+            )
+        )
+      )
+    )
+  (none)
+  )
+
+(defun coop-car-list ((pos vector) (v-type uint))
+  "Whose next car of this type can be parked at pos: *vehicle-info*, *coop-vehicle-info* or #f, while one waits already,
+   something is in the way or both have theirs."
+  (let ((result (the-as vehicle-info #f)))
+    (dotimes (i 2)
+      (let* ((info (if (zero? i) *vehicle-info* *coop-vehicle-info*))
+             (veh (the-as vehicle (handle->process (-> info handle-by-vehicle-type v-type))))
+             )
+        (cond
+          ((not veh)
+           (if (not result) (set! result info))
+           )
+          ((or (not (logtest? (-> veh v-flags) (vehicle-flag coop-taken)))
+               (< (vector-vector-distance pos (-> veh root trans)) (meters 10))
+               )
+           (return (the-as vehicle-info #f))
+           )
+          ;; player 2 left theirs somewhere
+          ((and (= i 1) (not result) (not (logtest? (-> veh v-flags) (vehicle-flag player-driving)))
+                (< (meters 50) (vector-vector-distance pos (-> veh root trans)))
+                )
+           (send-event veh 'go-die)
+           (set! result info)
+           )
+          )
+        )
+      )
+    result
+    )
+  )
+
 (defmethod w-parking-spot-method-24 ((this w-parking-spot))
   (let ((gp-0 (new 'stack-no-clear 'cquery-with-5vec)))
     (set! (-> gp-0 vec 0 quad) (-> this root trans quad))
@@ -100,6 +160,11 @@
           ((w-parking-spot-method-25 this)
            (logclear! (-> (the-as vehicle s5-0) v-flags) (vehicle-flag persistent))
            (set! (-> this vehicle) (the-as handle #f))
+           ;; og:preserve-this coop
+           (when (coop-active?)
+             (coop-take-car (the-as vehicle s5-0))
+             (set! (-> this should-spawn?) #t)
+             )
            )
           ((and (nonzero? (-> *setting-control* user-current vehicles))
                 (have-vehicle-v-type? (the-as vehicle-type (-> this v-type)))
@@ -139,6 +204,7 @@
 (defmethod w-parking-spot-method-23 ((this w-parking-spot))
   (let ((v1-0 #t)
         (s5-0 (the-as uint (-> this v-type)))
+        (coop-list (the-as vehicle-info #f)) ;; og:preserve-this coop
         )
     (if (= (the-as game-vehicle-u8 s5-0) (game-vehicle-u8 v-scorpion v-toad v-fox))
         (set! s5-0 (the-as uint (-> *game-info* current-vehicle)))
@@ -148,6 +214,11 @@
         (-> *target* pilot)
         (set! v1-0 (not (handle->process v1-3)))
         )
+      )
+    ;; og:preserve-this coop
+    (when (and (coop-active?) (!= s5-0 27))
+      (set! coop-list (coop-car-list (-> this root trans) s5-0))
+      (set! v1-0 (the-as symbol coop-list))
       )
     (when (and v1-0 (!= s5-0 27) *vehicle-manager*)
       (let ((s4-0 (new 'stack 'traffic-object-spawn-params)))
@@ -159,7 +230,7 @@
         (set! (-> s4-0 proc) #f)
         (set! (-> s4-0 handle) (the-as handle #f))
         (set! (-> s4-0 user-data) (the-as uint 0))
-        (set! (-> s4-0 flags) (traffic-spawn-flags tsf5))
+        (set! (-> s4-0 flags) (if (= coop-list *coop-vehicle-info*) (traffic-spawn-flags) (traffic-spawn-flags tsf5))) ;; og:preserve-this coop
         (set! (-> s4-0 guard-type) (the-as uint 11))
         (set! (-> s4-0 entity) #f)
         (vector-reset! (-> s4-0 velocity))
@@ -167,6 +238,7 @@
         (quaternion-copy! (-> s4-0 rotation) (-> this root quat))
         (let ((a0-22 (vehicle-spawn (the-as vehicle-type s5-0) s4-0)))
           (when a0-22
+            (if coop-list (set! (-> coop-list handle-by-vehicle-type s5-0) (process->handle a0-22))) ;; og:preserve-this coop
             (set! (-> this vehicle) (process->handle a0-22))
             (set! (-> this should-spawn?) #f)
             )
@@ -248,6 +320,10 @@
       (suspend-for (seconds 0.25)
         )
       (w-parking-spot-method-21 self)
+      ;; og:preserve-this coop: the partner may wait beside the empty spot
+      (if (and (-> self should-spawn?) (coop-active?))
+          (w-parking-spot-method-23 self)
+          )
       (when (-> self should-spawn?)
         (let ((f0-0 (vector-vector-distance-squared (camera-pos) (-> self test-sphere))))
           (when (< (square 327680.0) f0-0)

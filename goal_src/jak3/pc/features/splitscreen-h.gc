@@ -50,6 +50,8 @@
 ;; Farther apart than this, player 2 is brought back. Levels load around player 1. Measured: the desert has ground everywhere.
 ;; In the city a part that is not loaded yet can begin 60 m away, with water in its place; 275 m away player 2 falls.
 (defconstant COOP_MAX_DISTANCE (meters 150))
+;; In the desert, while one of them drives.
+(defconstant COOP_MAX_DRIVE_DISTANCE (meters 400))
 
 (declare-type continue-point basic)
 (declare-type process-focusable process-drawable)

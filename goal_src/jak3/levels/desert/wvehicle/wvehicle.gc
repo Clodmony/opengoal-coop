@@ -172,12 +172,12 @@
            ;; og:preserve-this changed for high fps
            (when (< (the uint (/ 60.0 DISPLAY_FPS_RATIO)) (-> this overlap-player-counter))
              (send-event
-               *target*
+               (coop-player-under this) ;; og:preserve-this coop
                'attack-invinc
                #f
                (static-attack-info
                  :mask (vehicle-impulse-factor)
-                 ((id (new-attack-id)) (damage 1000.0) (vehicle-damage-factor 1.0) (vehicle-impulse-factor 1.0) (mode 'smush))
+                 ((id (new-attack-id)) (damage (if (coop-active?) 2.0 1000.0)) (vehicle-damage-factor 1.0) (vehicle-impulse-factor 1.0) (mode 'smush))
                  )
                )
              (set! (-> this overlap-player-counter) (the-as uint 0))

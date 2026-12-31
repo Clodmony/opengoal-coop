@@ -73,6 +73,13 @@
   (set! (-> *vehicle-info* handle-by-vehicle-type v1-2) (the-as handle #f))
   )
 
+;; og:preserve-this coop: *vehicle-info* has player 1's cars, whom the missions ask for. These are player 2's.
+(define *coop-vehicle-info* (new 'static 'vehicle-info))
+
+(dotimes (v1-2 44)
+  (set! (-> *coop-vehicle-info* handle-by-vehicle-type v1-2) (the-as handle #f))
+  )
+
 (defun vehicle-entity-hack ((arg0 int))
   (with-pp
     (case arg0

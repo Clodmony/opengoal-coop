@@ -2750,7 +2750,9 @@
     (logior! (-> self focus-status) (focus-status dead))
     (set! (-> self neck flex-blend) 0.0)
     (target-timed-invulnerable-off self 0)
-    (add-setting! 'process-mask 'set 0.0 (process-mask enemy platform projectile death))
+    (if (not (coop-dies-alone? self arg0)) ;; og:preserve-this coop: the world doesn't stop for the other player
+        (add-setting! 'process-mask 'set 0.0 (process-mask enemy platform projectile death))
+        )
     (apply-settings *setting-control*)
     (set! (-> self control transv quad) (the-as uint128 0))
     (set! (-> self death-resetter continue) #f)

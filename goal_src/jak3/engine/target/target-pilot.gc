@@ -204,17 +204,18 @@
             (send-event *traffic-manager* 'player-exit-vehicle (-> (the-as vehicle s5-0) info object-type))
             (remove-riders (the-as vehicle s5-0) (the-as handle self))
             (send-event s5-0 'player-get-off)
-            (when (nonzero? (-> gp-0 hud-health))
-              (send-event (handle->process (-> gp-0 hud-health)) 'hide-and-die)
-              (set! (-> gp-0 hud-health) (new 'static 'handle))
-              0
-              )
-            (when (nonzero? (-> gp-0 hud-turbo))
-              (send-event (handle->process (-> gp-0 hud-turbo)) 'hide-and-die)
-              (set! (-> gp-0 hud-turbo) (new 'static 'handle))
-              0
-              )
             )
+          )
+        ;; og:preserve-this coop: also when the vehicle is gone, with co-op they are the rider's
+        (when (nonzero? (-> gp-0 hud-health))
+          (send-event (handle->process (-> gp-0 hud-health)) 'hide-and-die)
+          (set! (-> gp-0 hud-health) (new 'static 'handle))
+          0
+          )
+        (when (nonzero? (-> gp-0 hud-turbo))
+          (send-event (handle->process (-> gp-0 hud-turbo)) 'hide-and-die)
+          (set! (-> gp-0 hud-turbo) (new 'static 'handle))
+          0
           )
         )
       )
@@ -245,6 +246,12 @@
     (logior! (-> self water flags) (water-flag find-water))
     (target-exit)
     )
+  )
+
+;; og:preserve-this coop
+(defbehavior coop-hud-parent target ((veh process))
+  "Whose child a vehicle's displays are: with co-op each rider has their own, in their view."
+  (if (coop-active?) self veh)
   )
 
 ;; WARN: Return type mismatch water-flag vs object.
@@ -278,15 +285,17 @@
     (let ((s4-1 (handle->process (-> s5-0 vehicle))))
       (when s4-1
         (send-event *traffic-manager* 'player-enter-vehicle (-> (the-as vehicle s4-1) info object-type))
-        (set! (-> self game current-vehicle) (-> (the-as vehicle s4-1) info vehicle-type))
+        (if (zero? *coop-player*) ;; og:preserve-this coop: the car to start with is player 1's
+            (set! (-> self game current-vehicle) (-> (the-as vehicle s4-1) info vehicle-type))
+            )
         (set! (-> s5-0 entity) (-> (the-as vehicle s4-1) entity))
         (set! (-> s5-0 gun?) (logtest? (-> (the-as vehicle s4-1) info flags) 32))
         (set! (-> s5-0 enable-cam-side-shift) (logtest? (-> (the-as vehicle s4-1) info flags) 128))
         (if (logtest? (-> (the-as vehicle s4-1) info flags) 256)
-            (set! (-> s5-0 hud-health) (process->handle (hud-vehicle-health-spawn (the-as vehicle s4-1))))
+            (set! (-> s5-0 hud-health) (process->handle (hud-vehicle-health-spawn (the-as vehicle (coop-hud-parent s4-1)))))
             )
         (if (logtest? (-> (the-as vehicle s4-1) info flags) 512)
-            (set! (-> s5-0 hud-turbo) (process->handle (hud-vehicle-turbo-spawn (the-as vehicle s4-1))))
+            (set! (-> s5-0 hud-turbo) (process->handle (hud-vehicle-turbo-spawn (coop-hud-parent s4-1)))) ;; og:preserve-this coop
             )
         (set! (-> s5-0 left-right-bias) (-> (the-as vehicle s4-1) info handling player-turn-anim-bias))
         (set! (-> s5-0 left-right-min) (-> (the-as vehicle s4-1) info handling player-turn-anim-min))
@@ -428,6 +437,15 @@
         )
       )
     (update-rates! (-> self clock) f30-0)
+    ;; og:preserve-this coop: the last dry ground, both come back there from a car that sinks
+    (let ((veh (the-as vehicle (if (coop-active?) (handle->process (-> self pilot vehicle))))))
+      (if (and veh
+               (logtest? (-> veh v-flags) (vehicle-flag on-ground))
+               (< (-> veh water-height) (-> veh root trans y))
+               )
+          (vector-copy! (-> self control last-trans-on-ground) (-> self control trans))
+          )
+      )
     )
   (let* ((gp-2 (-> self pilot))
          (s5-0 (handle->process (-> gp-2 vehicle)))

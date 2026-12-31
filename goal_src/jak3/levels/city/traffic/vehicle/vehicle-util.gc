@@ -183,6 +183,26 @@
   (the-as target #f)
   )
 
+(defun coop-player-under ((veh vehicle))
+  "Whom a vehicle without a driver lies on: the nearest player who is on foot."
+  (let ((p1 (coop-player-target 0))
+        (p2 (coop-player-target 1))
+        (pos (-> veh root trans))
+        )
+    (if (and (coop-active?)
+             p2
+             (not (focus-test? p2 pilot-riding))
+             (or (not p1)
+                 (focus-test? p1 pilot-riding)
+                 (< (vector-vector-distance pos (-> p2 control trans)) (vector-vector-distance pos (-> p1 control trans)))
+                 )
+             )
+        p2
+        *target*
+        )
+    )
+  )
+
 (defun coop-gunner ((veh vehicle))
   "The player who fires veh's gun, in the driver's context: the passenger, without one the driver."
   (if (coop-passenger veh) (- 1 *coop-player*) *coop-player*)

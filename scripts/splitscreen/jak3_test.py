@@ -11,7 +11,7 @@
 
 The tools are those of jak2_test.py, with Jak 3's own instances, ports and folder (build/jak3-test/<instance>/).
 """
-import os, random, re, signal, sys, time
+import math, os, random, re, signal, sys, time
 
 os.environ["JAK2_TEST_INSTANCE"] = "7"  # only to import it, everything of the instance is set below
 import jak2_test as t  # noqa: E402
@@ -40,7 +40,8 @@ def go(place):
     """Player 1 alone at a continue point."""
     # a start while the last one still loads the clothes hangs: the loader waits for the old player (the game's own fault)
     wait("player 1 ready", """(format #t "@R~A~%" (if (and *target* (!= (-> *target* state name) 'target-continue)) 'yes 'no))""", "@Ryes", 30)
-    ev(f"""(begin (coop-stop) (set-master-mode 'game) (start 'play (get-continue-by-name *game-info* "{place}")) 0)""")
+    # without a last car: a start in the desert puts player 1 into it
+    ev(f"""(begin (coop-stop) (set-master-mode 'game) (set! (-> *game-info* current-vehicle) (vehicle-type-u8 vt27)) (start 'play (get-continue-by-name *game-info* "{place}")) 0)""")
     time.sleep(1)
     wait(f"player 1 at {place}", '(format #t "@~A~%" (if *target* (-> *target* state name) #f))', "@target-stance", 60)
     time.sleep(0.5)
@@ -414,8 +415,8 @@ def noise(text):
 
 
 def test_long(pads):
-    """5 minutes (JAK3_LONG seconds) with both players moving, every 10 s one or both die and come back: no crash, no kind of
-    error line that playing alone does not write."""
+    """5 minutes (JAK3_LONG seconds) with both players moving, on foot, in a car each or in one car, every 10 s one or both
+    die and come back: no crash, no kind of error line that playing alone does not write."""
     seconds = int(os.environ.get("JAK3_LONG", "300"))
     places = ("waspala-start", "ctyslumb-start", "desert-start")
     arm()
@@ -426,13 +427,30 @@ def test_long(pads):
             for p in pads[:players]:
                 p.stick("l", random.uniform(-1, 1), random.uniform(-1, 1))
                 p.stick("r", random.uniform(-1, 1), 0.0)
-                press(p, random.choice(("cross", "square", "circle", "r1", "r2")))
+                press(p, random.choice(("cross", "square", "circle", "r1", "r2", "triangle")))
+                p.button("cross", random.random() < 0.5)  # gas
             time.sleep(0.4)
         for p in pads[:players]:
             p.neutral()
 
+    def cars(place, players):
+        kinds = {"ctyslumb-start": ("h-car-a", "h-car-c", "h-bike-a"), "desert-start": ("v-snake", "v-scorpion", "v-turtle")}
+        if place not in kinds:
+            return
+        no_cars()
+        for i in range(players):
+            park(random.choice(kinds[place]), i, *PARKING[place][i])
+        time.sleep(1)
+        how = random.choice(("walk", "each", "together")) if players == 2 else "each"
+        for p in range(1, players + 1) if how != "walk" else ():
+            ride(p, p - 1 if how == "each" else 0)
+            time.sleep(1.5)
+        seats[how] = seats.get(how, 0) + 1
+
+    seats = {}
     for place in places:  # what is normal with one player
         go(place)
+        cars(place, 1)
         play(12, 1)
     known, size = noise(t.log("gk")), len(t.log("gk"))
     alive = lambda s: len(s) == 2 and not any("death" in v[0] or "spawn" in v[0] or "continue" in v[0] for v in s.values())
@@ -441,6 +459,7 @@ def test_long(pads):
         both(place)
         end = time.monotonic() + seconds / len(places)
         while time.monotonic() < end:
+            cars(place, 2)
             play(min(10, max(1, end - time.monotonic())), 2)
             if "@UP" not in ev('(format #t "@UP~%")', 10):
                 check(f"{place}: the game runs", False)
@@ -460,7 +479,7 @@ def test_long(pads):
         check(f"{place}: the game runs", True)
     # the game's own, also alone: Jak's streamed animations are swapped in the frame that drew one of them (he is put on another first)
     new = {n for n in noise(t.log("gk")[size:]) - known if "anim-decomp: removing cache entry" not in n}
-    check("no new kind of error line", not new, sorted(new) or f"(deaths of player 1, 2, both: {list(died.values())})")
+    check("no new kind of error line", not new, sorted(new) or f"(deaths of player 1, 2, both: {list(died.values())}, rounds: {seats})")
 
 
 WAITS = """(begin (define *coop-wait* (the-as uint 0)) (define *coop-frames* 0) (define *coop-syncv* syncv)
@@ -767,6 +786,432 @@ def test_hud_deaths(pads):
     time.sleep(0.6)
     h = t.huds()
     check("after that, pad 2's L3 shows player 2's health only", h[2]["health"][0] and not h[1]["health"][0], h)
+
+
+CAR = "(the-as vehicle (handle->process (-> *coop-cars* {})))"
+
+
+def no_cars():
+    """Remove every vehicle: they outlive a restart and would stand in the way."""
+    ev("(define *coop-cars* (new 'global 'array 'handle 2))")
+    ev("""(begin (dotimes (i 2) (set! (-> *coop-cars* i) (the-as handle #f)))
+      (when (and (nonzero? *vehicle-manager*) *vehicle-manager*) (let ((c (-> *vehicle-manager* child))) (while c (let ((n (-> c 0 brother)))
+        (if (type? (-> c 0) vehicle) (deactivate (-> c 0))) (set! c n))))) 0)""")
+
+
+def park(car, i=0, side=5, ahead=0):
+    """A parked car of the world as car i, facing as player 1 does, this many metres beside and ahead of them."""
+    ev(f"""(let ((p (new 'static 'traffic-object-spawn-params)) (c (-> (coop-player-target 0) control)) (o (new 'stack 'vector)))
+      (set-vector! o (meters {side}) (meters 1.5) (meters {ahead}) 1.0) (vector-orient-by-quat! o o (-> c quat))
+      (vector+! (-> p position) (-> c trans) o) (quaternion-copy! (-> p rotation) (-> c quat)) (set! (-> p behavior) (the-as uint 0))
+      (set! (-> p id) (the-as uint 0)) (set! (-> p flags) (traffic-spawn-flags))
+      (set! (-> *coop-cars* {i}) (process->handle (vehicle-spawn (vehicle-type {car}) p))) 0)""")
+
+
+def beside_car(player, x, y, z, car=CAR.format(0)):
+    """Put a player at a place given in the car's own axes, in metres."""
+    ev(f"""(let ((v {car}) (o (new 'stack 'vector))) (when v
+      (set-vector! o (meters {x}) (meters {y}) (meters {z}) 1.0) (vector-matrix*! o o (-> v node-list data 0 bone transform))
+      (move-to-point! (-> (coop-player-target {player - 1}) control) o)) 0)""")
+
+
+def ride(player, i=0):
+    """Straight into car i, as its driver or the driver's passenger."""
+    ev(f"(begin (send-event (coop-player-target {player - 1}) 'change-mode 'pilot {CAR.format(i)} 0 #f) 0)")
+
+
+def car_of(player, car=CAR.format(0)):
+    """Is the player in this car: "driver", "passenger" or their state"""
+    out = ev(f"""(let ((p (coop-player-target {player - 1}))) (if p (format #t "@I ~D ~D ~A~%" (if (and {car} (focus-test? p pilot-riding)
+      (= (handle->process (-> p pilot vehicle)) {car})) 1 0) (if (and (nonzero? (-> p pilot)) (-> p pilot passenger?)) 1 0) (-> p state name))))""")
+    m = re.search(r"@I (\d) (\d) (\S+)", out)
+    return "gone" if not m else m[3] if m[1] == "0" else ("driver", "passenger")[int(m[2])]
+
+
+def aboard(limit, want, car=CAR.format(0)):
+    """[what player 1 is, what player 2 is] in this car, as soon as it is `want` or after `limit` seconds"""
+    end = time.monotonic() + limit
+    while True:
+        now = [car_of(p, car) for p in (1, 2)]
+        if now == want or time.monotonic() > end:
+            return now
+        time.sleep(0.1)
+
+
+def hold(pad, button, seconds):
+    pad.button(button, True)
+    time.sleep(seconds)
+    pad.button(button, False)
+
+
+PARKING = {"desert-start": ((5, 2), (-5, 2)), "ctyslumb-start": ((0, 7), (0, -8))}  # the street in the slums is narrow
+
+
+def in_cars(place, *kinds):
+    """Both players at a place, with these cars beside them."""
+    go(place)
+    no_cars()
+    ev("(begin (coop-start) 0)")
+    standing(8, 1, 2)
+    for i, kind in enumerate(kinds):
+        park(kind, i, *PARKING[place][i])
+    time.sleep(1.2)
+
+
+def gun(car=CAR.format(0)):
+    """(the turret's angle in degrees, the time of the last shot)"""
+    m = re.search(r"@G (-?[\d.]+) (\d+)", ev(f'(format #t "@G ~f ~D~%" (* 0.0054931640625 (-> (the-as wvehicle {car}) gun-yaw)) (-> (the-as wvehicle {car}) shoot-time))'))
+    return float(m[1]), int(m[2])
+
+
+def at_rest(limit=6):
+    """The state once nobody moves any more: a car rolls on for a while."""
+    end, a = time.monotonic() + limit, state()
+    while True:
+        time.sleep(0.4)
+        b = state()
+        if all(dist(a, b, p) < 0.1 for p in (1, 2)) or time.monotonic() > end:
+            return b
+        a = b
+
+
+def throttle(cars=2):
+    """How far the throttle of cars 0 and 1 is open"""
+    return [float(v) for v in re.findall(r"@T (-?[\d.]+)", ev(f"""(dotimes (i {cars}) (format #t "@T ~f~%" (-> {CAR.format("i")} controls throttle)))"""))]
+
+
+def own_cars(pads, place, kinds):
+    in_cars(place, *kinds)
+    ride(1, 0)
+    ride(2, 1)
+    time.sleep(2.5)
+    a = [aboard(2, ["driver", "target-pilot-stance"]), aboard(2, ["target-pilot-stance", "driver"], CAR.format(1))]
+    check(f"{place}: each drives their own", a == [["driver", "target-pilot-stance"], ["target-pilot-stance", "driver"]], a)
+    for me in (1, 2):
+        a = at_rest()
+        pads[me - 1].button("cross", True)
+        time.sleep(0.5)
+        gas = throttle()
+        time.sleep(0.4)
+        pads[me - 1].button("cross", False)
+        way = dist(a, state(), me)
+        check(f"{place}: pad {me} drives only player {me}'s", way > 1.5 and gas[me - 1] > 0.5 and gas[2 - me] == 0, f"({way:.1f} m, throttles {gas})")
+    a = at_rest()
+    for p in pads:
+        p.button("cross", True)
+    time.sleep(0.5)
+    gas = throttle()
+    time.sleep(0.4)
+    for p in pads:
+        p.button("cross", False)
+    b = state()
+    check(f"{place}: both drive at once", max(dist(a, b, 1), dist(a, b, 2)) > 1.5 and min(gas) > 0.5, f"({dist(a, b, 1):.1f} m, {dist(a, b, 2):.1f} m, throttles {gas})")
+
+
+def together(pads, place, kind, me, side):
+    """Player `me` drives, the other one gets in and out again with triangle."""
+    other, driver, partner = 3 - me, pads[me - 1], pads[2 - me]
+    seats = ["driver", "passenger"] if me == 1 else ["passenger", "driver"]
+    in_cars(place, kind)
+    ride(me)
+    time.sleep(2)
+    beside_car(other, side, 0.5, 0)
+    time.sleep(0.5)
+    press(partner, "triangle")
+    now = aboard(4, seats)
+    check(f"{kind}: player {other} gets in beside player {me}", now == seats, now)
+    if now != seats:
+        return
+    partner.button("cross", True)
+    time.sleep(0.6)
+    gas = throttle(1)
+    partner.button("cross", False)
+    check(f"{kind}: pad {other} does not drive", gas == [0], f"(throttle {gas})")
+    b = state()
+    hold(driver, "cross", 0.8)
+    c = state()
+    check(f"{kind}: pad {me} drives both", dist(b, c, 1) > 2 and dist(b, c, 2) > 2, f"({dist(b, c, 1):.1f} m, {dist(b, c, 2):.1f} m)")
+    hold(driver, "square", 0.6)  # a hover car would glide on, out over the canal
+    if kind == "v-scorpion":
+        time.sleep(1)
+        g0 = gun()
+        driver.stick("r", 1.0, 0.0)
+        time.sleep(0.7)
+        driver.neutral()
+        press(driver, "r1")
+        time.sleep(0.4)
+        g1 = gun()
+        partner.stick("r", 1.0, 0.0)
+        time.sleep(0.7)
+        partner.neutral()
+        time.sleep(0.3)
+        press(partner, "r1")
+        time.sleep(0.4)
+        g2 = gun()
+        check(f"{kind}: the driver neither turns nor fires the gun", abs(g1[0] - g0[0]) < 5 and g1[1] == g0[1], (g0, g1))
+        look = re.search(r"@A (-?[\d.]+)", ev(f"""(let ((prev (coop-switch-context {other - 1})) (m (new 'stack 'matrix)))
+          (matrix-transpose! m (-> {CAR.format(0)} rbody matrix)) (matrix*! m (camera-matrix) m) (coop-switch-context prev)
+          (format #t "@A ~f~%" (* 0.0054931640625 (atan (-> m fvec x) (-> m fvec z)))))"""))
+        off = abs((g2[0] - float(look[1]) + 180) % 360 - 180)
+        check(f"{kind}: the passenger fires where they look", g2[1] > g1[1] and abs(g2[0] - g1[0]) > 20 and off < 10, (g1, g2, look[1]))
+    press(partner, "triangle")
+    end = time.monotonic() + 4
+    now = aboard(0, [])
+    while (now[other - 1] == "passenger" or "get-off" in now[other - 1]) and time.monotonic() < end:
+        now = aboard(0, [])
+    check(f"{kind}: player {other} gets out, the driver stays", now[me - 1] == "driver" and "pilot" not in now[other - 1] and now[other - 1] != "passenger", now)
+    beside_car(other, side, 0.5, 0)
+    time.sleep(0.5)
+    press(partner, "triangle")
+    now = aboard(4, seats)
+    check(f"{kind}: in again", now == seats, now)
+    press(driver, "triangle")
+    now = aboard(5, ["target-stance"] * 2)
+    check(f"{kind}: both get out with the driver", now == ["target-stance"] * 2, now)
+
+
+def garage(pads):
+    """Both take a turtle, the first car of the game, from the same spot of the garage."""
+    mine = "(the-as vehicle (handle->process (-> {} handle-by-vehicle-type 12)))".format
+    tables = ("*vehicle-info*", "*coop-vehicle-info*")
+    go("wasdoors-desert")
+    ev("(begin (logior! (-> *game-info* vehicles) (game-vehicles v-turtle)) 0)")  # a start takes what the save has not won
+    ev("(begin (coop-start) 0)")
+    standing(8, 1, 2)
+    time.sleep(1)
+    for me in (1, 2):
+        # the parked one is in whichever table was free
+        parked = [mine(k) for k in tables if "@P1" in ev(f'(format #t "@P~D~%" (if (and {mine(k)} (not (logtest? (-> {mine(k)} v-flags) (vehicle-flag coop-taken)))) 1 0))')]
+        check(f"garage: one turtle waits for player {me}", len(parked) == 1, parked)
+        if not parked:
+            return
+        beside_car(me, -4, 0.5, 0, parked[0])
+        time.sleep(0.7)
+        press(pads[me - 1], "triangle")
+        time.sleep(2.5)
+        hold(pads[me - 1], "cross", 1.3 if me == 1 else 0.6)
+        time.sleep(1.5)
+    now = [car_of(1, mine(tables[0])), car_of(2, mine(tables[1]))]
+    check("garage: each has their own turtle, player 1's is the one missions ask for", now == ["driver"] * 2, now)
+    ev("(begin (set! (-> *game-info* vehicles) (game-vehicles)) 0)")
+
+
+def test_garage(pads):
+    """Two of the same car."""
+    garage(pads)
+    h = t.huds()
+    check("garage: health and turbo of their own car in both halves", all(len([k for k in h[p] if "vehicle" in k]) == 2 for p in (1, 2)), h)
+
+
+def test_cars(pads):
+    """The desert: each in their own car, then together with player 1 as the driver, then player 2; the passenger has the gun."""
+    own_cars(pads, "desert-start", ("v-turtle", "v-turtle"))
+    for me in (1, 2):
+        together(pads, "desert-start", "v-scorpion", me, 3)
+
+
+def test_cars_city(pads):
+    """The same in the city."""
+    own_cars(pads, "ctyslumb-start", ("h-car-b", "h-bike-a"))
+    together(pads, "ctyslumb-start", "h-car-a", 1, 3)
+    together(pads, "ctyslumb-start", "h-car-c", 2, 3)
+
+
+def test_cars_off(pads):
+    """Co-op ends while player 1 is player 2's passenger."""
+    in_cars("ctyslumb-start", "h-car-b")
+    ride(2)
+    time.sleep(2)
+    ride(1)
+    now = aboard(4, ["passenger", "driver"])
+    ev("(begin (coop-stop) 0)")
+    after = aboard(5, ["target-stance", "gone"])
+    check("co-op off: the passenger stands on the street", now == ["passenger", "driver"] and after == ["target-stance", "gone"], (now, after))
+    a = state()
+    pads[0].stick("l", 0.0, 1.0)
+    time.sleep(1)
+    pads[0].neutral()
+    check("co-op off: player 1 walks on", dist(a, state(), 1) > 1)
+
+
+def wreck(how):
+    """What happens to car 0: it takes too many hits, or lies in the water"""
+    car = CAR.format(0)
+    ev({"explodes": f"(begin (set! (-> {car} hit-points) -0.2) 0)",
+        "sinks": f"(begin (go-process {car} (method-of-object (the-as wvehicle {car}) sink)) 0)",
+        "turns over": f"(begin (quaternion-rotate-local-z! (-> {car} rbody rot) (-> {car} rbody rot) (degrees 180)) (+! (-> {car} rbody position y) (meters 2)) 0)"}[how])
+
+
+def test_car_deaths(pads):
+    """Deaths in a car leave the world alone. The passenger comes back into the seat, the driver beside the passenger."""
+    for place, kind in (("desert-start", "v-snake"), ("ctyslumb-start", "h-car-a")):
+        for dead in (2, 1):
+            in_cars(place, kind)
+            ride(1)
+            time.sleep(2)
+            ride(2)
+            aboard(4, ["driver", "passenger"])
+            n = int(settings()[5])
+            kill(dead, "generic")
+            time.sleep(1.2)
+            stopped = settings()[3]
+            if dead == 2:
+                now = aboard(8, ["driver", "passenger"])
+                check(f"{kind}: the passenger dies and comes back into the seat", now == ["driver", "passenger"], now)
+            else:
+                beside_each_other(f"{kind}: the driver dies")
+            after = settings()
+            check(f"{kind}: the world doesn't stop, nothing is reset", stopped == "0" and after[3] == "0" and int(after[5]) - n in (0, 1), (n, stopped, after))
+
+
+def beside_each_other(what, near=None):
+    s = standing(14, 1, 2)
+    gap = dist({1: s[1]}, {1: s[2]}, 1) if len(s) == 2 else -1
+    check(f"{what}: both stand beside each other", [v[0] for v in s.values()] == ["target-stance"] * 2 and 0.5 < gap < 8, (f"{gap:.1f} m", s))
+    if near:
+        far = dist({1: near[1]}, {1: s[1]}, 1)
+        check(f"{what}: where it was, not at the checkpoint", far < 40, f"({far:.1f} m)")
+    return s
+
+
+def test_wrecks(pads):
+    """The car explodes, sinks or turns over with both in it: both come back there."""
+    for how in ("explodes", "sinks", "turns over"):
+        in_cars("desert-start", "v-snake")
+        ride(1)
+        time.sleep(2)
+        ride(2)
+        aboard(4, ["driver", "passenger"])
+        hold(pads[0], "cross", 3)  # away from the checkpoint
+        time.sleep(1.5)
+        a, n = state(), settings()
+        wreck(how)
+        if how == "turns over":
+            time.sleep(8)
+            now = aboard(1, ["driver", "passenger"])
+            check("turns over: rights itself, both still in it", now == ["driver", "passenger"], now)
+            continue
+        time.sleep(2)
+        s = beside_each_other(how, a)
+        check(f"{how}: nobody is left in the car, nothing is reset", settings()[:5] == NORMAL and aboard(0, []) == ["target-stance"] * 2, (n, settings()))
+
+
+def test_cars_join(_pads):
+    """Co-op starts while player 1 drives: player 2 comes into the free seat, or stands beside a car with one seat."""
+    for kind, want in (("v-snake", "passenger"), ("v-turtle", "target-stance")):
+        go("desert-start")
+        no_cars()
+        park(kind, 0, *PARKING["desert-start"][0])
+        time.sleep(1.2)
+        ride(1)
+        time.sleep(2.5)
+        ev("(begin (coop-start) 0)")
+        now = aboard(8, ["driver", want])
+        time.sleep(1)
+        s = state()
+        check(f"{kind}: co-op starts, player 2 is there", now == ["driver", want] and apart(s) < 8, (now, f"{apart(s):.1f} m", s))
+        screen(f"join-{kind}")
+
+
+def test_cars_distance(pads):
+    """In the desert a driver may be 400 m away. Then player 2 comes back, and their car stops."""
+    in_cars("desert-start", "v-snake")
+    ride(2)
+    time.sleep(2)
+    car, far, near, end = CAR.format(0), 0, False, time.monotonic() + 25
+    pads[1].button("cross", True)
+    while time.monotonic() < end:
+        m = re.search(r"@D (\S+) (\S+)", ev(f'(format #t "@D ~f ~f~%" (-> {car} rbody matrix fvec x) (-> {car} rbody matrix fvec z))'))
+        off = (math.atan2(float(m[1]), float(m[2])) - math.radians(45) + math.pi) % (2 * math.pi) - math.pi  # open desert
+        pads[1].stick("l", max(-1, min(1, off * 1.5)), 0.0)
+        s = state()
+        near = far > 200 and apart(s) < 10
+        if near:
+            break
+        far = max(far, apart(s))
+        time.sleep(0.1)
+    pads[1].neutral()
+    pads[1].button("cross", False)
+    s = standing(5, 1, 2)
+    check("player 2 drives away and comes back", near and 340 < far < 420 and 0.5 < apart(s) < 3, f"(farthest {far:.0f} m, then {apart(s):.1f} m)")
+    speed = None
+    for _ in range(12):
+        time.sleep(0.5)
+        m = re.search(r"@V (\S+) (\S+)", ev(f'(if {car} (format #t "@V ~A ~f~%" (-> {car} state name) (* 0.00024414 (vector-length (-> {car} root transv)))) (format #t "@V gone 0.0~%"))'))
+        speed = (m[1], float(m[2]))
+        if speed[1] < 0.5:
+            break
+    check("their car has stopped, without a driver", speed[0] != "player-control" and speed[1] < 0.5, speed)
+
+
+def test_cars_touch(pads):
+    """A car nobody drives hurts the player under it, not the other one; bumping into the partner does not kill."""
+    health = lambda: [float(v) for v in re.findall(r"@H (\S+)", ev('(dotimes (i 2) (format #t "@H ~f~%" (-> (coop-player-target i) fact health)))'))]  # noqa: E731
+    in_cars("desert-start", "v-snake")
+    before = health()
+    for _ in range(3):  # run into it
+        beside_car(2, 4, 0.5, 0)
+        ev(f"""(let ((v (new 'stack 'vector)) (c (-> (coop-player-target 1) control))) (vector-! v (-> {CAR.format(0)} root trans) (-> c trans)) (set! (-> v y) 0.0)
+          (vector-normalize! v (meters 12)) (vector-copy! (-> c transv) v) 0)""")
+        time.sleep(0.6)
+    check("player 2 runs into a parked car: no harm", health() == before, (before, health()))
+    under = lambda: re.search(r"@U (\d)", ev(f'(format #t "@U ~D~%" (if (= (coop-player-under {CAR.format(0)}) (coop-player-target 1)) 2 1))'))[1]  # noqa: E731
+    who = []
+    for me in (2, 1):
+        beside_car(me, 0, 1.5, 0)
+        beside_car(3 - me, 9, 0.5, 0)
+        who.append(under())
+    check("the crush of a car goes to the player under it", who == ["2", "1"], who)
+    time.sleep(1)
+    in_cars("desert-start", "v-snake")
+    ride(1)
+    time.sleep(2)
+    beside_car(2, 0, 0.5, 6)
+    time.sleep(0.3)
+    a = health()
+    hold(pads[0], "cross", 0.35)
+    time.sleep(0.8)
+    s, b = state(), health()
+    check("player 1 bumps into player 2 while setting off: player 2 lives", len(b) == 2 and b[1] > 0 and "death" not in s[2][0], (a, b, s[2][0]))
+
+
+def test_turrets(pads):
+    """Each player on a turret of the forest, with their own pad. The turrets belong to a mission: they are made here."""
+    tur = '(the-as target-turret (process-by-name "for-turret-{}" *active-pool*))'.format
+    mine = {1: tur(1), 2: tur(3)}
+    both("foresta-start")
+    ev("""(begin (process-spawn-function process (lambda () (set-setting! 'borrow '((foresta 0 lformach display)) 0.0 0)
+      (suspend-for (seconds 40)) (none)) :name "coop-borrow") 0)""")
+    wait("the turrets' level", "(format #t \"@~A~%\" (level-status? *level* 'lformach #f))", "@active", 25)
+    ev("""(begin (dotimes (i 2) (let ((e (entity-by-name (if (= i 0) "for-turret-1" "for-turret-3")))) (if e (entity-birth-no-kill e)))) 0)""")
+    time.sleep(1)
+    turn = lambda: [float(v) for v in re.findall(r"@Y (\S+)", ev("(begin " + " ".join(f'(format #t "@Y ~f~%" (* 0.0054931640625 (-> {mine[p]} roty)))' for p in (1, 2)) + " 0)"))]  # noqa: E731
+    try:
+        for me in (2, 1):  # they need not be near each other: player 1 is moved last, at once
+            ev(f"""(let ((t {mine[me]}) (o (new 'stack 'vector))) (set-vector! o 0.0 (meters 1) (meters -3.5) 1.0)
+              (vector-orient-by-quat! o o (-> t root quat)) (vector+! o o (-> t root trans)) (move-to-point! (-> (coop-player-target {me - 1}) control) o) 0)""")
+        time.sleep(0.8)
+        for me in (1, 2):
+            press(pads[me - 1], "triangle")
+        time.sleep(3)
+        s = state()
+        check("both sit on a turret", all("turret" in s[p][0] for p in (1, 2)), s)
+        screen("turrets")
+        for me in (1, 2):
+            a = turn()
+            pads[me - 1].stick("l", 1.0, 0.0)
+            time.sleep(0.8)
+            pads[me - 1].neutral()
+            time.sleep(1.5)  # it turns on for a moment
+            b = turn()
+            moved = [abs(x - y) for x, y in zip(a, b)]
+            check(f"pad {me} turns only player {me}'s turret", moved[me - 1] > 5 and moved[2 - me] < 0.5, moved)
+        for me in (1, 2):
+            press(pads[me - 1], "triangle")
+        s = standing(5, 1, 2)
+        check("both get off again", all(s[p][0] == "target-stance" for p in (1, 2)), s)
+    finally:
+        ev('(begin (let ((p (process-by-name "coop-borrow" *active-pool*))) (if p (deactivate p))) 0)')
 
 
 TESTS = {k[5:]: v for k, v in globals().items() if k.startswith("test_")}
