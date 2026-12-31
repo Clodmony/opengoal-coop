@@ -685,7 +685,7 @@
     (else
       (case arg2
         (('event-step)
-         (cpad-set-buzz! (-> *cpad-list* cpads 0) 1 127 (seconds 0.07))
+         (cpad-set-buzz! (coop-player-cpad) 1 127 (seconds 0.07)) ;; og:preserve-this coop
          )
         (('end-mode)
          (case (-> arg3 param 0)
@@ -723,7 +723,7 @@
                   (the-as basic #f)
                   (static-sound-name "flut-punch-hit")
                   )
-                (cpad-set-buzz! (-> *cpad-list* cpads 0) 1 255 (seconds 0.2))
+                (cpad-set-buzz! (coop-player-cpad) 1 255 (seconds 0.2)) ;; og:preserve-this coop
                 (let* ((v1-24 (-> self game))
                        (a0-27 (+ (-> v1-24 attack-id) 1))
                        )
@@ -1924,7 +1924,7 @@
     (ja-channel-push! 1 (seconds 0.05))
     (ja-no-eval :group! jakb-flut-double-jump-ja :num! (seek!) :frame-num 0.0)
     (until (ja-done? 0)
-      (cpad-set-buzz! (-> *cpad-list* cpads 0) 0 3 (seconds 0.1))
+      (cpad-set-buzz! (coop-player-cpad) 0 3 (seconds 0.1)) ;; og:preserve-this coop
       (suspend)
       (ja :num! (seek!))
       )
@@ -1972,8 +1972,8 @@
   :enter (behavior ()
     (target-land-effect)
     (when (< 40960.0 (-> self control ground-impact-vel))
-      (cpad-set-buzz! (-> *cpad-list* cpads 0) 0 255 (seconds 0.1))
-      (cpad-set-buzz! (-> *cpad-list* cpads 0) 1 178 (seconds 0.2))
+      (cpad-set-buzz! (coop-player-cpad) 0 255 (seconds 0.1)) ;; og:preserve-this coop
+      (cpad-set-buzz! (coop-player-cpad) 1 178 (seconds 0.2)) ;; og:preserve-this coop
       )
     (set! (-> self control last-running-attack-end-time) 0)
     (set! (-> self control last-attack-end-time) 0)
@@ -2131,8 +2131,8 @@
       )
     )
   :code (behavior ()
-    (cpad-set-buzz! (-> *cpad-list* cpads 0) 1 127 (seconds 0.2))
-    (cpad-set-buzz! (-> *cpad-list* cpads 0) 0 3 (seconds 0.4))
+    (cpad-set-buzz! (coop-player-cpad) 1 127 (seconds 0.2)) ;; og:preserve-this coop
+    (cpad-set-buzz! (coop-player-cpad) 0 3 (seconds 0.4)) ;; og:preserve-this coop
     (ja-channel-push! 1 (seconds 0.02))
     (ja :group! jakb-flut-running-attack-ja :num! min)
     (set! (-> self control dynam gravity-max) 368640.0)
@@ -2344,7 +2344,7 @@
   :event target-flut-standard-event-handler
   :enter (behavior ()
     (target-land-effect)
-    (cpad-set-buzz! (-> *cpad-list* cpads 0) 1 255 (seconds 0.4))
+    (cpad-set-buzz! (coop-player-cpad) 1 255 (seconds 0.4)) ;; og:preserve-this coop
     (set! (-> self control last-running-attack-end-time) 0)
     (set! (-> self control last-attack-end-time) 0)
     (set! (-> self control mod-surface) *flut-air-attack-mods*)
@@ -2574,7 +2574,7 @@
           )
         (case arg0
           (('shove)
-           (cpad-set-buzz! (-> *cpad-list* cpads 0) 1 255 (seconds 0.2))
+           (cpad-set-buzz! (coop-player-cpad) 1 255 (seconds 0.2)) ;; og:preserve-this coop
            (let ((v1-6 s5-0))
              (set! (-> v1-6 shove-back) (-> *TARGET-bank* smack-surface-dist))
              (set! (-> v1-6 shove-up) (-> *TARGET-bank* smack-surface-height))

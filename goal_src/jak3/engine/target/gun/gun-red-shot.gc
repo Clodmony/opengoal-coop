@@ -121,7 +121,7 @@
   (let ((t9-2 (method-of-type projectile-bounce init-proj-settings!)))
     (t9-2 this)
     )
-  (cpad-set-buzz! (-> *cpad-list* cpads 0) 1 204 (seconds 0.2))
+  (cpad-set-buzz! (coop-player-cpad) 1 204 (seconds 0.2)) ;; og:preserve-this coop
   (sound-play "red3-fire")
   (let* ((v1-6 *game-info*)
          (a0-9 (+ (-> v1-6 attack-id) 1))
@@ -763,7 +763,7 @@
     (set! (-> *part-id-table* 372 init-specs 2 initial-valuef) (lerp 3276.8 8192.0 (-> self strength)))
     (set! (-> *part-id-table* 373 init-specs 2 initial-valuef) (lerp 8192.0 14336.0 (-> self strength)))
     (if (and (time-elapsed? (-> self state-time) (seconds 0.1))
-             (or (not (cpad-hold? 0 r1))
+             (or (not (cpad-hold? (coop-pad) r1)) ;; og:preserve-this coop
                  (and *target*
                       (focus-test? *target* dead grabbed under-water pole flut board mech dark carry indax teleporting)
                       )
@@ -1305,7 +1305,7 @@
     (let ((f30-0 (lerp 0.3 0.8 (-> self strength)))
           (a3-0 (the int (* 300.0 (lerp 0.1 0.4 (-> self strength)))))
           )
-      (cpad-set-buzz! (-> *cpad-list* cpads 0) 1 (the int (* 255.0 f30-0)) (the-as time-frame a3-0))
+      (cpad-set-buzz! (coop-player-cpad) 1 (the int (* 255.0 f30-0)) (the-as time-frame a3-0)) ;; og:preserve-this coop
       )
     (sound-play "red2-shot")
     (set-time! (-> self state-time))
@@ -1786,7 +1786,7 @@
              (f30-0 (/ f0-2 (meters 150)))
              )
         (cpad-set-buzz!
-          (-> *cpad-list* cpads 0)
+          (coop-player-cpad) ;; og:preserve-this coop
           1
           (the int (* 255.0 (lerp-scale-clamp 1.0 0.3 f30-0 0.1 0.8)))
           (the-as time-frame (the int (* 300.0 (lerp 0.3 0.1 f30-0))))
@@ -2315,7 +2315,7 @@
   (logior! (-> self mask) (process-mask projectile))
   (logclear! (-> self mask) (process-mask enemy))
   (setup-probes self)
-  (cpad-set-buzz! (-> *cpad-list* cpads 0) 1 204 (seconds 0.1))
+  (cpad-set-buzz! (coop-player-cpad) 1 204 (seconds 0.1)) ;; og:preserve-this coop
   (let ((v1-39 (cond
                  ((logtest? (-> group-gun-red-shot-fired flags) (sp-group-flag sp13))
                   (vector-copy! (-> *launch-matrix* trans) (-> self start-pos))

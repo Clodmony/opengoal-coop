@@ -937,7 +937,7 @@
        )
       ((begin
          (target-timed-invulnerable (-> arg0 invinc-time) self 1)
-         (cpad-set-buzz! (-> *cpad-list* cpads 0) 0 255 (seconds 0.5))
+         (cpad-set-buzz! (coop-player-cpad) 0 255 (seconds 0.5)) ;; og:preserve-this coop
          (focus-test? self indax)
          )
        (let* ((v1-38 (rand-vu-int-count 4))
@@ -1990,6 +1990,7 @@
       )
     )
   (set! (-> self control transv quad) (the-as uint128 0))
+  (if (nonzero? *coop-player*) (deactivate self)) ;; og:preserve-this coop: player 2 is gone for now, nothing is reset
   (initialize! (-> self game) 'life (the-as game-save #f) (the-as string #f) (-> self death-resetter))
   (set-time! (-> self state-time))
   (sleep-code)

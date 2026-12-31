@@ -2638,7 +2638,7 @@
         (part-tracker-spawn part-tracker :to self :group group-lightjak-freeze-burst)
         )
       )
-    (cpad-set-buzz! (-> *cpad-list* cpads 0) 1 255 (seconds 0.5))
+    (cpad-set-buzz! (coop-player-cpad) 1 255 (seconds 0.5)) ;; og:preserve-this coop
     (activate! *camera-smush-control* 819.2 15 75 1.0 0.9 (-> *display* camera-clock))
     (set! (-> self lightjak freeze-control) (ppointer->handle (process-spawn
                                                                 freeze-control

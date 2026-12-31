@@ -170,7 +170,7 @@
       jakb-stance-loop-ja
       (the-as
         (function process-drawable symbol)
-        (lambda :behavior target () (!= (-> *cpad-list* cpads 0 stick0-speed) 0.0))
+        (lambda :behavior target () (!= (-> (coop-player-cpad) stick0-speed) 0.0)) ;; og:preserve-this coop
         )
       (spooler-flags)
       )
@@ -1334,7 +1334,7 @@
        (go target-death 'target-hit-ground-hard)
        )
       (else
-        (cpad-set-buzz! (-> *cpad-list* cpads 0) 1 255 (seconds 0.1))
+        (cpad-set-buzz! (coop-player-cpad) 1 255 (seconds 0.1)) ;; og:preserve-this coop
         (ja-channel-push! 1 1)
         (ja :group! jakb-painful-land-ja :num! min)
         (until (and (ja-done? 0) (= (-> self skel root-channel 0) (-> self skel channel)))

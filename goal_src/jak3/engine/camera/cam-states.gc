@@ -515,7 +515,7 @@
                 )
             (when (not (logtest? (-> *camera* settings master-options) (cam-master-options IGNORE_ANALOG)))
               (let ((f30-0 (analog-input-horizontal-first ;; og:preserve-this
-                             (the-as int (+ (-> *cpad-list* cpads 0 rightx) -256 (-> *cpad-list* cpads 0 leftx)))
+                             (the-as int (+ (-> (coop-player-cpad) rightx) -256 (-> (coop-player-cpad) leftx))) ;; og:preserve-this coop
                              0.0
                              48.0
                              110.0
@@ -523,7 +523,7 @@
                              )
                            )
                     (f0-0 (analog-input-vertical-first ;; og:preserve-this
-                            (the-as int (+ (-> *cpad-list* cpads 0 righty) -256 (-> *cpad-list* cpads 0 lefty)))
+                            (the-as int (+ (-> (coop-player-cpad) righty) -256 (-> (coop-player-cpad) lefty))) ;; og:preserve-this coop
                             0.0
                             48.0
                             110.0
@@ -950,10 +950,10 @@
     (when (not (logtest? (-> *camera* settings master-options) (cam-master-options IGNORE_ANALOG)))
       ;; og:preserve-this
       (let ((f24-0
-              (analog-input-horizontal-third (the-as int (-> *cpad-list* cpads 0 rightx)) 128.0 32.0 110.0 (* 8192.0 (seconds-per-frame)))
+              (analog-input-horizontal-third (the-as int (-> (coop-player-cpad) rightx)) 128.0 32.0 110.0 (* 8192.0 (seconds-per-frame))) ;; og:preserve-this coop
               )
             (f1-2
-              (analog-input-vertical-third (the-as int (-> *cpad-list* cpads 0 righty)) 128.0 32.0 110.0 (* 8192.0 (seconds-per-frame)))
+              (analog-input-vertical-third (the-as int (-> (coop-player-cpad) righty)) 128.0 32.0 110.0 (* 8192.0 (seconds-per-frame))) ;; og:preserve-this coop
               )
             (s2-0 (new-stack-matrix0))
             )
@@ -2390,7 +2390,7 @@
     (set! (-> self string-max-val z) (-> self view-off z))
     (return (the-as float #f))
     )
-  (let ((f28-0 (cam-dist-analog-input (the-as int (-> *cpad-list* cpads 0 righty)) 0.05))
+  (let ((f28-0 (cam-dist-analog-input (the-as int (-> (coop-player-cpad) righty)) 0.05)) ;; og:preserve-this coop
         (f0-22 (/ (- (vector-length (-> self view-flat)) (-> self string-min-val z))
                   (- (-> self string-max-val z) (-> self string-min-val z))
                   )
@@ -2412,10 +2412,10 @@
         (set! f28-0 0.05)
         )
     (when (logtest? (cam-slave-options-u32 GUN_CAM) (-> self options))
-      (if (and (or (< (-> *cpad-list* cpads 0 rightx) (the-as uint 64))
-                   (< (the-as uint 192) (-> *cpad-list* cpads 0 rightx))
+      (if (and (or (< (-> (coop-player-cpad) rightx) (the-as uint 64)) ;; og:preserve-this coop
+                   (< (the-as uint 192) (-> (coop-player-cpad) rightx)) ;; og:preserve-this coop
                    )
-               (let ((v1-62 (abs (the-as int (+ (-> *cpad-list* cpads 0 righty) -128)))))
+               (let ((v1-62 (abs (the-as int (+ (-> (coop-player-cpad) righty) -128))))) ;; og:preserve-this coop
                  (< (the-as uint v1-62) (the-as uint 64))
                  )
                )
@@ -2542,7 +2542,7 @@
   (when (not (logtest? (-> *camera* settings master-options) (cam-master-options IGNORE_ANALOG)))
     ;; og:preserve-this
     (let ((f30-2 (analog-input-horizontal-third
-                   (the-as int (-> *cpad-list* cpads 0 rightx))
+                   (the-as int (-> (coop-player-cpad) rightx)) ;; og:preserve-this coop
                    128.0
                    32.0
                    110.0
@@ -2585,10 +2585,10 @@
                 (logtest? (-> *camera* settings master-options) (cam-master-options USE_L1_R1))
                 )
         (when (logtest? (-> *camera* settings master-options) (cam-master-options READ_BUTTONS))
-          (if (cpad-hold? (-> *CAMERA-bank* joypad) r1)
+          (if (cpad-hold? (coop-pad) r1) ;; og:preserve-this coop
               (+! f30-2 (+ (* 10922.667 (seconds-per-frame))
                            (analog-input
-                             (the-as int (-> *cpad-list* cpads (-> *CAMERA-bank* joypad) abutton (abutton-idx r1))) ;; og:preserve-this abutton indexing
+                             (the-as int (-> *cpad-list* cpads (coop-pad) abutton (abutton-idx r1))) ;; og:preserve-this abutton indexing, coop
                              0.0
                              32.0
                              230.0
@@ -2599,10 +2599,10 @@
               )
           )
         (when (logtest? (-> *camera* settings master-options) (cam-master-options READ_BUTTONS))
-          (if (cpad-hold? (-> *CAMERA-bank* joypad) l1)
+          (if (cpad-hold? (coop-pad) l1) ;; og:preserve-this coop
               (set! f30-2 (- f30-2 (+ (* 10922.667 (seconds-per-frame))
                                       (analog-input
-                                        (the-as int (-> *cpad-list* cpads (-> *CAMERA-bank* joypad) abutton (abutton-idx l1))) ;; og:preserve-this abutton indexing
+                                        (the-as int (-> *cpad-list* cpads (coop-pad) abutton (abutton-idx l1))) ;; og:preserve-this abutton indexing, coop
                                         0.0
                                         32.0
                                         230.0
@@ -3502,7 +3502,7 @@
     (when (not (paused?))
       (when (not (logtest? (-> *camera* settings master-options) (cam-master-options IGNORE_ANALOG)))
         ;; og:preserve-this
-        (let ((f0-0 (analog-input-vertical-third (the-as int (-> *cpad-list* cpads 0 righty)) 128.0 32.0 110.0 0.05)))
+        (let ((f0-0 (analog-input-vertical-third (the-as int (-> (coop-player-cpad) righty)) 128.0 32.0 110.0 0.05))) ;; og:preserve-this coop
           (cond
             ((< (* 0.05 (- 1.0 (-> self view-off-param))) f0-0)
              (+! (-> self view-off-param) (* 0.05 (- 1.0 (-> self view-off-param))))
@@ -3525,7 +3525,7 @@
       (when (not (logtest? (-> *camera* settings master-options) (cam-master-options IGNORE_ANALOG)))
         ;; og:preserve-this
         (let ((f0-16
-                (analog-input-horizontal-third (the-as int (-> *cpad-list* cpads 0 rightx)) 128.0 32.0 110.0 (* 21845.334 (seconds-per-frame)))
+                (analog-input-horizontal-third (the-as int (-> (coop-player-cpad) rightx)) 128.0 32.0 110.0 (* 21845.334 (seconds-per-frame))) ;; og:preserve-this coop
                 )
               (gp-0 (new-stack-matrix0))
               (s3-0 (new-stack-vector0))

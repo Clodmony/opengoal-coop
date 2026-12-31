@@ -1858,6 +1858,7 @@
       )
     (set! (-> *texture-pool* common-page-mask) (-> s5-0 common-page))
     (set! (-> *cpad-list* cpads 0 buzz) (-> s5-0 vibration))
+    (set! (-> *cpad-list* cpads 1 buzz) (and (coop-active?) (-> s5-0 vibration))) ;; og:preserve-this coop
     (let ((v1-202 *ocean*))
       (case (-> s5-0 ocean-off)
         ((#t)

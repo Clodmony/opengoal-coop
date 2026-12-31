@@ -2105,7 +2105,7 @@
        )
       (else
         (target-land-effect)
-        (cpad-set-buzz! (-> *cpad-list* cpads 0) 1 255 (seconds 0.3))
+        (cpad-set-buzz! (coop-player-cpad) 1 255 (seconds 0.3)) ;; og:preserve-this coop
         )
       )
     (set! (-> self control last-running-attack-end-time) 0)

@@ -1122,11 +1122,11 @@
   )
 
 (defmethod do-vibration ((this gun-dark-3-nuke))
-  (buzz-stop! 0)
+  (buzz-stop! (coop-pad)) ;; og:preserve-this coop
   (let* ((f1-2 (* 0.00055555557 (the float (- (current-time) (-> this state-time)))))
          (f0-2 (fmax 0.0 (fmin 1.0 f1-2)))
          )
-    (cpad-set-buzz! (-> *cpad-list* cpads 0) 1 (the int (* 255.0 (- 1.0 f0-2))) (seconds 1))
+    (cpad-set-buzz! (coop-player-cpad) 1 (the int (* 255.0 (- 1.0 f0-2))) (seconds 1)) ;; og:preserve-this coop
     )
   (none)
   )
@@ -1504,7 +1504,7 @@
          (adjust-player-ammo 1.0 (pickup-type ammo-dark))
          (go-virtual dissipate)
          )
-        ((or (not (time-elapsed? (-> self state-time) (seconds 0.3))) (cpad-hold? 0 r1))
+        ((or (not (time-elapsed? (-> self state-time) (seconds 0.3))) (cpad-hold? (coop-pad) r1)) ;; og:preserve-this coop
          (set! (-> self size-t) (fmin 1.0 (* 0.016666668 (the float (- (current-time) (-> self state-time))))))
          (let ((t9-2 vector<-cspace!)
                (a0-14 (-> self root trans))
@@ -1852,7 +1852,7 @@
 (defstate impact (gun-dark-shot)
   :virtual #t
   :enter (behavior ()
-    (cpad-set-buzz! (-> *cpad-list* cpads 0) 1 153 (seconds 0.2))
+    (cpad-set-buzz! (coop-player-cpad) 1 153 (seconds 0.2)) ;; og:preserve-this coop
     (let ((t9-1 (-> (method-of-type projectile impact) enter)))
       (if t9-1
           (t9-1)
@@ -3259,7 +3259,7 @@
         (set! (-> self root trans y) (-> s4-0 best-other-tri intersect y))
         )
     )
-  (cpad-set-buzz! (-> *cpad-list* cpads 0) 1 153 (seconds 0.2))
+  (cpad-set-buzz! (coop-player-cpad) 1 153 (seconds 0.2)) ;; og:preserve-this coop
   (let ((s4-1 quaternion-look-at!)
         (s3-0 (-> self root quat))
         (a0-12 (new 'stack-no-clear 'vector))

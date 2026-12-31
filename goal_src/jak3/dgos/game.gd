@@ -35,6 +35,7 @@
   "pckernel-impl.o" ;; added
   "pc-debug-common.o" ;; added
   "pad.o"
+  "splitscreen-h.o" ;; added (coop)
   "gs.o"
   "display-h.o"
   "geometry.o"
@@ -350,6 +351,7 @@
   "menu.o"
   "popup-menu.o" ;; added
   "speedruns.o" ;; added
+  "splitscreen.o" ;; added (coop)
   "drawable.o"
   "drawable-group.o"
   "drawable-inline-array.o"

@@ -783,7 +783,7 @@
         (set! s2-0 (new 'process 'draw-control proc (the-as symbol sv-16)))
         (let ((v1-35 s2-0))
           (set! (-> v1-35 status) (draw-control-status uninited))
-          (set! (-> v1-35 art-group) s1-0)
+          (set! (-> v1-35 art-group) (if (coop-active?) (coop-own-art proc s1-0) s1-0)) ;; og:preserve-this coop
           (set! (-> v1-35 jgeo) (the-as art-joint-geo sv-16))
           (set! (-> v1-35 force-lod) -1)
           (set! (-> v1-35 cur-lod) -1)
