@@ -81,7 +81,7 @@ row (56-67). Tools README's campaign list names them all.
 
 ## Open pull requests
 
-- `coop/p2-camera-below-sea`: player 2's camera started 40 m overhead below sea level (Lost Precursor City), and the docs of
+- None open. #269 (`coop/p2-camera-below-sea`, merged 2026-12-31): player 2's camera started 40 m overhead below sea level (Lost Precursor City), and the docs of
   three new autopilot walks (#180). **Changes game code** (two lines in `splitscreen.gc`): not in the v0.2.0 beta nor in a package yet.
 - #245 (`coop/controller-fixes`, merged 2026-12-30): the shared pad fixes of Jak 2's #241 (two pads of one model each get a port; pads replugged with
   co-op off keep their player). **Changes C++**: `tip/` and the package have the new binaries. New scenario `pad-same-model`
