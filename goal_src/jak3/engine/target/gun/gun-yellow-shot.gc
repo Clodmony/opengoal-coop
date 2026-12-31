@@ -1220,7 +1220,7 @@
   )
 
 (defun gun-yellow-shot-move ((arg0 gun-yellow-shot))
-  (projectile-move-fill-line-sphere arg0)
+  (if (coop-active?) (coop-move-shot arg0) (projectile-move-fill-line-sphere arg0)) ;; og:preserve-this coop
   (let ((s5-0 (-> arg0 root)))
     (let ((s4-0 (new 'stack-no-clear 'vector)))
       (vector-! s4-0 (-> arg0 tail-pos) (-> s5-0 trans))
@@ -1467,7 +1467,7 @@
   )
 
 (defun gun-yellow-shot-2-move ((arg0 gun-yellow-shot-2))
-  (projectile-move-fill-line-sphere arg0)
+  (if (coop-active?) (coop-move-shot arg0) (projectile-move-fill-line-sphere arg0)) ;; og:preserve-this coop
   (let ((s5-0 (-> arg0 root)))
     (let ((s4-0 (new 'stack-no-clear 'vector)))
       (vector-! s4-0 (-> arg0 tail-pos) (-> s5-0 trans))

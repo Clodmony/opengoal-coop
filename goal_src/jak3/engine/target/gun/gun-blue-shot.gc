@@ -298,7 +298,7 @@
          )
         )
       )
-    (projectile-move-fill-line-sphere arg0)
+    (if (coop-active?) (coop-move-shot arg0) (projectile-move-fill-line-sphere arg0)) ;; og:preserve-this coop
     (none)
     )
   )
@@ -1842,8 +1842,8 @@
                         )
                       )
                     )
-                  (when (not s2-0)
-                    )
+                  ;; og:preserve-this coop: lightning need not spawn a projectile in an empty room.
+                  (if (coop-active?) (coop-shot-hit? this s1-1 s0-0 (meters 0.21)))
                   (vector-copy! (-> *lightning-pts-cache* s5-3) s3-0)
                   (+! (-> sv-632 lightning-info num-pts) 1)
                   (let ((s3-1 fire-projectile-if-necessary)
@@ -2395,7 +2395,7 @@
   )
 
 (defun gun-blue-shot-move ((arg0 gun-blue-shot))
-  (projectile-move-fill-line-sphere arg0)
+  (if (coop-active?) (coop-move-shot arg0) (projectile-move-fill-line-sphere arg0)) ;; og:preserve-this coop
   (when (logtest? (-> arg0 root status) (collide-status touch-actor))
     )
   (if (logtest? (-> arg0 root status) (collide-status touch-surface))

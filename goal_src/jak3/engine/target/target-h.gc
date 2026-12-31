@@ -5,6 +5,13 @@
 ;; name in dgo: target-h
 ;; dgos: GAME
 
+;; og:preserve-this coop: implemented in splitscreen.gc
+(define-extern coop-contact-update (function target symbol))
+(define-extern coop-shot-spec (function process target))
+(define-extern coop-move-shot (function projectile none))
+(define-extern coop-shot-hit? (function process vector vector float symbol))
+(define-extern coop-blast-partner (function process vector float none))
+
 ;; +++target-flags
 (defenum target-flags
   :type uint32

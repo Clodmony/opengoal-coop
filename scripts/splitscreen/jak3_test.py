@@ -63,6 +63,11 @@ def both(place):
     return standing(8, 1, 2)
 
 
+def friendly_fire(on):
+    """Off in tests about one player's own moves: the two start next to each other."""
+    ev(f"(begin (set! (-> *pc-settings* coop-friendly-fire?) {on}) 0)")
+
+
 def arm():
     """All weapons, the hoverboard, Dark and Light Jak and full ammo. Counts from the next `go` on."""
     ev("""(let ((all (game-feature gun gun-red-1 gun-yellow-1 gun-blue-1 gun-dark-1 board sidekick darkjak lightjak lightjak-swoop)))
@@ -136,34 +141,38 @@ def test_pads(pads):
 
 def test_moves(pads):
     """Each player jumps, punches, shoots and rides the hoverboard with their own pad, the other does nothing."""
-    arm()
-    both("waspala-start")
-    for i, pad in enumerate(pads):
-        me, other = i + 1, 2 - i
-        for button, want in (("cross", "target-jump"), ("square", "target-running-attack"), ("circle", "target-attack")):
+    friendly_fire("#f")
+    try:
+        arm()
+        both("waspala-start")
+        for i, pad in enumerate(pads):
+            me, other = i + 1, 2 - i
+            for button, want in (("cross", "target-jump"), ("square", "target-running-attack"), ("circle", "target-attack")):
+                standing(5, 1, 2)
+                seen = during(lambda: press(pad, button), 1.2)
+                check(f"pad {me}, {button}: only player {me} does {want}", want in seen[me] and seen[other] == ["target-stance"], seen)
             standing(5, 1, 2)
-            seen = during(lambda: press(pad, button), 1.2)
-            check(f"pad {me}, {button}: only player {me} does {want}", want in seen[me] and seen[other] == ["target-stance"], seen)
-        standing(5, 1, 2)
-        ammo = [own("gun-ammo 0", p) for p in (me, other)]
-        rumble = '(format #t "@B ~D ~D~%" (-> *cpad-list* cpads 0 buzz-time 1) (-> *cpad-list* cpads 1 buzz-time 1))'
-        buzz = re.search(r"@B (-?\d+) (-?\d+)", ev(rumble)).groups()
-        for _ in range(4):  # the first press takes the gun out
-            press(pad, "r1")
-            time.sleep(0.5)
-        now = [own("gun-ammo 0", p) for p in (me, other)]
-        buzz2 = re.search(r"@B (-?\d+) (-?\d+)", ev(rumble)).groups()
-        check(f"pad {me}, r1: only player {me} shoots", now[0] < ammo[0] and now[1] == ammo[1], f"({ammo} -> {now})")
-        check(f"only pad {me} shakes", buzz[i] != buzz2[i] and buzz[1 - i] == buzz2[1 - i], f"({buzz} -> {buzz2})")
-        press(pad, "r2")
-        time.sleep(1.5)
-        # Jak's streamed animations: 0 normal, 1 hoverboard
-        anims = ev("(dotimes (i 2) (let ((p (coop-player-target i))) (format #t \"@E ~D ~D~%\" (-> p ext-anim) (-> p pending-ext-anim))))")
-        anims = re.findall(r"@E (-?\d+) (-?\d+)", anims)
-        check(f"pad {me}, r2: only player {me} rides the hoverboard, each has their own animations",
-              anims[i] == ("1", "1") and anims[1 - i] == ("0", "0"), f"({anims}, {state()[me][0]})")
-        press(pad, "r2")
-        time.sleep(1)
+            ammo = [own("gun-ammo 0", p) for p in (me, other)]
+            rumble = '(format #t "@B ~D ~D~%" (-> *cpad-list* cpads 0 buzz-time 1) (-> *cpad-list* cpads 1 buzz-time 1))'
+            buzz = re.search(r"@B (-?\d+) (-?\d+)", ev(rumble)).groups()
+            for _ in range(4):  # the first press takes the gun out
+                press(pad, "r1")
+                time.sleep(0.5)
+            now = [own("gun-ammo 0", p) for p in (me, other)]
+            buzz2 = re.search(r"@B (-?\d+) (-?\d+)", ev(rumble)).groups()
+            check(f"pad {me}, r1: only player {me} shoots", now[0] < ammo[0] and now[1] == ammo[1], f"({ammo} -> {now})")
+            check(f"only pad {me} shakes", buzz[i] != buzz2[i] and buzz[1 - i] == buzz2[1 - i], f"({buzz} -> {buzz2})")
+            press(pad, "r2")
+            time.sleep(1.5)
+            # Jak's streamed animations: 0 normal, 1 hoverboard
+            anims = ev("(dotimes (i 2) (let ((p (coop-player-target i))) (format #t \"@E ~D ~D~%\" (-> p ext-anim) (-> p pending-ext-anim))))")
+            anims = re.findall(r"@E (-?\d+) (-?\d+)", anims)
+            check(f"pad {me}, r2: only player {me} rides the hoverboard, each has their own animations",
+                  anims[i] == ("1", "1") and anims[1 - i] == ("0", "0"), f"({anims}, {state()[me][0]})")
+            press(pad, "r2")
+            time.sleep(1)
+    finally:
+        friendly_fire("#t")
 
 
 def usage():
@@ -208,43 +217,47 @@ def modes():
 
 def test_modes(pads):
     """The players are in different modes at once: each has the animations of their own mode, and keeps their own eco."""
-    arm()
-    for me, other in ((1, 2), (2, 1)):
-        both("desert-start")  # dry ground: neither mode works in water
-        for p, eco in ((1, "eco-pill-dark"), (1, "eco-pill-light"), (2, "eco-pill-dark"), (2, "eco-pill-light")):
-            ev(f"(let ((prev (coop-switch-context {p - 1}))) (set! (-> *game-info* {eco}) 100.0) (coop-switch-context prev) 0)")
-        press(pads[other - 1], "r2")
-        ev(f"(begin (send-event (coop-player-target {me - 1}) 'change-mode 'darkjak #f (darkjak-stage active)) 0)")
-        time.sleep(3)
-        got = modes()
-        press(pads[me - 1], "square")  # an attack costs eco
+    friendly_fire("#f")
+    try:
+        arm()
+        for me, other in ((1, 2), (2, 1)):
+            both("desert-start")  # dry ground: neither mode works in water
+            for p, eco in ((1, "eco-pill-dark"), (1, "eco-pill-light"), (2, "eco-pill-dark"), (2, "eco-pill-light")):
+                ev(f"(let ((prev (coop-switch-context {p - 1}))) (set! (-> *game-info* {eco}) 100.0) (coop-switch-context prev) 0)")
+            press(pads[other - 1], "r2")
+            ev(f"(begin (send-event (coop-player-target {me - 1}) 'change-mode 'darkjak #f (darkjak-stage active)) 0)")
+            time.sleep(3)
+            got = modes()
+            press(pads[me - 1], "square")  # an attack costs eco
+            time.sleep(1)
+            eco = [own("eco-pill-dark", p) for p in (me, other)]
+            check(f"player {me} is Dark Jak, player {other} on the hoverboard", got == ([2, 1] if me == 1 else [1, 2]), got)
+            check(f"only player {me} uses dark eco", eco[0] < 100 and eco[1] == 100, eco)
+            ev(f"(begin (send-event (coop-player-target {me - 1}) 'end-mode 'darkjak) 0)")
+            press(pads[other - 1], "r2")
+            time.sleep(3)
+            got = modes()
+            check("both are back to normal", got == [0, 0], got)
+            ev(f"(begin (send-event (coop-player-target {me - 1}) 'change-mode 'lightjak #f (lightjak-stage ls2 swoop)) 0)")
+            time.sleep(3)
+            got = modes()
+            for _ in range(3):  # each beat of the wings costs eco
+                press(pads[me - 1], "cross")
+                time.sleep(0.4)
+            eco = [own("eco-pill-light", p) for p in (me, other)]
+            check(f"player {me} is Light Jak, player {other} normal", got == ([3, 0] if me == 1 else [0, 3]), got)
+            check(f"only player {me} uses light eco", eco[0] < 100 and eco[1] == 100, eco)
+            ev(f"(begin (send-event (coop-player-target {me - 1}) 'end-mode 'lightjak) 0)")
+            time.sleep(3)
+        # stopped while player 2's animations are being loaded
+        press(pads[1], "r2")
+        time.sleep(0.05)
+        ev("(begin (coop-stop) (coop-start) 0)")
+        s = standing(8, 1, 2)
         time.sleep(1)
-        eco = [own("eco-pill-dark", p) for p in (me, other)]
-        check(f"player {me} is Dark Jak, player {other} on the hoverboard", got == ([2, 1] if me == 1 else [1, 2]), got)
-        check(f"only player {me} uses dark eco", eco[0] < 100 and eco[1] == 100, eco)
-        ev(f"(begin (send-event (coop-player-target {me - 1}) 'end-mode 'darkjak) 0)")
-        press(pads[other - 1], "r2")
-        time.sleep(3)
-        got = modes()
-        check("both are back to normal", got == [0, 0], got)
-        ev(f"(begin (send-event (coop-player-target {me - 1}) 'change-mode 'lightjak #f (lightjak-stage ls2 swoop)) 0)")
-        time.sleep(3)
-        got = modes()
-        for _ in range(3):  # each beat of the wings costs eco
-            press(pads[me - 1], "cross")
-            time.sleep(0.4)
-        eco = [own("eco-pill-light", p) for p in (me, other)]
-        check(f"player {me} is Light Jak, player {other} normal", got == ([3, 0] if me == 1 else [0, 3]), got)
-        check(f"only player {me} uses light eco", eco[0] < 100 and eco[1] == 100, eco)
-        ev(f"(begin (send-event (coop-player-target {me - 1}) 'end-mode 'lightjak) 0)")
-        time.sleep(3)
-    # stopped while player 2's animations are being loaded
-    press(pads[1], "r2")
-    time.sleep(0.05)
-    ev("(begin (coop-stop) (coop-start) 0)")
-    s = standing(8, 1, 2)
-    time.sleep(1)
-    check("co-op off and on while animations load", len(s) == 2 and modes() == [0, 0], (s, modes()))
+        check("co-op off and on while animations load", len(s) == 2 and modes() == [0, 0], (s, modes()))
+    finally:
+        friendly_fire("#t")
 
 
 def apart(s):
@@ -929,6 +942,395 @@ def test_freeze(pads):
     release(1)
     d = normal()
     check("alone: a freeze starts and ends as always", frozen(c) and d == (1.0, 1.0, 0.0, 0.0), (c, d))
+
+
+def test_options(pads):
+    """Options > Game Options > Miscellaneous > Local co-op: the last choice counts, once the menu is closed."""
+    def tap(*buttons):
+        for b in buttons:
+            press(pads[0], b)
+            time.sleep(0.4)
+
+    def line(n):
+        """Down to this line: the menu does not always open at the first one"""
+        for _ in range(20):
+            if f"@L {n} " in ev('(format #t "@L ~D ~%" (-> *progress-pc-generic-store* current-menu-hover-index))'):
+                return
+            tap("down")
+
+    def misc(n):
+        """Open Options > Game Options > Miscellaneous at this line"""
+        ev("(begin (activate-progress *dproc* 'game-options) (set-master-mode 'progress) 0)")
+        time.sleep(2.5)
+        line(7)
+        tap("cross")
+        line(n)
+
+    def players():
+        return re.search(r"@C (\S+ \S+ \S+)", ev("""(format #t "@C ~A ~A ~A~%" (coop-active?) (if (coop-player-target 1) #t #f)
+          (if *progress-process* #t #f))"""))[1]
+
+    def choose(times):
+        """Open the entry, change and confirm it this many times, close the menu; what was true while it was open"""
+        misc(4)
+        for _ in range(times):
+            tap("cross", "right", "cross")
+        screen("options")
+        during = players()
+        tap("start")
+        time.sleep(4)
+        return during
+
+    go("waspala-start")
+    during = choose(1)
+    check("on: nothing happens while the menu is open", during == "#f #f #t", during)
+    check("on: co-op runs after the menu", players() == "#t #t #f", players())
+    during = choose(2)
+    check("off and on again: co-op just goes on", (during, players()) == ("#t #t #t", "#t #t #f"), f"{during} -> {players()}")
+    fire = lambda: "@F #t" in ev('(format #t "@F ~A~%" (-> *pc-settings* coop-friendly-fire?))')  # noqa: E731
+    misc(6)
+    tap("cross", "right", "cross", "start")
+    time.sleep(1.5)
+    saved = open(f"{t.RUN}/config/OpenGOAL/jak3/settings/pc-settings.gc").read()
+    check("friendly fire off: at once, and in the settings file", not fire() and "(coop-friendly-fire? #f)" in saved, fire())
+    misc(6)
+    tap("cross", "right", "cross", "start")
+    time.sleep(1.5)
+    check("friendly fire on again", fire())
+    during = choose(1)
+    check("off: player 2 is there until the menu closes, then gone", (during, players()) == ("#t #t #t", "#f #f #f"), f"{during} -> {players()}")
+
+
+def test_friendly_fire(pads):
+    """A player's attack or shot costs the other one a normal hit and pushes them away; nothing with the option off."""
+    def setting(on):
+        ev(f"(begin (set! (-> *pc-settings* coop-friendly-fire?) {on}) 0)")
+
+    def attack(me, metres, act, wait=1.0):
+        """Both back at the start, the partner this far in front of the one who acts: (health the partner lost, metres
+        they were moved, health the attacker lost)"""
+        standing(8, 3 - me)
+        ev(f"""(let ((a (-> (coop-player-target {me - 1}) control)) (v (-> (coop-player-target {2 - me}) control)) (d (new 'stack 'vector)))
+          (move-to-point! a *coop-test-pos*) (quaternion-copy! (-> a quat-for-control) *coop-test-quat*) (rot->dir-targ! a)
+          (vector-z-quaternion! d *coop-test-quat*) (vector-xz-normalize! d (meters {metres})) (vector+! d d *coop-test-pos*)
+          (move-to-point! v d) (vector-reset! (-> v transv)) (vector-reset! (-> a transv))
+          (dotimes (i 2) (let ((p (coop-player-target i))) (set! (-> p fact health) 8.0)
+            (logclear! (-> p target-flags) (target-flags tinvuln1 tinvuln2)))) 0)""")
+        time.sleep(0.4)
+        a = state()
+        act(pads[me - 1])
+        time.sleep(wait)
+        b, h = state(), [float(v) for v in re.findall("@H " + NUM, ev(
+            '(dotimes (i 2) (format #t "@H ~f~%" (-> (coop-player-target i) fact health)))'))]
+        x, z = (b[3 - me][1][k] - a[3 - me][1][k] for k in (0, 2))
+        return 8.0 - h[2 - me], round((x * x + z * z) ** 0.5, 2), 8.0 - h[me - 1]
+
+    def gun(me, colour):
+        ev(f"(begin (send-event (coop-player-target {me - 1}) 'change-mode 'gun #f (pickup-type gun-{colour})) 0)")
+        time.sleep(1.2)
+
+    def no_gun(me):
+        ev(f"(begin (send-event (coop-player-target {me - 1}) 'end-mode) 0)")
+        time.sleep(0.8)
+
+    punch, spin, fire = (lambda pad, b=b: press(pad, b) for b in ("square", "circle", "r1"))
+    arm()
+    ev("""(let ((all (game-feature gun-red-2 gun-red-3 gun-yellow-2 gun-yellow-3 gun-blue-2 gun-blue-3 gun-dark-2 gun-dark-3
+        darkjak-bomb0 darkjak-bomb1)))
+      (logior! (-> *game-info* debug-features) all) (logior! (-> *game-info* features) all) 0)""")
+    both("waspala-start")
+    ev("""(begin (define *coop-test-pos* (new 'global 'vector)) (define *coop-test-quat* (new 'global 'quaternion))
+      (set! (-> *coop-test-pos* quad) (-> (coop-player-target 0) control trans quad))
+      (quaternion-copy! *coop-test-quat* (-> (coop-player-target 0) control quat-for-control))
+      (dotimes (i 2) (let ((prev (coop-switch-context i))) (dotimes (j 4) (set! (-> *game-info* gun-ammo j) 50.0)) (coop-switch-context prev))) 0)""")
+    check("friendly fire: on by default", "#f" not in ev('(format #t "@F ~A~%" (-> *pc-settings* coop-friendly-fire?))'))
+    try:
+        for name, me, metres, act in (("punch", 1, 1.5, punch), ("punch", 2, 1.5, punch), ("spin", 1, 1.5, spin)):
+            lost, pushed, own_lost = attack(me, metres, act)
+            check(f"friendly fire: player {me}'s {name}", (lost, own_lost) == (2, 0) and pushed > 1, (lost, pushed, own_lost))
+        for gun_type, metres in (("yellow-1", 4), ("yellow-2", 4), ("red-1", 3), ("red-2", 3), ("red-3", 4), ("blue-1", 4), ("blue-2", 4), ("blue-3", 4),
+                                 ("dark-1", 4), ("dark-2", 4)):
+            gun(1, gun_type)
+            lost, pushed, own_lost = attack(1, metres, fire, 2.5 if gun_type[:4] == "dark" or gun_type == "red-3" else 1)
+            check(f"friendly fire: the gun {gun_type}", (lost, own_lost) == (2, 0) and pushed > 1, (lost, pushed, own_lost))
+        gun(1, "yellow-3")  # a saucer that shoots by itself: how often it hits is up to it
+        lost, pushed, own_lost = attack(1, 4, fire, 3)
+        print(f"     the gun yellow-3: {lost, pushed, own_lost}")
+        gun(1, "dark-3")
+        lost, pushed, own_lost = attack(1, 8, fire, 6)
+        check("friendly fire: the gun dark-3, one hit", (lost, own_lost) == (2, 0), (lost, pushed, own_lost))
+        no_gun(1)
+        press(pads[0], "r2")
+        time.sleep(1.5)
+        lost, pushed, own_lost = attack(1, 1.5, spin)
+        check("friendly fire: a spin on the hoverboard", (lost, own_lost) == (2, 0), (lost, pushed, own_lost))
+        press(pads[0], "r2")
+        time.sleep(1.5)
+
+        def two(first, then):
+            def act(pad):
+                press(pad, first)
+                time.sleep(0.15)
+                press(pad, then)
+            return act
+        for mode, stage in (("darkjak", "darkjak-stage active"), ("lightjak", "lightjak-stage ls2 swoop")):
+            ev("""(let ((prev (coop-switch-context 0))) (set! (-> *game-info* eco-pill-dark) 100.0)
+              (set! (-> *game-info* eco-pill-light) 100.0) (coop-switch-context prev) 0)""")
+            lost, pushed, own_lost = attack(1, 1.5, lambda pad: ev(
+                f"(begin (send-event (coop-player-target 0) 'change-mode '{mode} #f ({stage})) 0)"), 3)
+            check(f"friendly fire: turning into {mode} does not hurt the partner", (lost, own_lost) == (0, 0) and pushed < 0.5,
+                  (lost, pushed, own_lost))
+            ev(f"(begin (send-event (coop-player-target 0) 'end-mode '{mode}) 0)")
+            time.sleep(3)
+        for name, act, metres in (("punch", punch, 1.5), ("bomb", two("cross", "square"), 5), ("blast", two("square", "cross"), 9)):
+            ev("""(let ((prev (coop-switch-context 0))) (set! (-> *game-info* eco-pill-dark) 100.0) (coop-switch-context prev)
+              (send-event (coop-player-target 0) 'change-mode 'darkjak #f (darkjak-stage active bomb0 bomb1)) 0)""")
+            time.sleep(3)
+            seen = {}
+            lost, pushed, own_lost = attack(1, metres, lambda pad: seen.update(during(lambda: act(pad), 4)), 0.5)
+            check(f"friendly fire: Dark Jak's {name}, one hit", (lost, own_lost) == (2, 0), (lost, pushed, own_lost, seen[1]))
+            ev("(begin (send-event (coop-player-target 0) 'end-mode 'darkjak) 0)")
+            time.sleep(3)
+        setting("#f")
+        time.sleep(0.2)
+        gun(1, "yellow-1")
+        lost, pushed, own_lost = attack(1, 4, fire)
+        check("friendly fire off: a shot does nothing", lost == 0 and own_lost == 0 and pushed < 0.5, (lost, pushed, own_lost))
+        no_gun(1)
+        lost, pushed, own_lost = attack(1, 1.5, punch)
+        check("friendly fire off: a punch does nothing", lost == 0 and own_lost == 0 and pushed < 0.5, (lost, pushed, own_lost))
+    finally:
+        setting("#t")
+
+
+def test_title(pads):
+    """Main menu > Local co-op: a new game up to the first free moment, the mark in the save list, loading together and alone.
+    Uses the first save slot."""
+    def now():
+        """[menu page, line, co-op, player 1's state, player 2's]"""
+        return re.search(r"@M (\S+) (\S+) (\S+) (\S+) (\S+)", ev("""(let ((p (the-as progress (if *progress-process* (-> *progress-process* 0) #f)))
+          (p1 (coop-player-target 0)) (p2 (coop-player-target 1)))
+          (format #t "@M ~A ~D ~A ~A " (if p (-> p current) #f) (if p (-> p option-index) -1) (coop-active?) (if p1 (-> p1 state name) #f))
+          (format #t "~A ~%" (if p2 (-> p2 state name) #f)))""", 10)).groups()
+
+    def page(name, limit=20):
+        end = time.monotonic() + limit
+        while now()[0] != name:
+            if time.monotonic() > end:
+                sys.exit(f"FAIL title: no menu page {name}, but {now()}")
+            time.sleep(0.2)
+        # it takes no button while it moves in
+        wait(f"menu page {name}", """(format #t "@~A~%" (and *progress-process* (= (-> *progress-process* 0 menu-transition) 0.0)
+          (= (-> *progress-process* 0 ring-angle) (-> *progress-process* 0 ring-want-angle)) (= (-> *progress-process* 0 next) 'none)))""", "@#t", 10)
+        time.sleep(0.5)
+
+    def title():
+        # an open menu, such as the auto-save's message, would stay over the title
+        ev("(begin (if *progress-process* (deactivate (-> *progress-process* 0))) (set-master-mode 'game) 0)")
+        ev("""(begin (start 'play (get-continue-by-name *game-info* "title-restart")) 0)""")
+        wait("the title", '(format #t "@~A~%" (if *target* (-> *target* state name) #f))', "@target-title", 20)
+        time.sleep(1)
+        end = time.monotonic() + 15
+        while now()[0] != "title" and time.monotonic() < end:
+            press(pads[0], "start")
+            time.sleep(0.5)
+        page("title")
+
+    def line(n):
+        for _ in range(12):
+            if now()[1] == str(n):
+                return
+            press(pads[0], "down")
+            time.sleep(0.4)
+        sys.exit(f"FAIL title: line {n} not reached")
+
+    def enter(n, name):
+        line(n)
+        press(pads[0], "cross")
+        page(name)
+
+    def play(limit, *states):
+        """Skip the scenes, answer the auto-save's message, until the players stand"""
+        end = time.monotonic() + limit
+        while time.monotonic() < end:
+            m = now()
+            if m[0] == "icon-info":
+                press(pads[0], "cross")
+            elif "@Y #t" in ev('(format #t "@Y ~A~%" (if *scene-player* #t #f))'):
+                press(pads[0], "triangle")
+            elif m[0] == "#f" and m[3:] == states:
+                return m
+            time.sleep(0.3)
+        return now()
+
+    def marks():
+        """The number in the header of the first slot, as the save list reads it"""
+        return re.search(r"@K (\d+)", ev('(format #t "@K ~D~%" (if (= (the-as int (-> *progress-save-info* file 0 blind-data 4)) COOP_SAVE_MARK) 1 0))'))[1]
+
+    two, alone = ("target-stance", "target-stance"), ("target-stance", "#f")
+    ev("(begin (set! *cheat-mode* #f) 0)")  # a debug game shows the secrets, a new player's menu has no such line
+    title()
+    line(0)
+    seen = []
+    for b in ["down"] * 5 + ["up"] * 5:
+        press(pads[0], b)
+        time.sleep(0.4)
+        seen.append(now()[1])
+    check("title: the menu skips the hidden secrets", seen == list("1235053210"), seen)
+    screen("title-menu")
+    enter(2, "title-coop")
+    press(pads[0], "triangle")
+    page("title")
+    check("title: back from Local co-op", now()[1] == "2", now())
+    enter(2, "title-coop")
+    enter(0, "select-save-title")
+    press(pads[0], "cross")
+    time.sleep(1)
+    if now()[0] == "already-exists":
+        for b in ("left", "cross"):
+            press(pads[0], b)
+            time.sleep(0.4)
+    m = play(60, *two)
+    check("title: a new game together, both stand after the scenes", m[2:] == ("#t",) + two, m)
+    time.sleep(4)  # the auto-save's message may come late
+    play(10, *two)
+    for i, pad in enumerate(pads):
+        a = state()
+        pad.stick("l", 0.0, 1.0)
+        time.sleep(0.8)
+        pad.neutral()
+        time.sleep(0.4)
+        b = state()
+        check(f"title: pad {i + 1} moves player {i + 1} only", dist(a, b, i + 1) > 0.5 and 0 <= dist(a, b, 2 - i) < 0.3,
+              f"({dist(a, b, 1):.1f} m, {dist(a, b, 2):.1f} m)")
+    ev("(begin (auto-save-command 'auto-save 0 0 *default-pool* #f) 0)")
+    time.sleep(3)
+    title()
+    check("title: co-op is off again", now()[2] == "#f", now())
+    enter(1, "select-load")
+    check("title: the save has the co-op mark", marks() == "1", marks())
+    screen("title-mark")
+    press(pads[0], "cross")
+    m = play(40, *alone)
+    check("title: loaded alone", m[2:] == ("#f",) + alone, m)
+    ev("(begin (auto-save-command 'auto-save 0 0 *default-pool* #f) 0)")
+    time.sleep(3)
+    title()
+    enter(2, "title-coop")
+    enter(1, "select-load")
+    check("title: the mark stays after playing alone", marks() == "1", marks())
+    press(pads[0], "cross")
+    m = play(40, *two)
+    check("title: loaded together", m[2:] == ("#t",) + two, m)
+    title()
+    enter(0, "select-save-title")
+    press(pads[0], "cross")
+    time.sleep(1)
+    for b in ("left", "cross"):  # replace the save
+        press(pads[0], b)
+        time.sleep(0.4)
+    m = play(60, *alone)
+    check("title: a new game alone", m[2:] == ("#f",) + alone, m)
+    ev("(begin (auto-save-command 'auto-save 0 0 *default-pool* #f) 0)")
+    time.sleep(3)
+    title()
+    enter(1, "select-load")
+    check("title: its save has no mark", marks() == "0", marks())
+    ev("(begin (set! *cheat-mode* #t) 0)")
+
+
+def test_swap(pads):
+    """Options > Game Options > Miscellaneous > Swap controllers, and the pads stay swapped through a replug."""
+    def owners():
+        return [ports(p) for p in pads]
+
+    def replug(i):
+        pads[i].close()
+        time.sleep(1.5)
+        pads[i] = Pad(i + 1)
+        time.sleep(1.5)
+        wake(pads[i])
+
+    def swap(pad):
+        """Choose the entry with `pad`; then close the menu with whichever pad is player 1's. True if that closed it."""
+        def tap(p, *buttons):
+            for b in buttons:
+                press(p, b)
+                time.sleep(0.4)
+
+        def point(index):
+            """down until the cursor is on this row: a d-pad press can get lost"""
+            for _ in range(12):
+                if f"@I {index}\n" in ev('(format #t "@I ~D~%" (-> *progress-pc-generic-store* current-menu-hover-index))') + "\n":
+                    return
+                tap(pad, "down")
+
+        # the menu does not open while a player is still spawning
+        wait("the menu opens", """(format #t "@~A~%" (if *progress-process* 'open
+          (begin (activate-progress *dproc* 'game-options) (set-master-mode 'progress) 'closed)))""", "@open", 20)
+        time.sleep(2.5)
+        point(7)  # Miscellaneous
+        tap(pad, "cross")
+        point(5)  # Swap controllers
+        tap(pad, "cross", "right", "cross")
+        first = next((p for p in pads if p and 1 in ports(p)), None)
+        if not first:
+            return False  # no pad is player 1's: the check after this one says which
+        tap(first, "start")
+        time.sleep(3)
+        closed = "@C #f" in ev('(format #t "@C ~A~%" (if *progress-process* #t #f))')
+        ev("(begin (set-master-mode 'game) 0)")  # one start leaves this debug game paused, with or without a swap
+        time.sleep(1)
+        return closed
+
+    both("waspala-start")
+    for p in pads:
+        wake(p)
+    check("swap: at first pad 1 is player 1's", owners() == [[1], [2]], owners())
+    check("swap: the other pad has the menu afterwards", swap(pads[0]))
+    check("swap: the pads change players", owners() == [[2], [1]], owners())
+    a = state()
+    pads[0].stick("l", 0.0, 1.0)
+    time.sleep(1.2)
+    pads[0].neutral()
+    time.sleep(0.5)
+    b = state()
+    check("swap: pad 1 now walks player 2", dist(a, b, 2) > 1.0 and dist(a, b, 1) < 0.5, (dist(a, b, 1), dist(a, b, 2)))
+    for i in (0, 1):
+        replug(i)
+        check(f"swap: kept after pad {i + 1} is plugged in again", owners() == [[2], [1]], owners())
+    ev("(begin (coop-stop) 0)")
+    time.sleep(1)
+    ev("(begin (coop-start) 0)")
+    time.sleep(2)
+    check("swap: kept after co-op off and on", owners() == [[2], [1]], owners())
+    swap(pads[1])
+    check("swap: again gives them back", owners() == [[1], [2]], owners())
+    pads[1].close()
+    pads[1] = None
+    time.sleep(1.5)
+    swap(pads[0])
+    check("swap: not with a pad missing, player 1 keeps theirs", ports(pads[0]) == [1], ports(pads[0]))
+    pads[1] = Pad(2)
+    time.sleep(1.5)
+    # both pads are plugged in again while co-op is off: they are there at once, without a button press
+    ev("(begin (coop-stop) 0)")
+    time.sleep(1)
+    for i in (0, 1):
+        pads[i].close()
+        time.sleep(1.5)
+        pads[i] = None
+    for i in (0, 1):  # as open_pads does: player 1's pad connects first, so it has port 0 without co-op
+        pads[i] = Pad(i + 1)
+        time.sleep(1.5)
+    ev("(begin (coop-start) 0)")
+    time.sleep(2)
+    bits = ev('(format #t "@B ~D ~D~%" (logand 4 (pc-coop-slot-status 0)) (logand 4 (pc-coop-slot-status 1)))')
+    check("replug with co-op off: both ports are connected", "@B 4 4" in bits, bits)
+    for p in pads:
+        wake(p)
+    check("replug with co-op off: each pad drives one player", sorted(owners()) == [[1], [2]], owners())
+    ev("(begin (pc-coop-auto-assign!) 0)")  # which pad got which slot is open: back to the start for the next checks
 
 
 TESTS = {k[5:]: v for k, v in globals().items() if k.startswith("test_")}

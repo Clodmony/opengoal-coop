@@ -18,12 +18,23 @@ This gives us more freedom to write code how we want.
         :next-state 'select-save-title
         )
       (new 'static 'menu-sub-menu-option :name (text-id progress-load-save) :offset-y 0.3 :next-state 'select-load)
-      (new 'static 'menu-sub-menu-option :name (text-id progress-options) :offset-y 0.45 :next-state 'title-options)
-      (new 'static 'menu-sub-menu-option :name (text-id progress-secrets) :offset-y 0.6 :next-state 'unlocked-secrets)
-      (new 'static 'menu-exit-game-option :name (text-id progress-quit) :offset-y 0.75)
+      ;; og:preserve-this coop
+      (new 'static 'menu-sub-menu-option :name (text-id progress-local-coop) :offset-y 0.45 :next-state 'title-coop)
+      (new 'static 'menu-sub-menu-option :name (text-id progress-options) :offset-y 0.6 :next-state 'title-options)
+      (new 'static 'menu-sub-menu-option :name (text-id progress-secrets) :offset-y 0.75 :next-state 'unlocked-secrets)
+      (new 'static 'menu-exit-game-option :name (text-id progress-quit) :offset-y 0.9)
       )
     )
   )
+
+(define *title-coop-pc* ;; og:preserve-this coop
+  (new 'static 'menu-option-list
+    :y-center #xc6
+    :y-space 15
+    :scale 0.82
+    :options (new 'static 'boxed-array :type menu-option
+      (new 'static 'menu-sub-menu-option :name (text-id progress-title-new-game) :offset-y 0.375 :next-state 'select-save-title)
+      (new 'static 'menu-sub-menu-option :name (text-id progress-load-save) :offset-y 0.525 :next-state 'select-load))))
 
 (define *sound-options-pc*
   (progress-new-generic-scrolling-page (text-id progress-sound-options)
@@ -628,8 +639,62 @@ This gives us more freedom to write code how we want.
           (set! (-> *pc-settings* fix-projectile-focus) val)
           (pc-settings-save))))
 
-(define *game-options-pc*
-  (progress-new-generic-scrolling-page (text-id progress-game-options)
+;; og:preserve-this coop: only the last choice applies, when gameplay resumes.
+(define *coop-menu-enabled?* #f)
+
+(defun coop-menu-choose ((on? symbol))
+  "Co-op on or off once the menu is closed and player 1 is there: after a scene, and at the title when a game has started."
+  ;; A pending title watcher can still stop the old game after the player chooses co-op.
+  (set! *coop-menu-enabled?* on?)
+  (when (and (or on? (coop-active?)) (not (process-by-name "coop-menu" *default-pool*)))
+    (process-spawn-function process :name "coop-menu"
+      (lambda :behavior process ()
+        (until (and (= *master-mode* 'game)
+                    (not *progress-process*)
+                    (not *scene-player*) (not (movie?))
+                    (not (aif (level-get *level* 'title) (= (-> it status) 'active))) ;; the title has a target too
+                    (not (logtest? (-> *game-info* current-continue flags) (continue-flags title)))
+                    *target* *camera*
+                    (not (focus-test? *target* teleporting)))
+          (suspend))
+        (if *coop-menu-enabled?* (coop-start) (coop-stop)))))
+  (none))
+
+(defmacro misc-options-pc-local-coop ()
+  `(new 'static 'menu-generic-boolean-option
+        :name (text-id progress-local-coop)
+        :truthy-text (text-id progress-on)
+        :falsey-text (text-id progress-off)
+        :get-value-fn (lambda ()
+          (if (process-by-name "coop-menu" *default-pool*) *coop-menu-enabled?* (coop-active?)))
+        :on-confirm (lambda ((val symbol)) (coop-menu-choose val))))
+
+;; og:preserve-this coop: player 1's pad goes to player 2 and back. Greyed out unless both have one, or player 1
+;; could be left without. Kept across hotplug by the runtime (coop_slots.cpp).
+(defmacro misc-options-pc-swap-pads ()
+  `(new 'static 'menu-generic-confirm-option
+        :name (text-id progress-coop-swap-pads)
+        :should-disable? (lambda ()
+          (or (not (coop-active?))
+              (zero? (logand 4 (logand (pc-coop-slot-status 0) (pc-coop-slot-status 1)))))) ;; 4: connected
+        :on-confirm (lambda ((val symbol))
+          (if val (pc-coop-swap-players!))
+          (none))))
+
+(defmacro misc-options-pc-coop-friendly-fire ()
+  `(new 'static 'menu-generic-boolean-option
+        :name (text-id progress-coop-friendly-fire)
+        :truthy-text (text-id progress-on)
+        :falsey-text (text-id progress-off)
+        :should-disable? (lambda () (not (coop-active?)))
+        :get-value-fn (lambda () (-> *pc-settings* coop-friendly-fire?))
+        :on-confirm (lambda ((val symbol))
+          (set! (-> *pc-settings* coop-friendly-fire?) val)
+          (pc-settings-save))))
+
+;; og:preserve-this coop: Jak 3 uses the same page for title and pause. Keep the original title options.
+(defmacro game-options-pc-page (&rest extra)
+  `(progress-new-generic-scrolling-page (text-id progress-game-options)
     (game-options-pc-input-options)
     (game-options-pc-subtitle-toggle)
     (game-options-pc-hint-subtitle-toggle)
@@ -641,7 +706,15 @@ This gives us more freedom to write code how we want.
       (misc-options-pc-discord-rpc)
       (misc-options-pc-speedrunner-mode)
       (misc-options-pc-fast-progress)
-      (misc-options-pc-projectile-focus))))
+      (misc-options-pc-projectile-focus)
+      ,@extra)))
+
+(define *game-options-pc* (game-options-pc-page)) ;; og:preserve-this coop
+(define *game-options-in-game-pc* ;; og:preserve-this coop
+  (game-options-pc-page
+    (misc-options-pc-local-coop)
+    (misc-options-pc-swap-pads)
+    (misc-options-pc-coop-friendly-fire)))
 
 (define *game-options-title-pc*
   (progress-new-generic-scrolling-page (text-id progress-game-options)

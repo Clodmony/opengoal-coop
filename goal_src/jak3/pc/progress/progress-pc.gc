@@ -629,8 +629,9 @@
                                             *game-options-demo*
                                             )
                                         )
+                                       ((= (-> this starting-state) 'title) *game-options-pc*) ;; og:preserve-this coop
                                        (else
-                                         *game-options-pc*
+                                         *game-options-in-game-pc* ;; og:preserve-this coop
                                          )
                                        )
            )
@@ -716,7 +717,12 @@
      (set! (-> this current-options) *language-options*)
      )
     (('title)
+     (coop-menu-choose #f) ;; og:preserve-this coop
      (set! (-> this current-options) *title-pc*)
+     )
+    (('title-coop) ;; og:preserve-this coop
+     (coop-menu-choose #t)
+     (set! (-> this current-options) *title-coop-pc*)
      )
     (('title-options)
      (set! (-> this current-options) *options-options-pc*)
@@ -740,7 +746,7 @@
      (set! (-> this state-pos) 0)
      (let ((v1-80 (-> this state-pos)))
        (set! (-> this state-array v1-80) 'title)
-       (set! (-> this option-index-stack v1-80) 3)
+       (set! (-> this option-index-stack v1-80) 4) ;; og:preserve-this coop: Secrets
        (let ((v1-81 (+ v1-80 1)))
          (set! (-> this state-array v1-81) 'unlocked-secrets)
          (set! (-> this option-index-stack v1-81) (-> this option-index))
@@ -1487,7 +1493,7 @@
     (when (and (= (-> this name) (text-id progress-secrets))
                (= *title-pc* (-> arg0 current-options))
                (not (-> s4-0 secrets-unlocked))
-               (= (-> arg0 option-index) 3)
+               (= (-> arg0 option-index) 4) ;; og:preserve-this coop
                )
       (set! (-> arg0 option-index) 0)
       0

@@ -730,6 +730,7 @@
   )
 
 (defmethod count-casualties ((this gun-dark-3-nuke))
+  (coop-blast-partner this (-> this root trans) (meters 10)) ;; og:preserve-this coop: full and small detonations
   (set! (-> this num-dying-vehicles) (the-as uint 0))
   (set! (-> this num-dying-guards) (the-as uint 0))
   (set! (-> this num-dying-civilians) (the-as uint 0))
@@ -1671,7 +1672,7 @@
         (.mul.x.vf.xyz vf1 vf1 vf2)
         (.svf (&-> v1-39 quad) vf1)
         )
-      (projectile-move-fill-line-sphere self)
+      (if (coop-active?) (coop-move-shot self) (projectile-move-fill-line-sphere self)) ;; og:preserve-this coop
       (if (logtest? (-> self root status) (collide-status touch-surface))
           (go-virtual impact)
           )
@@ -1858,6 +1859,7 @@
           (t9-1)
           )
       )
+    (coop-blast-partner self (-> self root trans) (-> self blast-radius)) ;; og:preserve-this coop
     (set! (-> self result-count) 0)
     (set! (-> self spread-timer) 0)
     (if (not (time-elapsed? (-> self spawn-time) (seconds 0.1)))
@@ -3291,6 +3293,7 @@
 (defstate expand (gun-gravity)
   :virtual #t
   :enter (behavior ()
+    (coop-blast-partner self (-> self root trans) (-> self max-radius)) ;; og:preserve-this coop
     (set! (-> self lowest-y) (-> self root trans y))
     (set-time! (-> self state-time))
     (sound-play "grav-gun" :id (-> self gravity-sound) :position (-> self root trans))

@@ -582,6 +582,7 @@
   (kill-current-talker '() '() 'die)
   (case mode
     (('game 'boot)
+     (set! *coop-played?* #f) ;; og:preserve-this coop: load-game restores the mark
      (+! (-> this task-counter) 1)
      (reset! (-> *display* total-game-clock))
      (set! (-> this features) (game-feature sidekick darkjak darkjak-bomb0 darkjak-bomb1))
@@ -744,9 +745,12 @@
        (if (and reset-spec (nonzero? (-> reset-spec node)))
            (task-node-open! (-> reset-spec node) 'event)
            )
-       (if arg2
-           (load-game this arg2)
-           )
+       ;; og:preserve-this coop: debug loads also use player 1's globals.
+       (let ((prev (coop-switch-context 0)))
+         (if arg2 (load-game this arg2))
+         (when (and (coop-active?) (= mode 'game)) (coop-copy-ammo))
+         (coop-switch-context prev)
+         )
        )
       ((= v1-117 'play)
        (when *target*
@@ -772,6 +776,7 @@
                         (sv-128 (-> s1-2 main-thread))
                         (sv-144 (lambda :behavior process
                                   ((arg0 symbol) (arg1 symbol) (arg2 continue-point) (arg3 game-save) (arg4 resetter-spec))
+                                  (local-vars (load-player int)) ;; og:preserve-this coop
                                   (set! (-> self mask) (process-mask))
                                   (stop arg0)
                                   (reset-actors arg1)
@@ -780,11 +785,18 @@
                                       (task-node-open! (-> arg4 node) 'event)
                                       )
                                   (set-continue! *game-info* arg2 #t)
+                                  ;; og:preserve-this coop: this deferred process can be running for either player.
+                                  (set! load-player (if (and (coop-active?) (= arg1 'game)) (coop-switch-context 0) -1))
                                   (when arg3
                                     (load-game *game-info* arg3)
                                     (set! arg2 (get-current-continue-forced *game-info*))
                                     (reset-actors 'life)
                                     (send-event (handle->process (-> *game-info* auto-save-proc)) 'done)
+                                    )
+                                  ;; og:preserve-this coop: on new/load only, never a life or checkpoint restart.
+                                  (when (>= load-player 0)
+                                    (coop-copy-ammo)
+                                    (coop-switch-context load-player)
                                     )
                                   (suspend)
                                   (start arg0 arg2)

@@ -120,6 +120,7 @@
 
    (text-language pc-language) ;; language for game text
    (subtitle-language pc-language)
+   (coop-friendly-fire? symbol) ;; og:preserve-this coop
 	 )
 
   (:methods
@@ -174,6 +175,7 @@
   (true! (-> obj fast-elevator?))
   (false! (-> obj fast-progress?))
   (true! (-> obj fix-projectile-focus))
+  (true! (-> obj coop-friendly-fire?)) ;; og:preserve-this coop
   (true! (-> obj smooth-minimap?))
   (false! (-> obj minimap-force-north))
   (false! (-> obj hires-clouds?))
