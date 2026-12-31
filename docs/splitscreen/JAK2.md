@@ -142,6 +142,11 @@ a non-debug build, other hardware, two people.
 - **Passenger's seat**: the hint and the button share `coop-passenger-check`; the text is in the view of the one getting in.
   The passenger holds the middle riding pose with the hands on the thighs (arm IK targets relative to the seat in
   `target-pilot-post`); impacts, getting in and out and the gun use the driver's code. Test: `passenger`.
+- **Danger in the street**: each player's drawn gun, shots and driving are a danger of their own, checked in that player's
+  context, so people around either one flee and a shot past a guard raises the shared alarm. Test: `street_danger`.
+- **Crowded places**: the collision hash holds 256 solid things. The market alone has more than 500 with co-op on, so they are
+  ranked by the distance to the nearer living player. Before, player 2 far from player 1 walked through baskets there and
+  could not break them. Test: `market`.
 - **City traffic** updates once per frame. A cell stays active near either player or in either camera's normal range;
   new traffic appears outside both views only. More than 40 m apart, each street leaves part of each type to the
   other. Guards share the alarm and remember each player's last sighting (`traffic-guard-status`).
@@ -197,3 +202,4 @@ skipped when all 128 are alive. The city's traffic hash (253 places) was checked
 - Level loading follows player 1. Loading around player 2 too would take about 200 to 350 lines and is risky: the
   six `load-state` entries share a few heaps, and the traffic engine has room for two city grids.
 - Precomputed visibility is off with co-op, everything loaded is drawn twice.
+- A dead player's surroundings leave a full collision hash until they are back beside their partner.

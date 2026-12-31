@@ -109,13 +109,26 @@
       (dotimes (v1-21 4)
         (set! (-> this data v1-21 length) 0)
         )
-      (let ((v1-25 (-> this list alive-list next0)))
+      ;; og:preserve-this coop: the market alone can fill the hash. Rank each shape
+      ;; once, by its distance to the nearer player, using the same four buckets.
+      (let ((v1-25 (-> this list alive-list next0))
+            (other (if (and (coop-active?) (coop-in-play? (- 1 *coop-player*)))
+                       (coop-player-target (- 1 *coop-player*))
+                       (the-as target #f)))
+            )
+        (when (and other (not (coop-in-play? *coop-player*)))
+          (set! (-> this tpos quad) (-> other control trans quad))
+          (set! other (the-as target #f))
+          )
         (-> this list)
         (let ((s5-2 (-> v1-25 next0)))
           (while (!= v1-25 (-> this list alive-list-end))
             (let* ((s4-1 (the-as collide-shape (-> (the-as connection v1-25) param1)))
                    (f0-4 (vector-vector-distance-squared (-> this tpos) (-> s4-1 trans)))
                    )
+              ;; og:preserve-this coop
+              (if other
+                  (set! f0-4 (fmin f0-4 (vector-vector-distance-squared (-> other control trans) (-> s4-1 trans)))))
               (cond
                 ((< f0-4 (square 102400.0))
                  ((method-of-type actor-hash-bucket add-actor-cshape) (-> this data 0) s4-1)
