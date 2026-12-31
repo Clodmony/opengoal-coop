@@ -195,6 +195,7 @@ way to the valve in `atoll-water`, the way up in `atoll-battle`, and most enemie
 takes over the partner's `notify`, so a training goes on counting their tricks. A judged run on the hoverboard ends with 0 points when
 its player dies, and the 150 m rule waits for its end. The guard turrets of `city-power` look for the nearest player all the time. The
 platform between mountain and forest waits for a dead partner, takes both along and holds them. Not walked: some ways, most fights.
+
 **The third group of missions:** `city-escort-kid` to `city-protect-water-slums` (eight missions) were taken to their ends with two players
 by script with shortcuts (test `third_missions`). A mission's counters and timers are drawn into both views (`coop-hud-for-both?`); the score
 of a minigame stays with the one who plays. People who talk start no scene while a failed mission starts again (`coop-restart-pending?`):
