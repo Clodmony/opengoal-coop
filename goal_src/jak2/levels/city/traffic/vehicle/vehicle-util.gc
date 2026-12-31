@@ -992,7 +992,7 @@
     (let ((v1-27 (process->ppointer this)))
       (persist-with-delay
         *setting-control*
-        (coop-own-key 'butt-handle)
+        (coop-own-key 'butt-handle) ;; og:preserve-this coop
         (seconds 1)
         'butt-handle
         (the-as symbol v1-27)
@@ -1028,7 +1028,7 @@
     (persist-with-delay *setting-control* (coop-own-key 'interp-time) (seconds 0.1) 'interp-time 'lo 300.0 0)
     (persist-with-delay
       *setting-control*
-      (coop-own-key 'immediate-string-min-max)
+      (coop-own-key 'immediate-string-min-max) ;; og:preserve-this coop
       (seconds 0.05)
       'immediate-string-min-max
       #f

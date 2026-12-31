@@ -1329,7 +1329,7 @@
              (set! f0-3 1.0)
              )
             )
-          (let ((f30-0 (* f0-3 (* (-> cam matrix-blend-max-angle) (-> pp clock time-adjust-ratio))))
+          (let ((f30-0 (* f0-3 (* (-> cam matrix-blend-max-angle) (-> pp clock time-adjust-ratio)))) ;; og:preserve-this coop
                 )
             (matrix->quaternion s4-0 arg0)
             (matrix->quaternion s2-0 arg3)
@@ -1340,11 +1340,11 @@
                 (quaternion-negate! gp-0 gp-0)
                 )
             (let ((f28-0 (acos (-> gp-0 w))))
-              (if (< (* f28-0 (-> cam matrix-blend-max-partial) (-> pp clock time-adjust-ratio))
+              (if (< (* f28-0 (-> cam matrix-blend-max-partial) (-> pp clock time-adjust-ratio)) ;; og:preserve-this coop
                      f30-0
                      )
                   (set! f30-0
-                        (* f28-0 (-> cam matrix-blend-max-partial) (-> pp clock time-adjust-ratio))
+                        (* f28-0 (-> cam matrix-blend-max-partial) (-> pp clock time-adjust-ratio)) ;; og:preserve-this coop
                         )
                   )
               (cond

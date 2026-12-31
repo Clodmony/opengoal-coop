@@ -1371,6 +1371,32 @@
   :code (the-as (function symbol object) sleep-code)
   )
 
+;; og:preserve-this coop: a player who was dead at the last hit comes back during his end. Free, they would not get its camera.
+(defbehavior metalkor-coop-hold metalkor ()
+  (when (coop-active?)
+    (dotimes (i 2)
+      (let ((tgt (coop-player-target i))
+            (prev (coop-switch-context i))
+            )
+        (cond
+          ((or (not tgt) (focus-test? tgt dead teleporting))
+           )
+          ((not (focus-test? tgt grabbed))
+           (process-grab? tgt #f)
+           (send-event *camera* 'change-target self)
+           )
+          ;; held since a frame, with the camera of a free player
+          ((and *camera* (-> *camera* slave) (= (-> *camera* slave 0 next-state name) 'cam-string) (-> (coop-cam-current) real-entity-name))
+           (cam-master-activate-slave #t)
+           )
+          )
+        (coop-switch-context prev)
+        )
+      )
+    )
+  (none)
+  )
+
 (defstate explode (metalkor)
   :virtual #t
   :event (behavior ((proc process) (argc int) (message symbol) (block event-message-block))
@@ -1432,6 +1458,7 @@
     (dotimes (i 2) (send-event (coop-player-camera i) 'change-target #f)) ;; og:preserve-this coop
     )
   :trans (behavior ()
+    (metalkor-coop-hold) ;; og:preserve-this coop
     (when (not (handle->process (-> self explode)))
       (let ((v1-4 (the-as entity-actor (metalkor-get-ring self))))
         (when v1-4
@@ -1568,6 +1595,7 @@
         )
     )
   :trans (behavior ()
+    (metalkor-coop-hold) ;; og:preserve-this coop
     (cond
       ((ja-group? metalkor-fly-ja)
        (ja :num! (loop!))
@@ -1647,6 +1675,7 @@
     (dotimes (i 2) (send-event (coop-player-camera i) 'change-target #f)) ;; og:preserve-this coop
     )
   :trans (behavior ()
+    (metalkor-coop-hold) ;; og:preserve-this coop
     (cond
       ((ja-group? metalkor-collapse-ja)
        (ja :num! (seek! max 0.5))

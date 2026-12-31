@@ -262,7 +262,7 @@
                     (function halt-wait-spot hal symbol)
                     (lambda ((arg0 object) (arg1 hal-help-kid))
                       (when *target*
-                        (let* ((s4-0 (-> arg1 root trans))
+                        (let* ((s4-0 (-> arg1 root trans)) ;; og:preserve-this coop
                                (v1-4 (get-current-task-event (-> arg1 task)))
                                )
                           (when (and (= (-> v1-4 action) (game-task-action say))

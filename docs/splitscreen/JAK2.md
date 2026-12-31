@@ -184,6 +184,16 @@ load another version of the sewer shaft, so the lift is unloaded during the ride
 nearest player is not the one who counts: leaving an area, or being ahead of a companion). Staying near someone needs one player,
 being too far away needs both. Test: `goals`.
 
+**The story's end:** `nest-get-to-gun`, `nest-enter` and `nest-boss` were taken through to the credits with two players by script, with
+shortcuts (test `finale`). Either player can press the switch, start the scene at the gun and enter the arena. The boss attacks the
+nearest player and both can hit him. One who dies comes back beside the other and the boss keeps his stage and health; when both die the
+fight starts again at stage 1, as alone. At his end both are held and see the same picture (`metalkor-coop-hold`, also for one who
+was dead at the last hit). Not walked: the way through the nest with its enemies.
+
+**A boss's health bar** is drawn into both views (`coop-draw-hud`): it runs with the attacked player and would jump between the views. A
+minigame's stays in its player's view. The picture is not split while a scene's animation is on (`coop-scene-plays?`): the credits take
+the `movie` setting away while the last scene goes on, so `(movie?)` alone is not enough.
+
 **Collision contacts:** both players share one touching list. It holds 64 pairs of shapes and 128 primitive contacts, up from 32 and
 64 (in Jak 1 the old size overflowed with two players and dropped attacks; not seen in Jak 2). When full it logs
 `touching-list::get-shapes-entry() failed!` and drops the new touch.
