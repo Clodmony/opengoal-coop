@@ -3198,6 +3198,33 @@ def test_saves(pads):
     check("saves: co-op ends at the title", "@A #f" in off, off)
 
 
+def test_first_missions(pads):
+    """The story's first missions with two players: what broke when they were played from their start to their end."""
+    import jak2_missions as m
+
+    def fallen(name):
+        """Has this platform of the tower fallen?"""
+        return "@fall" in ev(f'(let ((p (process-by-name "{name}" *active-pool*))) (if (and p (-> p next-state)) (format #t "@~A~%" (-> p next-state name))) 0)')
+
+    def until(what, limit):
+        end = time.monotonic() + limit
+        while not (got := what()) and time.monotonic() < end:
+            time.sleep(0.3)
+        return got
+
+    m.start("ruins-tower")
+    ev("""(begin (start 'play (get-continue-by-name *game-info* "ruins-tower")) 0)""")
+    time.sleep(3)
+    standing(30, 1, 2)
+    m.protect()
+    # by hand onto the bridge and onto the first platform behind it: both fall below the player on them
+    for name, x, y, z in (("ruins-bridge-1", 1028.5, 25, -254.6), ("ruins-drop-plat-17", 1066.5, 37.2, -223.6)):
+        ev(f"(begin (move-to-point! (-> (coop-player-target 0) control) (new 'static 'vector :x (meters {x}) :y (meters {y}) :z (meters {z}) :w 1.0)) 0)")
+        fell = until(lambda: fallen(name), 5)
+        back = until(lambda: not fallen(name), 14)
+        check(f"ruins-tower: {name} falls and comes back for the partner", fell and back, (fell, back))
+
+
 TESTS = {k[5:]: v for k, v in list(globals().items()) if k.startswith("test_")}
 
 

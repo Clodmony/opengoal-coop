@@ -200,6 +200,18 @@
   (none)
   )
 
+;; og:preserve-this coop
+(defbehavior coop-fallen-again drop-plat ()
+  "The bridge and the platforms of the tower fall once, only a restart brings them back. With two players there is none when
+   one falls beyond them: they return beside the partner, who has no way over the gap. So they come back by themselves."
+  (when (coop-active?)
+    (suspend-for (seconds 5))
+    (process-entity-status! self (entity-perm-status subtask-complete) #f)
+    (deactivate self) ;; its entity makes it again
+    )
+  (none)
+  )
+
 (deftype ruins-bridge (drop-plat)
   ()
   )
@@ -264,6 +276,7 @@
       (set! (-> v1-33 prim-core collide-with) (collide-spec))
       )
     0
+    (coop-fallen-again) ;; og:preserve-this coop
     (logior! (-> self mask) (process-mask sleep))
     (suspend)
     0
@@ -471,6 +484,7 @@
         )
       )
     (suspend)
+    (coop-fallen-again) ;; og:preserve-this coop
     (cleanup-for-death self)
     )
   :post (behavior ()
