@@ -62,14 +62,28 @@ player 2 comes back beside player 1 (`coop-leash-loop`), not while paused, in a 
 
 Tests: `death`, `death_desert`, `distance`, `places`, `hud_deaths`.
 
+## Using the world
+
+- **Who acts.** Whoever presses triangle has the talk, totem, train or look-around, with their own controller and the prompt in their view, until
+  it ends (`*coop-use*`, `coop-begin-use`, `coop-finish-use`). The other's controller can neither steer nor end it. Before that, an object
+  runs as the player who presses, else as the nearest (`coop-world-player`). When player 2 leaves, their use is undone; when a scene removes what holds them (the train), they come back beside player 1 (`coop-left-held?`).
+- **Lifts** hold the rider and a partner on the deck. A partner who stands on the same landing is taken along when it departs (`coop-elevator-board-partner`),
+  one farther away is not. Below, the distance limit counts again: from the palace's foot player 2 comes back to player 1 at the top.
+- **Regions** (scripts of places) run for player 2 in a second pass, without those that load levels, set checkpoints or change missions
+  (`coop-region-shared?`): these stay with player 1.
+- **Eco pills** fly to the partner within 8 m when the nearer player's meter is full.
+- **Contact lists** hold 64 pairs of shapes and 128 of parts, twice the original, as in Jak 2. This moves types: compile everything anew.
+
+Test: `use`.
+
 ## Left out so far
 
 - Tube, mech and indax sections restart as for one player. Deaths in the flut and in a vehicle stop the world for a moment.
 - When player 1 dies alone in a mission, displays and timers tied to their old target do not move to the new one.
 - The red gun, hoverboard or Dark Jak of one player also changes the other's camera.
 - Light Jak's time freeze slows both players. Squads hunt player 1, sounds are heard from player 1.
-- No rules for vehicles (their health and turbo displays too), turrets and held players. Crates, warp gates, talking and first person view read pad 0.
-- The collision list still holds 32 shapes and 64 parts; Jak 2 went to 64 and 128.
+- No rules for vehicles (their health and turbo displays too), turrets. There is one channel for prompts: two at once take turns.
+- Retry after a failed mission, skipping scenes, races and minigames read pad 0.
 
 ## Carries over from Jak 2
 

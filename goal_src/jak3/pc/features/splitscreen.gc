@@ -646,18 +646,22 @@
   (none)
   )
 
+(define-extern coop-left-held? (function symbol))
+
 (defun coop-leash-loop ()
-  "While co-op runs: player 2 comes back beside player 1 when they are too far apart or gone. Not while either is dead,
+  "While co-op runs: player 2 comes back beside player 1 when they are too far apart, gone or left held. Not while either is dead,
    travels or is in a scene, and only once there is a place for them."
   (let ((pos (new 'stack-no-clear 'vector)))
     (while (coop-active?)
       (let ((p1 (coop-player-target 0))
             (p2 (coop-player-target 1))
+            (left? (coop-left-held?))
             )
         (when (and p1
                    (not (movie?))
                    (not (focus-test? p1 dead teleporting grabbed))
                    (or (not p2)
+                       left?
                        (and (not (focus-test? p2 dead teleporting grabbed))
                             (< COOP_MAX_DISTANCE (vector-vector-distance (-> p1 control trans) (-> p2 control trans)))
                             )
@@ -786,6 +790,7 @@
   ((grabber-pid int32)
    (grabbed-pid int32)
    (use-host    handle) ;; includes the frames before and after a grab
+   (grabber     handle)
    )
   )
 
@@ -793,6 +798,7 @@
 (dotimes (i 2)
   (set! (-> *coop-use* i grabber-pid) -1)
   (set! (-> *coop-use* i use-host) (the-as handle #f))
+  (set! (-> *coop-use* i grabber) (the-as handle #f))
   )
 
 (defun coop-begin-use ((proc process))
@@ -828,6 +834,7 @@
   "Remember both ends. A later target in the same pool is a different player life."
   (let ((ctx (-> *coop-use* *coop-player*)))
     (set! (-> ctx grabbed-pid) (-> *target* pid))
+    (set! (-> ctx grabber) (process->handle proc))
     (set! (-> ctx grabber-pid)
           (if (or (type? proc process-drawable) (type? proc talker) (type? proc external-camera-controller))
               (-> proc pid)
@@ -848,6 +855,29 @@
            (and tgt (= (-> tgt pid) (-> ctx grabbed-pid)) (focus-test? tgt grabbed))
            )
          )
+    )
+  )
+
+;; og:preserve-this coop
+(define *coop-left-time* (the-as time-frame 0))
+
+(defun coop-left-held? ()
+  "Has whatever holds player 2 been gone for a second? A scene takes the train away that player 2 started, and nobody lets them go."
+  (let ((tgt (coop-player-target 1))
+        (ctx (-> *coop-use* 1))
+        )
+    (cond
+      ((and tgt (focus-test? tgt grabbed) (not (focus-test? tgt dead teleporting))
+            (= (-> tgt pid) (-> ctx grabbed-pid))
+            (not (handle->process (-> ctx grabber)))
+            )
+       (time-elapsed? *coop-left-time* (seconds 1))
+       )
+      (else
+        (set! *coop-left-time* (current-time))
+        #f
+        )
+      )
     )
   )
 
@@ -966,14 +996,31 @@
 
 ;; og:preserve-this coop: elevators
 (defbehavior coop-elevator-grab process ((deck collide-shape) (p2? symbol))
-  "Retry only the committed rider. After stop a departing player no longer has a target."
-  (when (or (not p2?) (coop-active?))
-    (let ((prev (coop-switch-context (if p2? 1 0))))
-      (when (and *target* (not (focus-test? *target* dead teleporting grabbed))
-                 (on-platform deck (-> *target* control) (new 'stack-no-clear 'collide-query)))
-        (process-grab? *target* #f)
+  "Hold the rider, and the partner who stands on the deck, too: they could walk off. After stop a departing player no longer has a target."
+  (dotimes (i 2)
+    (when (or (coop-active?) (and (zero? i) (not p2?)))
+      (let ((prev (coop-switch-context i)))
+        (when (and *target* (not (focus-test? *target* dead teleporting grabbed))
+                   (on-platform deck (-> *target* control) (new 'stack-no-clear 'collide-query)))
+          (process-grab? *target* #f)
+          )
+        (coop-switch-context prev)
         )
-      (coop-switch-context prev)
+      )
+    )
+  (none)
+  )
+
+(defbehavior coop-elevator-release process ()
+  "Let go whomever this lift holds, never a player held by something else."
+  (dotimes (i 2)
+    (when (or (zero? i) (coop-active?))
+      (let ((prev (coop-switch-context i)))
+        (if (and *target* (focus-test? *target* grabbed) (coop-grabbed-by? self i))
+            (process-release? *target*)
+            )
+        (coop-switch-context prev)
+        )
       )
     )
   (none)
