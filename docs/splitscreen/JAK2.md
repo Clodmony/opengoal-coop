@@ -143,6 +143,11 @@ a non-debug build, other hardware, two people.
 - **Crowded places**: the collision hash holds 256 solid things. The market alone has more than 500 with co-op on, so they are
   ranked by the distance to the nearer living player. Before, player 2 far from player 1 walked through baskets there and
   could not break them. Test: `market`.
+- **Steering**: people and guards in the street walk around both players: `add-all-spheres` adds the partner's sphere to each
+  nav mesh. Test: `steer`.
+- **Jump shots and direct aim**: the game gives up the whole lock-on search when something is behind the player. With co-op, where
+  every actor is alive, that one is skipped instead (`find-nearest-focusable`), so aiming in a crowd locks on better than
+  alone. Test: `air_aim`.
 - **City traffic** updates once per frame. A cell stays active near either player or in either camera's normal range;
   new traffic appears outside both views only. More than 40 m apart, each street leaves part of each type to the
   other. Guards share the alarm and remember each player's last sighting (`traffic-guard-status`).
@@ -190,6 +195,7 @@ skipped when all 128 are alive. The city's traffic hash (253 places) was checked
 - Other grabs than scenes (doors, lifts, talks) hold only the player they grab.
 - No on-screen text for the passenger seat; the passenger sits like a driver.
 - Dark Jak's lightning slows the world for both.
+- Police vehicles shoot faster at both players while player 1 drives (every 3.2 s instead of 4.0 s), not while player 2 does.
 - Player 2 comes back with full health at the distance limit, and on foot if they drove.
 - Level loading follows player 1. Loading around player 2 too would take about 200 to 350 lines and is risky: the
   six `load-state` entries share a few heaps, and the traffic engine has room for two city grids.
