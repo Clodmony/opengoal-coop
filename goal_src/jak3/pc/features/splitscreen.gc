@@ -525,6 +525,14 @@
       (set! (-> prim prim-core collide-with) (-> self control backup-collide-with))
       )
     (logclear! (-> self focus-status) (focus-status dead teleporting))
+    ;; as in target-continue
+    (when (zero? *coop-player*)
+      (dotimes (i 2)
+        (vector-copy! (-> *level* camera-pos i) (camera-pos))
+        (vector-copy! (-> *level* target-pos i) (target-pos 0))
+        )
+      (set! (-> *setting-control* user-default region-mode) #t)
+      )
     )
   :code (behavior ((arg0 vector))
     ;; a light target-continue that leaves the session state alone (load state, continue point, the other camera).
@@ -588,6 +596,11 @@
     (set! *target* #f)
     (set! (-> *coop-continue* name) "coop")
     (vector-copy! (-> *coop-continue* trans) pos)
+    ;; as in start: until the new target runs, player 1's position is wrong and would cross regions (levels, checkpoint)
+    (when (zero? idx)
+      (set! (-> *setting-control* user-default region-mode) #f)
+      (apply-settings *setting-control*)
+      )
     (let ((proc (process-spawn target :init target-init *coop-continue* :name "target"
                                :from *target-dead-pool* :to *target-pool* :stack *kernel-dram-stack*)))
       (set! *target* (if proc (the-as target (-> proc 0 self)) (the-as target #f)))

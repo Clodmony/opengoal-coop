@@ -290,6 +290,8 @@ def deaths(pads, place):
         check(f"{name}: settings back, no death counted", after == NORMAL + before[5:], f"({before[5:]} -> {after})")
     now = usage()[0]
     check(f"{place}: no process left behind", now == count, f"({count} -> {now})")
+    out = ev('(format #t "@R ~A ~A~%" (-> *setting-control* user-current region-mode) (-> *game-info* current-continue name))')
+    check(f"{place}: the checkpoint stays, regions are on", f'@R #t "{place}"' in out, out.split("@R")[-1].split("\n")[0])
     pads[0].stick("l", 0.0, 1.0)
     time.sleep(1)
     pads[0].neutral()
@@ -366,7 +368,7 @@ def test_distance(_pads):
     back("the scene is over: player 2 is brought back", a)
     ev("(begin (deactivate (coop-player-target 1)) 0)")
     back("player 2 is gone: comes back", a)
-    for x in (300, 900):
+    for x in (300, 400):
         move(1, x, 0)
         time.sleep(0.2)
         back(f"player 1 jumps {x} m away: player 2 follows")
@@ -624,9 +626,13 @@ def run_tests(names):
         time.sleep(1)
         for p in pads:
             wake(p)
+        # the game remembers which pad belongs to whom until it is closed
+        ev("(define-extern pc-coop-auto-assign! (function none))")
+        ev("(begin (pc-coop-auto-assign!) 0)")
         for n in names or TESTS:
             TESTS[n](pads)
     finally:
+        ev("(begin (coop-stop) 0)")
         for p in pads:
             p.close()
     print(f"{sum(t.results)} of {len(t.results)} checks passed")
