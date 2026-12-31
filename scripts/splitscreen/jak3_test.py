@@ -2481,6 +2481,84 @@ def test_fights(pads):
           "failed by its task manager" not in detail, (before, after, detail))
 
 
+def round_of():
+    """The running minigame: its type, state and starter (1, 2, or 0 for none)."""
+    m = re.search(r"@ROUND (\S+) (\S+) (-?\d+)", ev("""(let ((h (handle->process (-> *coop-game* host))))
+      (format #t "@ROUND ~A ~A ~D~%" (if h (-> h type symbol) #f) (if (and h (-> h state)) (-> h state name) #f) (if h (+ 1 (-> *coop-game* player)) 0)) 0)"""))
+    return m and (m[1], m[2], int(m[3]))
+
+
+def test_machine(pads):
+    """The arcade machine belongs to whoever starts it: their pad, their view, their life."""
+    piece = """(let ((g (process-by-name "power-game-1" *active-pool*)))
+      (if g (let ((p (the-as power-game-player (handle->process (-> (the-as power-game g) player)))))
+        (if p (format #t "@P ~f~%" (-> p speed)))) ) 0)"""
+
+    def speed(pad):
+        """The piece's speed while this pad holds X: 8, else 4"""
+        pad.button("cross", True)
+        time.sleep(0.3)
+        m = re.search(r"@P (\S+)", ev(piece))
+        pad.button("cross", False)
+        time.sleep(0.2)
+        return m and float(m[1])
+
+    def start(me):
+        other = 3 - me
+        put(other, 1109.6, 25.6, 1110.2)
+        put(me, 1116.0, 25.6, 1116.0)
+        # it is made anew after a round and then waits 3 s
+        wait("the machine is ready", """(let ((g (the-as power-game (process-by-name "power-game-1" *active-pool*))))
+          (if (and g (= (-> g state name) 'idle) (time-elapsed? (-> g state-time) (seconds 3.2))) (format #t "@Ready~%")) 0)""", "@Ready", 20)
+        press(pads[me - 1], "triangle")
+        got = until_round(lambda r: r and r[1] == "active", 12)
+        check(f"P{me} starts the machine", got and got[2] == me, got)
+
+    def until_round(good, limit):
+        end = time.monotonic() + limit
+        while not good(r := round_of()) and time.monotonic() < end:
+            time.sleep(0.2)
+        return r
+
+    ev("""(begin (task-node-close! (game-task-node city-power-game-introduction) 'menu) (task-node-close! (game-task-node city-power-game-wait) 'menu)
+      (task-node-close! (game-task-node city-power-game-resolution) 'menu) 0)""")
+    both("vinroom-start")
+    start(2)
+    time.sleep(2)
+    screen("machine-p2")
+    s = state()
+    check("P1 can walk meanwhile", s[1][0] == "target-stance" and s[2][0] == "target-grab", s)
+    s = speed(pads[0]), speed(pads[1])
+    check("only P2's pad drives the piece", s == (4.0, 8.0), s)
+    kill(2, "generic")
+    r = until_round(lambda r: r and r[2] == 0, 15)
+    check("P2's death ends the round", r and r[2] == 0, r)
+    s = standing(15, 1, 2)
+    check("both stand afterwards", s[1][0] == s[2][0] == "target-stance", s)
+    start(1)
+
+
+def test_range(pads):
+    """The shooting range belongs to whoever starts it at the door; the partner waits beside them until the round is over."""
+    play("city-gun-course-play-for-fun")
+    put(1, 368, 8.6, 1255)
+    put(2, 355.25, 8.6, 1246.86)
+    ev("""(let ((c (-> (coop-player-target 1) control))) (forward-up->quaternion (-> c quat-for-control)
+      (new 'static 'vector :z -1.0 :w 1.0) *up-vector*) (rot->dir-targ! c) 0)""")
+    time.sleep(1)
+    press(pads[0], "cross")
+    time.sleep(0.6)
+    check("P1's button away from the door does nothing", round_of()[2] == 0, round_of())
+    press(pads[1], "cross")
+    time.sleep(5)
+    r, m = round_of(), mission()
+    check("P2 starts the range, P1 waits beside", r[2] == 2 and m["solo"] == "1" and m["p1"] == "held" and gap(state()) < 4, (r, m))
+    kill(2, "generic")
+    s = standing(15, 1, 2)
+    r, m = round_of(), mission()
+    check("P2's death ends the round, both are free", r[2] == 0 and m["p1"] == m["p2"] == "free" and m["solo"] == "-1", (r, m, s))
+
+
 def test_race_line(pads):
     """Player 2 starts on the last lap and drives over the real line, player 1 stands still."""
     play("desert-course-race")

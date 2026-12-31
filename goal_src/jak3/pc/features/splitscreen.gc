@@ -671,6 +671,18 @@
     )
   )
 
+(defun coop-camera-from-partner ()
+  "A new camera starts where the other player's is."
+  (let ((other-cam (the-as camera-combiner (handle->process (-> (coop-context (- 1 *coop-player*)) combiner-handle)))))
+    (when (and other-cam *camera-combiner*)
+      (vector-copy! (-> *camera-combiner* trans) (-> other-cam trans))
+      (matrix-copy! (-> *camera-combiner* inv-camera-rot) (-> other-cam inv-camera-rot))
+      (set! (-> *camera-combiner* fov) (-> other-cam fov))
+      )
+    )
+  (none)
+  )
+
 (defstate target-coop-spawn (target)
   :event (behavior ((proc process) (argc int) (message symbol) (block event-message-block))
     (case message
@@ -755,15 +767,11 @@
     (rot->dir-targ! (-> self control))
     (vector-copy! (-> self control camera-pos) (-> self control trans))
     (cam-start #f)
+    ;; at once as well: from the zero point, the actors around the players would be out of range and start anew
+    (coop-camera-from-partner)
     (suspend)
     (suspend)
-    (let ((other-cam (the-as camera-combiner (handle->process (-> (coop-context (- 1 *coop-player*)) combiner-handle)))))
-      (when (and other-cam *camera-combiner*)
-        (vector-copy! (-> *camera-combiner* trans) (-> other-cam trans))
-        (matrix-copy! (-> *camera-combiner* inv-camera-rot) (-> other-cam inv-camera-rot))
-        (set! (-> *camera-combiner* fov) (-> other-cam fov))
-        )
-      )
+    (coop-camera-from-partner)
     (cam-master-activate-slave #t)
     (target-timed-invulnerable (the-as time-frame (-> *TARGET-bank* hit-invulnerable-timeout)) self 1)
     (let* ((other (coop-player-target (- 1 *coop-player*)))
@@ -2150,6 +2158,23 @@
         #t
         #f
         )
+    )
+  )
+
+(defun coop-print-hint ((text string) (ctx font-context) (invisible symbol) (size int) (bucket bucket-id))
+  "Hints of a running minigame go to the half of the player who plays it, all others to player 1's."
+  (cond
+    ((and (coop-active?) (handle->process (-> *coop-game* host)))
+     (let* ((prev (coop-switch-context (-> *coop-game* player)))
+            (height (coop-print-query text ctx invisible size bucket))
+            )
+       (coop-switch-context prev)
+       height
+       )
+     )
+    (else
+      (print-game-text text ctx invisible size bucket)
+      )
     )
   )
 

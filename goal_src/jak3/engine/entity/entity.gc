@@ -13,6 +13,8 @@
 
 (define *vis-actors* #t)
 
+(define-extern coop-pos-near (function vector vector)) ;; og:preserve-this coop
+
 ;; WARN: Return type mismatch int vs drawable-actor.
 (defmethod mem-usage ((this drawable-actor) (usage memory-usage-block) (flags int))
   (set! (-> usage length) (max 45 (-> usage length)))
@@ -2244,7 +2246,8 @@
                    )
                  )
                 (*vis-actors*
-                  (when (not (and (-> s4-1 vis-info 0) (-> s4-1 all-visible?)))
+                  ;; og:preserve-this coop: visibility is off, all-visible? is always #t once the level is there
+                  (when (not (and (-> s4-1 vis-info 0) (if (coop-active?) (= (-> s4-1 all-visible?) 'loading) (-> s4-1 all-visible?))))
                     (let* ((s3-4 (-> s4-1 entity))
                            (s2-3 (-> s3-4 length))
                            (s0-0 #f)
@@ -2253,7 +2256,7 @@
                         (let ((sv-48 (-> s3-4 data s1-1)))
                           (cond
                             ;; og:preserve-this entity blacklist
-                            ((and (#if PC_PORT (or (with-pc (and (not (-> *pc-settings* ps2-actor-vis?))
+                            ((and (#if PC_PORT (or (with-pc (and (or (coop-active?) (not (-> *pc-settings* ps2-actor-vis?))) ;; og:preserve-this coop
                                                                  ;; ban specific entities
                                                                  ; (not (let ((name (res-lump-struct (-> sv-48 entity) 'name string)))
                                                                  ;      (nmember name '("fort-entry-gate-11"
@@ -2269,7 +2272,13 @@
                                                (is-object-visible? s4-1 (-> sv-48 vis-id)))
                                   (not (logtest? (-> sv-48 perm status) (entity-perm-status bit-9 bit-10)))
                                   (not (logtest? (-> sv-48 kill-mask) sv-32))
-                                  (or (-> s4-1 vis-info 0) (< (vector-vector-distance (-> sv-48 trans) sv-16) (-> sv-48 vis-dist)))
+                                  ;; og:preserve-this coop: near either player. Player 1's camera alone would take away what player 2 sees.
+                                  (or (-> s4-1 vis-info 0)
+                                      (< (vector-vector-distance (-> sv-48 trans) sv-16) (-> sv-48 vis-dist))
+                                      (and (coop-active?)
+                                           (< (vector-vector-distance (-> sv-48 trans) (coop-pos-near (-> sv-48 trans))) (-> sv-48 vis-dist))
+                                           )
+                                      )
                                   ;; og:preserve-this PC port note: added this extra check to fix level types being used after deload because of bad entity placement
                                   (#if PC_PORT
                                       (or (not (type-type? (-> sv-48 entity type) entity-actor)) (and (valid? (-> (the-as entity-actor (-> sv-48 entity)) etype) type "entity-type-check etype" #f *stdcon*)
