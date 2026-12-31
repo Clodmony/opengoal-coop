@@ -414,7 +414,8 @@ def noise(text):
 
 
 def test_long(pads):
-    """5 minutes (JAK3_LONG seconds) with both players moving: no crash, no kind of error line that playing alone does not write."""
+    """5 minutes (JAK3_LONG seconds) with both players moving, every 10 s one or both die and come back: no crash, no kind of
+    error line that playing alone does not write."""
     seconds = int(os.environ.get("JAK3_LONG", "300"))
     places = ("waspala-start", "ctyslumb-start", "desert-start")
     arm()
@@ -434,7 +435,8 @@ def test_long(pads):
         go(place)
         play(12, 1)
     known, size = noise(t.log("gk")), len(t.log("gk"))
-    gone = 0
+    alive = lambda s: len(s) == 2 and not any("death" in v[0] or "spawn" in v[0] or "continue" in v[0] for v in s.values())
+    died = {1: 0, 2: 0, 3: 0}
     for place in places:
         both(place)
         end = time.monotonic() + seconds / len(places)
@@ -443,18 +445,22 @@ def test_long(pads):
             if "@UP" not in ev('(format #t "@UP~%")', 10):
                 check(f"{place}: the game runs", False)
                 return
-            seen, limit = state(), time.monotonic() + 15
-            gone += any("death" in v[0] or "coop-spawn" in v[0] for v in seen.values()) or len(seen) < 2
-            while len(seen) < 2 and time.monotonic() < limit:  # dead players come back by themselves
+            who, spawns = random.choice((1, 2, 3)), t.log("gk").count("[coop] player ")
+            for p in (1, 2):
+                if who & p:
+                    kill(p, random.choice(("endlessfall", "generic")))
+            seen, limit = {}, time.monotonic() + 15
+            while not (alive(seen) and t.log("gk").count("[coop] player ") > spawns) and time.monotonic() < limit:
                 time.sleep(0.3)
                 seen = state()
-            if len(seen) < 2:
-                check(f"{place}: both players are there", False, seen)
+            died[who] += 1
+            if not alive(seen) or t.log("gk").count("[coop] player ") <= spawns:
+                check(f"{place}: back after a death ({who}, 3 is both)", False, seen)
                 both(place)
         check(f"{place}: the game runs", True)
     # the game's own, also alone: Jak's streamed animations are swapped in the frame that drew one of them (he is put on another first)
     new = {n for n in noise(t.log("gk")[size:]) - known if "anim-decomp: removing cache entry" not in n}
-    check("no new kind of error line", not new, sorted(new) or f"(a player was seen dead {gone} times)")
+    check("no new kind of error line", not new, sorted(new) or f"(deaths of player 1, 2, both: {list(died.values())})")
 
 
 WAITS = """(begin (define *coop-wait* (the-as uint 0)) (define *coop-frames* 0) (define *coop-syncv* syncv)
