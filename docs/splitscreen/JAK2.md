@@ -141,6 +141,9 @@ a non-debug build, other hardware, two people.
 - **City traffic** updates once per frame. A cell stays active near either player or in either camera's normal range;
   new traffic appears outside both views only. More than 40 m apart, each street leaves part of each type to the
   other. Guards share the alarm and remember each player's last sighting (`traffic-guard-status`).
+- **Vehicle prompts**: each player has their own `vehicle-hud-chooser`, and player 2's prompt does not wait for the game's one
+  query channel, so both can be offered a vehicle at once. An empty vehicle offers itself to the nearer player only; a
+  driven one offers its free seat within 4 m, once the driver sits. Test: `own_cars`.
 - **Dark Jak**: each Jak keeps his own skin (hair, brows, face, fingers) in both views. `pc-merc-draw-request` sends player 2's morph
   with their model; when it differs from player 1's, Merc draws them with four textures of their own
   (`TextureAnimator::prepare_player2_skin`). This needs a `gk` built with it. `coop-darkjak-fade` darkens only the transforming
@@ -182,6 +185,7 @@ skipped when all 128 are alive. The city's traffic hash (253 places) was checked
 
 ## Known gaps
 
+- Talk, turret and mech prompts share one query channel between the two players.
 - Other grabs than scenes (doors, lifts, talks) hold only the player they grab.
 - No on-screen text for the passenger seat; the passenger sits like a driver.
 - Dark Jak's lightning slows the world for both.
