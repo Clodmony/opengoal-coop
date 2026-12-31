@@ -22,6 +22,7 @@ if N not in (4, 5, 6, 7):
 RUN = os.path.join(ROOT, f"build/jak2-test/{N}")
 SOCK = os.path.join(RUN, "sock")
 GK_PORT, GOALC_PORT, DEBUG_PORT = 8112 + 10 * N, 8181 + N, 8300 + N
+GAME = "jak2"  # jak3_test.py uses this file too
 PRODUCT = [0x028F, 0x02E3, 0x0B00, 0x0B12][N - 4]
 PAD_CMDS = os.path.join(RUN, "pads.cmds")
 ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
@@ -81,7 +82,7 @@ def pad_env():
 
 
 def serve():
-    settings = f"{RUN}/config/OpenGOAL/jak2/settings/pc-settings.gc"
+    settings = f"{RUN}/config/OpenGOAL/{GAME}/settings/pc-settings.gc"
     os.makedirs(os.path.dirname(settings), exist_ok=True)
     if os.path.exists(settings):  # the game writes it; test games stay out of the Discord status
         text = open(settings).read()
@@ -102,7 +103,7 @@ def serve():
             p.wait()
 
     gk = None
-    goalc = start("goalc", ["./build/goalc/goalc", "--game", "jak2", "--user", getpass.getuser(), "--proj-path", ROOT,
+    goalc = start("goalc", ["./build/goalc/goalc", "--game", GAME, "--user", getpass.getuser(), "--proj-path", ROOT,
                             "--port", str(GOALC_PORT), "--debug-port", str(DEBUG_PORT)], stdin=subprocess.PIPE, text=True)
     if os.path.exists(SOCK):
         os.unlink(SOCK)
@@ -120,7 +121,7 @@ def serve():
                 open(PAD_CMDS, "w").close()
                 # its own home: every start writes a Discord .desktop entry with its path there
                 home = [f"HOME={RUN}/home", f"XDG_DATA_HOME={RUN}/home/.local/share"]
-                gk = start("gk", screen + pad_env() + home + ["./build/game/gk", "--proj-path", ROOT, "-v", "--game", "jak2", "--port",
+                gk = start("gk", screen + pad_env() + home + ["./build/game/gk", "--proj-path", ROOT, "-v", "--game", GAME, "--port",
                                            str(GK_PORT), "--config-path", f"{RUN}/config", "--", "-boot", "-fakeiso",
                                            "-debug"], stdin=subprocess.DEVNULL)
             else:
@@ -2279,7 +2280,7 @@ def test_menu(pads):
     misc(5)
     tap("cross", "right", "cross")
     off = "@F #f" in ev('(format #t "@F ~A~%" (-> *pc-settings* coop-friendly-fire?))')
-    kept = "(coop-friendly-fire? #f)" in open(f"{RUN}/config/OpenGOAL/jak2/settings/pc-settings.gc").read()
+    kept = "(coop-friendly-fire? #f)" in open(f"{RUN}/config/OpenGOAL/{GAME}/settings/pc-settings.gc").read()
     tap("cross", "right", "cross", "start")
     time.sleep(4)
     on = "@F #t" in ev('(format #t "@F ~A~%" (-> *pc-settings* coop-friendly-fire?))')
@@ -2715,7 +2716,7 @@ def shot(out):
     ev("(begin (pc-screen-shot) 0)")
     for _ in range(50):
         time.sleep(0.1)
-        new = [f for f in glob.glob(f"{RUN}/config/OpenGOAL/jak2/screenshots/*.png") if os.path.getmtime(f) >= t - 1]
+        new = [f for f in glob.glob(f"{RUN}/config/OpenGOAL/{GAME}/screenshots/*.png") if os.path.getmtime(f) >= t - 1]
         if new:
             time.sleep(0.5)
             return shutil.copy(max(new, key=os.path.getmtime), out)
