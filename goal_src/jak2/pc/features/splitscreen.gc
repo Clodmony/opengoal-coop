@@ -1410,10 +1410,31 @@
   (none)
   )
 
+(defun coop-hud-for-both? ((this hud))
+  "Does this hud piece count for both players: a mission's counter or timer, a companion's or a boss's health? Not a player's
+   own (they belong to a target), nor the score of a minigame or race, which is for the one who plays."
+  (let ((name (-> this type symbol)))
+    (and (coop-active?)
+         (not (and (coop-pinned? this) (-> *coop-pin* view?)))
+         (case name
+           (('hud-score 'hud-big-score 'hud-goal 'hud-miss 'hud-race-final-stats)
+            #f
+            )
+           ;; missions make these as children of *target*; the timer of a judged run on the hoverboard is its judge's
+           (('hud-timer 'hud-progress 'hud-moneybag 'hud-rocketsensor 'hud-homing-beacon 'hud-dark-eco-pickup 'hud-green-eco-pickup)
+            (or (< (coop-owner-player this) 0) (type? (ppointer->process (-> this parent)) target))
+            )
+           (else
+             (< (coop-owner-player this) 0)
+             )
+           )
+         )
+    )
+  )
+
 (defun coop-draw-hud ((this hud))
-  "Draw a hud piece into its player's view. Player 2 has none on a frame with one view. A boss's health bar runs with the
-   player it attacks: it is for both, or it would jump from view to view. A minigame's is for the one who plays."
-  (let ((both? (and (coop-active?) (coop-pinned? this) (not (-> *coop-pin* view?)))))
+  "Draw a hud piece into its player's view, or into both. Player 2 has none on a frame with one view."
+  (let ((both? (coop-hud-for-both? this)))
     (if (or (zero? *coop-player*) both?)
         (draw this)
         )
@@ -1427,10 +1448,14 @@
   )
 
 (defun coop-add-hud-icon ((proc process-drawable) (dc draw-control) (z float) (dma-buf dma-buffer))
-  "Draw the model of a hud piece (a dma-add-func) in its owner's view only."
-  (if (= *coop-player* (max 0 (coop-owner-player proc)))
-      (dma-add-process-drawable-hud proc dc z dma-buf)
-      )
+  "Draw the model of a hud piece (a dma-add-func), a child of it, in the views the piece is in."
+  (let ((piece (ppointer->process (-> proc parent))))
+    (if (or (= *coop-player* (max 0 (coop-owner-player proc)))
+            (and (type? piece hud) (coop-hud-for-both? (the-as hud piece)))
+            )
+        (dma-add-process-drawable-hud proc dc z dma-buf)
+        )
+    )
   (none)
   )
 
