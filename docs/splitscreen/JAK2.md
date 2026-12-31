@@ -184,6 +184,12 @@ load another version of the sewer shaft, so the lift is unloaded during the ride
 nearest player is not the one who counts: leaving an area, or being ahead of a companion). Staying near someone needs one player,
 being too far away needs both. Test: `goals`.
 
+**The first missions:** `fortress-escape` to `atoll-battle` (seven missions) were taken to their ends with two players by script, with
+shortcuts (test `first_missions`). The bridge and the falling platforms of the ruins tower return after 5 s, or a player who comes back
+beside the partner could not cross any more (`coop-fallen-again`). The tank in the fortress dump dies only when no player is up on its
+way. The 4 s without a player on Ashelin's platform count from the start of her battle. Not walked: the middle of `fortress-dump`, the
+way to the valve in `atoll-water`, the way up in `atoll-battle`, and most enemies on the ways.
+
 **The story's end:** `nest-get-to-gun`, `nest-enter` and `nest-boss` were taken through to the credits with two players by script, with
 shortcuts (test `finale`). Either player can press the switch, start the scene at the gun and enter the arena. The boss attacks the
 nearest player and both can hit him. One who dies comes back beside the other and the boss keeps his stage and health; when both die the
