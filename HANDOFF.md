@@ -14,7 +14,8 @@ game you worked on.
 Last updated 2027-01-01 (controller list crash fixed, after v0.2.1).
 
 **In the next release, not in v0.2.1:** zoomer respawn on the pad (#287); the game thread locks to read the
-controller list (same commit as Jak 2's #291). The second **changes C++**: the next package needs new binaries.
+controller list (same commit as Jak 2's #291). The second (#292, merged)
+**changes C++**: `tip/` has the new binaries, the next package needs them too.
 
 ## Upstream sync (2026-12-28, #184)
 
