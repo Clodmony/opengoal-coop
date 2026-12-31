@@ -132,7 +132,9 @@ a non-debug build, other hardware, two people.
   stadium, the third in the city). `coop-race-update` replaces the end of `active` for two racers: off-track death, who is
   out, each player's counters, and the end. The first player across the line ends the race: won in first place, else lost.
   A dead racer is held beside the partner; both out is a fail. In Errol's challenge each player has their own ring count.
-  The race files are level code: nothing in `splitscreen.gc` may call them. Tests: `races`, `city_missions`.
+  The race files are level code: nothing in `splitscreen.gc` may call them. Their data starts as zeros each time the level
+  loads, and `handle->process` of 0 crashes the game (0 is not `#f`): set handles to `#f` right after the `define`.
+  Tests: `races`, `race_first`, `race_early`, `city_missions`.
 - **City missions**: a goal that a mission measures itself uses `coop-target-near` / `coop-pos-near` (the nearest living player,
   optionally one in a vehicle) instead of `*target*` / `target-pos`. For a passenger use `coop-ride-vehicle` and
   `coop-abandoned?`: `pilot` is 0, not `#f`, for a player who was never in a vehicle. Test: `city_missions`.
