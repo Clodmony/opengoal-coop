@@ -179,7 +179,8 @@ on a detached HEAD at `origin/jak1-coop`, then
    #248 (docs, eco enemies), #249 (README, downloads), #253 and #257 (the bosses) are merged.
    The beta has three bugs fixed since: player 2's camera overhead below sea level (#269), the crash when both die
    next to a closed eco door, and player 2 on foot when co-op starts while player 1 rides (TESTING 75, 77, 78). A
-   v0.2.1 with them needs the whole suite and the owner's OK.
+   v0.2.1 with them (#269, #278 merged) is being prepared, with the owner's OK of 2026-12-31: whole suite, GitHub dry
+   run, notes; publishing needs a separate final OK.
    The README's download badge counts all releases, which are Jak 1 only so far:
    split it per game when Jak 2 gets its first release.
 2. **The owner plays the package** (no date) (`builds/jak1-coop.tar.gz` in the tools checkout, from `25d2722a0`, with #240
