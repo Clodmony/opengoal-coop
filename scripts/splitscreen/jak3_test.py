@@ -2409,6 +2409,78 @@ def test_mission_pickups(_pads):
     unpin()
 
 
+def test_fights(pads):
+    """Shared mine boss, one attack per target, one life per minigame, one restart on a wipe."""
+    import jak3_missions
+
+    play("mine-boss")
+    # Use the same entity as task-manager-prebot. Check the type before reading level fields.
+    boss = """(let ((e (entity-by-name "prebot-2")))
+                (the-as prebot (and e (as-type (-> e extra process) prebot))))"""
+    snapshot = f"""(let ((b {boss}))
+      (when (and b (nonzero? (-> b root)))
+        (format #t "@BOSS ~D ~D ~f~%" (-> b pid) (-> b stage) (-> b stage-hit-points))) 0)"""
+
+    def stats():
+        match = re.search(r"@BOSS (\d+) (-?\d+) (\S+)", ev(snapshot))
+        return match.groups() if match else None
+
+    wait("live mine boss", snapshot, "@BOSS ", 15)
+    screen("fights-mine")
+    # One non-yielding evaluation. No movement, damage or boss state changes reach the simulation.
+    result = ev(f"""(let ((b {boss}) (a (coop-player-target 0)) (c (coop-player-target 1)) (m {MANAGER}))
+      (when (and a c b m)
+        (let ((old (coop-attack-player b)))
+          (protect ((-> a control trans quad) (-> c control trans quad) (-> c focus-status))
+            (vector-copy! (-> a control trans) (-> b root trans))
+            (vector-copy! (-> c control trans) (-> b root trans))
+            (+! (-> a control trans x) (meters 9))
+            (+! (-> c control trans x) (meters 2))
+            (coop-pin b)
+            (format #t "@A ~D" (coop-player-for-process b))
+            (+! (-> c control trans x) (meters 20))
+            (format #t " ~D" (coop-player-for-process b))
+            (coop-pin b)
+            (format #t " ~D" (coop-player-for-process b))
+            (+! (-> a control trans x) (meters 20))
+            (coop-pin b)
+            (logior! (-> c focus-status) (focus-status dead))
+            (format #t " ~D~%" (coop-player-for-process b)))
+          (if (< old 0) (coop-unpin b)
+            (dotimes (i COOP_ATTACK_COUNT)
+              (if (= b (handle->process (-> *coop-attacks* i boss))) (set! (-> *coop-attacks* i player) old)))))
+        (format #t "@HIT ~A ~A~%" (coop-combatant? a) (coop-combatant? c))
+        (when (not (handle->process (-> *coop-game* host)))
+          (coop-begin-game m 1)
+          (coop-begin-game m 0)
+          (format #t "@ROUND ~D ~A" (coop-player-for-process m) (coop-game-lost? m))
+          (protect ((-> c focus-status))
+            (logior! (-> c focus-status) (focus-status dead))
+            (format #t " ~A ~D" (coop-game-lost? m) (coop-player-for-process m)))
+          (coop-end-game m)
+          (format #t " ~D~%" (coop-game-player m)))) 0)""")
+    check("P2 nearest, stays through crossing, P1 at next attack, P1 on P2 death", "@A 1 1 0 0" in result, result)
+    check("both count as combatants", "@HIT #t #t" in result, result)
+    check("a P2 round rejects takeover, reports loss and releases ownership", "@ROUND 1 #f #t 1 -1" in result, result)
+
+    for me in (2, 1):
+        before, counters = stats(), mission()
+        kill(me, "generic")
+        dead = until(2, lambda m: m[f"p{me}"] == "dead")
+        check(f"P{me} alone dies during the fight", dead.get(f"p{me}") == "dead" and dead.get("manager") == "active", dead)
+        s = standing(10, 1, 2)
+        after, now = stats(), mission()
+        check(f"P{me} comes back beside the other player", now.get("p1") == now.get("p2") == "free" and 0 <= gap(s) < 10, (s, now))
+        check(f"P{me} death preserves boss pid, stage, health and try count", before and before == after and
+              now.get("tries") == counters.get("tries") and now.get("manager") == "active", (before, after, now))
+    before = stats()
+    ok, detail = jak3_missions.both_die("mine-boss", pads)
+    wait("boss after both die", snapshot, "@BOSS ", 15)
+    after = stats()
+    check("one restart with a fresh boss on a wipe", ok and before and after and before[0] != after[0] and
+          "failed by its task manager" not in detail, (before, after, detail))
+
+
 TESTS = {k[5:]: v for k, v in globals().items() if k.startswith("test_")}
 
 

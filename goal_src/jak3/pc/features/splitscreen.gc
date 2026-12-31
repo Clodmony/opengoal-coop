@@ -2134,26 +2134,13 @@
   )
 
 (defun coop-fight-solo? ((tgt target))
-  "The partner waits during a mounted turret ride and in the enclosed shooting course."
-  (if (or (and (-> tgt state)
-           (case (-> tgt state name)
-             (('target-turret-get-on 'target-turret-stance 'target-turret-stance-fire 'target-turret-get-off)
-              ;; The forest has several independent emplacements. Both players can mount one.
-              (and (nonzero? (-> tgt turret))
-                   (let ((gun (handle->process (-> (the-as pilot-info (-> tgt turret)) vehicle))))
-                     (if (and gun (!= (-> gun type symbol) 'for-turret)) #t #f)
-                     )
-                   )
-              )
-             (else #f)
-             ))
-      (let ((host (handle->process (-> *coop-game* host))))
-        (if (and host (= (-> host type symbol) 'gungame-task-manager) (= tgt (handle->process (-> *coop-game* life)))) #t #f)
+  "The partner waits outside the enclosed shooting course. Guns nobody gets out of are in coop-locked-turret?."
+  (let ((host (handle->process (-> *coop-game* host))))
+    (if (and host (= (-> host type symbol) 'gungame-task-manager) (= tgt (handle->process (-> *coop-game* life))))
+        #t
+        #f
         )
-      )
-      #t
-      #f
-      )
+    )
   )
 
 (defun coop-stop-fights ()
