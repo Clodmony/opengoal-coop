@@ -135,12 +135,55 @@
 ;; draw-zoom-blur computes next frame's alpha from the projected position in this camera.
 (define *coop-player2-zoom-alpha* 0.0)
 
+;; og:preserve-this coop: the game's bg-a changes the final, combined picture.
+;; Keep the two ramps here so a respawn can discard just its own fade.
+(define *coop-dark-fade* (new 'static 'array float 2 0.0 0.0))
+
+(defun coop-darkjak-fade ()
+  "Run once per view in its player's context, after both cameras have drawn."
+  (when (and *target* (-> *target* state))
+    (let ((owner (new 'static 'array int32 2 0 0))
+          (last-frame (new 'static 'array time-frame 2 (seconds 0) (seconds 0)))
+          (amount (case (-> *target* state name)
+                    (('target-darkjak-get-on) (* 0.45 (-> *target* darkjak-interp)))
+                    (('target-darkjak-smack-charge) 0.45)
+                    (else 0.0)))
+          )
+      ;; A return from solo or a cutscene can retain the same target.
+      (when (or (!= (-> owner *coop-player*) (-> *target* pid))
+                (!= (-> last-frame *coop-player*) (-> *display* real-clock old-frame-counter)))
+        (set! (-> owner *coop-player*) (-> *target* pid))
+        (set! (-> *coop-dark-fade* *coop-player*) 0.0)
+        )
+      (set! (-> last-frame *coop-player*) (-> *display* real-clock frame-counter))
+      (seek! (-> *coop-dark-fade* *coop-player*) amount
+             (* (if (> amount 0.0) 8.0 0.5) (-> *display* real-clock seconds-per-frame)))
+      (when (and (-> *setting-control* user-current allow-blackout)
+                 (= (-> *setting-control* user-current bg-a-force) 0.0)
+                 (> (-> *coop-dark-fade* *coop-player*) 0.0))
+        (with-dma-buffer-add-bucket ((buf (-> (current-frame) global-buf)) (bucket-id debug-no-zbuf2))
+          (dma-buffer-add-gs-set buf
+                                 (test-1 (new 'static 'gs-test :zte #x1 :ztst (gs-ztest always)))
+                                 (alpha-1 (new 'static 'gs-alpha :b #x1 :d #x1)))
+          (let ((tint (if (> amount 0.0) 25 0)))
+            (draw-sprite2d-xy-absolute buf 0 0 512 416
+              (new 'static 'rgba :r tint :b tint :a (the int (* 128.0 (-> *coop-dark-fade* *coop-player*)))) #x3fffff)
+            )
+          )
+        )
+      )
+    )
+  (none)
+  )
+
 (defun coop-blit-player2-view ()
   "Emit the filter, zoom blur or slow-time packets for the second framebuffer. Only player 1
    controls menu transitions and the capture countdown."
   (let ((work *blit-displays-work*))
     (when (and (not (get-menu-mode work)) (not (get-screen-copied work)) (zero? (-> work count-down)))
+      (coop-darkjak-fade) ;; og:preserve-this coop
       (with-coop-player2-group
+        (coop-darkjak-fade) ;; og:preserve-this coop
         (if (-> *screen-filter* draw?) (draw *screen-filter*))
         (protect ((-> work zoom-blur-alpha-current))
           (set! (-> work zoom-blur-alpha-current) *coop-player2-zoom-alpha*)

@@ -128,6 +128,16 @@ city has none.
 
 Test: `use`.
 
+## Skin and eyes
+
+- **Skin.** Dark Jak's five animated skin textures exist once. Player 1 sets them; player 2 sends the strength of his change with each draw
+  (`pc-merc-draw-request`) and gets textures of his own when the two differ (`TextureAnimator::prepare_player2_skin`). Light Jak's glow, wings and
+  shield belong to each player already.
+- **Eyes.** Player 2's Jak and Daxter have two extra eye controls (`*coop-p2-eyes*`) and the free pairs 16 and 17, told apart by the inverted hash of
+  the model's name. Scenes keep their own. This needs a `gk` built with it.
+- **Darkening** while turning dark or charging is drawn per view (`coop-darkjak-fade`), not with the background colour both share.
+- Test: `looks`, all mixes of normal, dark and light, each Jak seen from both views.
+
 ## Left out so far
 
 - Tube, mech and indax sections restart as for one player.

@@ -31,6 +31,18 @@
 
 (define *current-eye-merc-ctrl-name* (the string #f))
 
+;; og:preserve-this coop: login can use every one of the 32 controls below. Keep
+;; two more outside that array. In EyeRenderer's 20 pairs, 32px eyes use 0..15
+;; and 64px eyes use 0, 4, 8, 12. Only gameplay Jak and Daxter use these extras.
+(define *coop-p2-eyes* (new 'static 'inline-array eye-control 2))
+(dotimes (i 2)
+  (let ((eyes (-> *coop-p2-eyes* i)))
+    (set! (-> eyes process) (the-as handle #f))
+    (set! (-> eyes high-res?) #f)
+    (set! (-> eyes eye-slot) (the-as uint (+ 16 i)))
+    )
+  )
+
 (define *eye-work* (new 'static 'eye-work
                      :sprite-tmpl (new 'static 'dma-gif-packet
                        :dma-vif (new 'static 'dma-packet
@@ -161,9 +173,11 @@
                 (set! (-> (the-as (inline-array vector4w) v1-25) 1 quad) (-> *eye-work* sprite-tmpl quad 1))
                 (set-vector! (-> (the-as (inline-array vector4w) v1-25) 2) 128 128 128 128)
                 (set-vector! (-> (the-as (inline-array vector4w) v1-25) 3) 0 0 0 0)
-                ;; og:preserve-this: stash the hashed name of the merc-ctrl that will read these eyes:
+                ;; og:preserve-this coop: the same merc name draws twice. Merc2 tags
+                ;; player 2's lookup the same way, including when both are normal.
                 (set! (-> (the (pointer uint64) v1-25) 6)
-                      (fnv64-string *current-eye-merc-ctrl-name*)
+                      (let ((hash (fnv64-string *current-eye-merc-ctrl-name*)))
+                        (if (>= (-> arg1 eye-slot) 16) (lognot hash) hash))
                       )
                 (set-vector! (-> (the-as (inline-array vector4w) v1-25) 4) (* s4-0 16) (the-as int (* s3-0 16)) #xffffff 0)
                 (set-vector! (-> (the-as (inline-array vector4w) v1-25) 5) 0 0 0 0)
@@ -706,8 +720,11 @@
 
 (defun update-eyes ()
   (when (not (-> *blit-displays-work* screen-copied))
-    (dotimes (gp-0 32)
-      (let* ((s5-0 (-> *eye-control-array* data gp-0))
+    ;; og:preserve-this coop: once per frame, with visibility from either camera.
+    (dotimes (gp-0 (if (coop-active?) 34 32))
+      (let* ((s5-0 (if (< gp-0 32)
+                       (-> *eye-control-array* data gp-0)
+                       (-> *coop-p2-eyes* (- gp-0 32))))
              (v1-7 (handle->process (-> s5-0 process)))
              )
         (when (and v1-7
@@ -945,6 +962,35 @@
     )
   )
 
+;; og:preserve-this coop: only the source shaders belong to the shared model.
+;; Leave the private controls' destination shader lists empty. Merc2 selects
+;; their textures by name and side without patching the other player's model.
+(defun merc-eye-control-for ((proc process-drawable) (ctrl merc-eye-ctrl) (override? symbol))
+  (let* ((dc (-> proc draw))
+         (owner (coop-eye-owner dc))
+         (p2? (= owner 1))
+         (eyes (if p2?
+                   (-> *coop-p2-eyes* (-> ctrl eye-slot))
+                   (-> *eye-control-array* data (-> ctrl eye-ctrl-index))))
+         )
+    (when (and p2? (!= (handle->process (-> eyes process)) proc))
+      (set! (-> eyes random-time) (the-as uint 60))
+      (set! (-> eyes blink) 0.0)
+      )
+    ;; The normal override reuses a previous animation. A new player can
+    ;; already have an override on the very first frame after spawning.
+    (when (or (not override?) (>= owner 0))
+      (set! (-> eyes process) (process->handle proc))
+      (set! (-> eyes shaders) (-> ctrl shader))
+      (set! (-> eyes bucket)
+            (the-as uint (vu1-bucket-map (the-as int (-> *level* draw-index-map (-> dc level-index)))
+                                         (the-as int (-> dc default-texture-page))
+                                         (merc-mode texture))))
+      )
+    eyes
+    )
+  )
+
 (defun merc-eye-anim ((arg0 process-drawable))
   (let* ((v1-2 (-> arg0 draw mgeo header eye-ctrl))
          (a0-2 (-> arg0 skel float-channels))
@@ -972,7 +1018,7 @@
                )
       (cond
         ((and (-> arg0 skel override) (!= (-> arg0 skel override 41) 0.0))
-         (let ((v1-6 (-> *eye-control-array* data (-> v1-2 eye-ctrl-index)))
+         (let ((v1-6 (merc-eye-control-for arg0 v1-2 #t)) ;; og:preserve-this coop
                (a0-24 (-> arg0 skel override))
                )
            (set! (-> v1-6 left x) (-> a0-24 42))
@@ -991,23 +1037,11 @@
          (logior! (-> arg0 skel status) (joint-control-status eye-anim-valid))
          )
         (else
-          (let* ((s5-0 (-> *eye-control-array* data (-> v1-2 eye-ctrl-index)))
+          ;; og:preserve-this coop: merc-eye-control-for also sets the bucket and shaders.
+          (let* ((s5-0 (merc-eye-control-for arg0 v1-2 #f))
                  (f0-13 (-> s3-0 frame-num))
                  (f30-0 (- f0-13 (* (the float (the int (/ f0-13 1.0))) 1.0)))
                  )
-            (set! (-> s5-0 process) (process->handle arg0))
-            (set! (-> s5-0 shaders) (-> v1-2 shader))
-            (let ((a0-34 *level*)
-                  (v1-11 (-> arg0 draw))
-                  )
-              (set! (-> s5-0 bucket) (the-as uint (vu1-bucket-map
-                                                    (the-as int (-> a0-34 draw-index-map (-> v1-11 level-index)))
-                                                    (the-as int (-> v1-11 default-texture-page))
-                                                    (merc-mode texture)
-                                                    )
-                                             )
-                    )
-              )
             (let ((s2-0 (new 'stack-no-clear 'eye))
                   (s1-0 (new 'stack-no-clear 'eye))
                   )

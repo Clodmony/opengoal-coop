@@ -882,11 +882,11 @@
          )
         )
       )
-    (set-darkjak-texture-morph! (if (logtest? (-> self target-effect) (target-effect te6))
-                                    1.0
-                                    f30-0
-                                    )
-                                )
+    ;; og:preserve-this coop: the default texture upload belongs to player 1.
+    ;; Player 2's morph travels with their model in pc-merc-draw-request.
+    (when (zero? *coop-player*)
+      (set-darkjak-texture-morph! (if (logtest? (-> self target-effect) (target-effect te6)) 1.0 f30-0))
+      )
     )
   0
   (none)
@@ -939,7 +939,9 @@
     (remove-setting! 'bg-g)
     (remove-setting! 'bg-b)
     (remove-setting! 'bg-a)
-    (persist-with-delay *setting-control* 'bg-a-speed (seconds 3) 'bg-a-speed 'abs 0.5 0)
+    ;; og:preserve-this coop: coop-darkjak-fade handles the return to normal too.
+    (if (not (coop-active?))
+        (persist-with-delay *setting-control* 'bg-a-speed (seconds 3) 'bg-a-speed 'abs 0.5 0))
     (target-danger-set! 'harmless #f)
     (remove-setting! 'gun)
     (persist-with-delay *setting-control* 'gun (seconds 0.5) 'gun #f 0.0 0)
@@ -1000,8 +1002,11 @@
         )
     (target-start-attack)
     (target-danger-set! 'get-on #f)
-    (set-setting! 'bg-r 'abs 0.1 0)
-    (set-setting! 'bg-b 'abs 0.1 0)
+    ;; og:preserve-this coop: the display background affects both views.
+    (when (not (coop-active?))
+      (set-setting! 'bg-r 'abs 0.1 0)
+      (set-setting! 'bg-b 'abs 0.1 0)
+      )
     (set-forward-vel 0.0)
     (let ((gp-1 0))
       (while (not (logtest? (-> self control status) (collide-status on-surface)))
@@ -1018,7 +1023,9 @@
     (ja-no-eval :group! jakb-darkjak-get-on-fast-ja :num! (seek!) :frame-num 0.0)
     (until (ja-done? 0)
       (set! (-> self darkjak-interp) (lerp-scale 0.0 1.0 (ja-aframe-num 0) 5.0 15.0))
-      (set-setting! 'bg-a 'abs (* 0.45 (-> self darkjak-interp)) 0)
+      ;; og:preserve-this coop
+      (if (not (coop-active?))
+          (set-setting! 'bg-a 'abs (* 0.45 (-> self darkjak-interp)) 0))
       (suspend)
       (ja :num! (seek!))
       )
@@ -1071,7 +1078,9 @@
     (logior! (-> self target-flags) (target-flags lleg-still rleg-still))
     (set! (-> self neck flex-blend) 0.0)
     (set! (-> self control mod-surface) *darkjak-trans-mods*)
-    (kill-persister *setting-control* (the-as engine-pers 'bg-a-speed) 'bg-a-speed)
+    ;; og:preserve-this coop
+    (if (not (coop-active?))
+        (kill-persister *setting-control* (the-as engine-pers 'bg-a-speed) 'bg-a-speed))
     )
   :exit (behavior ()
     (logclear! (-> self target-flags) (target-flags lleg-still rleg-still))
@@ -1522,7 +1531,9 @@
     (remove-setting! 'bg-b)
     (remove-setting! 'bg-a)
     (update-rates! (-> *display* entity-clock) 1.0)
-    (persist-with-delay *setting-control* 'bg-a-speed (seconds 3) 'bg-a-speed 'abs 0.5 0)
+    ;; og:preserve-this coop
+    (if (not (coop-active?))
+        (persist-with-delay *setting-control* 'bg-a-speed (seconds 3) 'bg-a-speed 'abs 0.5 0))
     (let ((gp-0 (handle->process (-> self darkjak charge-effect))))
       (when gp-0
         (let ((v1-18 (the-as sound-rpc-set-param (get-sound-buffer-entry))))
@@ -1577,9 +1588,12 @@
         )
       )
     (until #f
-      (set-setting! 'bg-r 'abs 0.1 0)
-      (set-setting! 'bg-b 'abs 0.1 0)
-      (set-setting! 'bg-a 'abs 0.45 0)
+      ;; og:preserve-this coop: charging uses the same per-view fade as transforming.
+      (when (not (coop-active?))
+        (set-setting! 'bg-r 'abs 0.1 0)
+        (set-setting! 'bg-b 'abs 0.1 0)
+        (set-setting! 'bg-a 'abs 0.45 0)
+        )
       (update-rates! (-> *display* entity-clock) 0.4)
       (ja-no-eval :group! (-> self draw art-group data 478) :num! (seek!) :frame-num 0.0)
       (until (ja-done? 0)

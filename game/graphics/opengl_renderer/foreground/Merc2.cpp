@@ -637,10 +637,19 @@ void Merc2::handle_pc_model(const DmaTransfer& setup,
   args.lights = lights;
   args.first_bone = first_bone;
   args.no_texture = render_state->version == GameVersion::Jak3 && model_no_texture;
-  // og:preserve-this coop: both players can have the same skin and different eyes.
-  args.player2_eyes = render_state->version == GameVersion::Jak2 && (flags->bitflags & (1 << 6));
-  // og:preserve-this coop: pc-merc-draw-request puts player 2's morph in the flags padding.
-  if (render_state->version == GameVersion::Jak2 && (flags->bitflags & (1 << 5))) {
+  // og:preserve-this coop: Jak 3 looks up eyes by model name. Match render-eyes-32's
+  // player 2 tag as well as giving the texture cache a distinct ID for each eye.
+  if (flags->bitflags & (1 << 6)) {
+    if (render_state->version == GameVersion::Jak2) {
+      args.player2_eye_offset = 4;  // pairs 2 and 3
+    } else if (render_state->version == GameVersion::Jak3) {
+      args.player2_eye_offset = 32;  // pairs 16 and 17
+      args.hash = ~hash;
+    }
+  }
+  // og:preserve-this coop: the same packet padding and blender, with Jak 3's five jakc slots.
+  if ((render_state->version == GameVersion::Jak2 || render_state->version == GameVersion::Jak3) &&
+      (flags->bitflags & (1 << 5))) {
     float morph;
     memcpy(&morph, reinterpret_cast<const u8*>(flags) + 20, sizeof(morph));
     args.player2_slots = m_texture_animator->prepare_player2_skin(morph);
@@ -1122,9 +1131,9 @@ Merc2::Draw* Merc2::alloc_normal_draw(const tfrag3::MercDraw& mdraw, const DrawA
   }
 
   draw->texture = mdraw.eye_id == 0xff ? mdraw.tree_tex_id : (0xefffff00 | mdraw.eye_id);
-  // og:preserve-this coop: merc-eye-control-for moves pairs 0/1 to 2/3. Keep the left/right bit.
-  if (args.player2_eyes && mdraw.eye_id < 4) {
-    draw->texture += 4;
+  // og:preserve-this coop: move Jak and Daxter together, keeping the left/right bit.
+  if (args.player2_eye_offset && mdraw.eye_id < 4) {
+    draw->texture += args.player2_eye_offset;
   }
   // og:preserve-this coop: remap before batching so last_tex distinguishes the two skins.
   if (args.player2_slots && mdraw.eye_id == 0xff && draw->texture < 0) {
