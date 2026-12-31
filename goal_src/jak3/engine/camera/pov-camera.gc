@@ -8,11 +8,10 @@
 ;; DECOMP BEGINS
 
 (defmethod abort? ((this pov-camera))
-  (when (or (and (time-elapsed? (-> this debounce-start-time) (seconds 0.2)) (cpad-pressed? 0 triangle))
+  (when (or (and (time-elapsed? (-> this debounce-start-time) (seconds 0.2)) (cpad-pressed? (coop-pad) triangle)) ;; og:preserve-this coop
             (logtest? (-> this flags) (pov-camera-flag allow-abort))
             )
-    (logclear! (-> *cpad-list* cpads 0 button0-abs 0) (pad-buttons triangle))
-    (logclear! (-> *cpad-list* cpads 0 button0-rel 0) (pad-buttons triangle))
+    (cpad-clear! (coop-pad) triangle) ;; og:preserve-this coop
     (when (logtest? (-> this flags) (pov-camera-flag notify-of-abort))
       (send-event (handle->process (-> this notify-handle)) 'notify 'abort-request)
       #t

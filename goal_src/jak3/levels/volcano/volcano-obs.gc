@@ -1244,7 +1244,7 @@
 (defstate fire (vol-bouncer)
   :virtual #t
   :code (behavior ()
-    (cpad-set-buzz! (-> *cpad-list* cpads 0) 1 178 (seconds 0.1))
+    (cpad-set-buzz! (coop-player-cpad) 1 178 (seconds 0.1)) ;; og:preserve-this coop
     (sound-play "bouncer-whoosh")
     (ja-no-eval :group! (get-art-by-name (-> self draw art-group) "idle" art-joint-anim)
                 :num! (seek!)

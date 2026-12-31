@@ -261,7 +261,7 @@
                        )
                  )
                (set! (-> s5-2 flags) (font-flags shadow kerning middle-vert large))
-               (print-game-text
+               (coop-print-query ;; og:preserve-this coop
                  (lookup-text! *common-text* (-> self talk-message) #f)
                  s5-2
                  #f
@@ -269,9 +269,8 @@
                  (bucket-id hud-draw-hud-alpha)
                  )
                )
-             (when (cpad-pressed? 0 triangle)
-               (logclear! (-> *cpad-list* cpads 0 button0-abs 0) (pad-buttons triangle))
-               (logclear! (-> *cpad-list* cpads 0 button0-rel 0) (pad-buttons triangle))
+             (when (cpad-pressed? (coop-pad) triangle) ;; og:preserve-this coop
+               (cpad-clear! (coop-pad) triangle) ;; og:preserve-this coop
                (case (-> gp-1 action)
                  (((game-task-action play))
                   (go-virtual play-game gp-1)

@@ -1746,24 +1746,20 @@
   (none)
   )
 
-;; WARN: Return type mismatch object vs symbol.
+;; og:preserve-this coop: a switch or door can release the player several seconds after the grab.
+(define-extern coop-note-grab (function process none))
+
 (defbehavior process-grab? process ((arg0 process) (arg1 symbol))
-  (let ((a0-1 (command-get-process arg0 *target*)))
-    (the-as symbol (if a0-1
-                       (send-event a0-1 'change-mode 'grab (cond
-                                                             ((= arg1 #t)
-                                                              #f
-                                                              )
-                                                             ((= arg1 'dead)
-                                                              'dead
-                                                              )
-                                                             (else
-                                                               #t
-                                                               )
-                                                             )
-                                   )
-                       )
-            )
+  (let* ((proc (command-get-process arg0 *target*))
+         (mode (cond ((= arg1 #t) #f) ((= arg1 'dead) 'dead) (else #t)))
+         (result (the-as symbol (if proc (send-event proc 'change-mode 'grab mode))))
+         )
+    ;; og:preserve-this coop: a #t argument only asks whether a grab would work. Noted without co-op too: it may start
+    ;; during the grab, and then the object must not go over to player 2 and leave player 1 grabbed.
+    (when (and mode result (= proc *target*))
+      (coop-note-grab self)
+      )
+    result
     )
   )
 
@@ -2323,7 +2319,7 @@
           (gp-0 (vector-reset! (new 'stack-no-clear 'vector)))
           )
       ;; og:preserve-this
-      (let* ((f0-0 (analog-input-horizontal-third (the-as int (+ (-> *cpad-list* cpads 0 rightx) -128)) 0.0 48.0 110.0 -1.0))
+      (let* ((f0-0 (analog-input-horizontal-third (the-as int (+ (-> (coop-player-cpad) rightx) -128)) 0.0 48.0 110.0 -1.0)) ;; og:preserve-this coop
              (f0-1 (* -546.13336 f0-0))
              (f0-3 (fmin 546.13336 (fmax -546.13336 f0-1)))
              )
@@ -2393,7 +2389,7 @@
   (when (not (logtest? (-> *camera* settings master-options) (cam-master-options IGNORE_ANALOG)))
     (let ((gp-0 (new-stack-matrix0)))
       ;; og:preserve-this
-      (let* ((f0-0 (analog-input-horizontal-third (the-as int (+ (-> *cpad-list* cpads 0 rightx) -128)) 0.0 48.0 110.0 -1.0))
+      (let* ((f0-0 (analog-input-horizontal-third (the-as int (+ (-> (coop-player-cpad) rightx) -128)) 0.0 48.0 110.0 -1.0)) ;; og:preserve-this coop
              (f0-1 (* -546.13336 f0-0))
              (f0-3 (fmin 546.13336 (fmax -546.13336 f0-1)))
              )

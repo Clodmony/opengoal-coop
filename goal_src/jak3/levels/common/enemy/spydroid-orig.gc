@@ -959,7 +959,7 @@
        (let ((v1-49 (the-as object (-> arg3 param 0))))
          (when (< 4096.0 (-> (the-as rigid-body-impact v1-49) impulse))
            (logior! (-> this root penetrated-by) (penetrate vehicle))
-           (cpad-set-buzz! (-> *cpad-list* cpads 0) 1 255 (seconds 0.1))
+           (cpad-set-buzz! (coop-player-cpad) 1 255 (seconds 0.1)) ;; og:preserve-this coop
            (set! (-> this hit-points) 0.0)
            (send-event arg0 'lawsuit (-> this root trans))
            (go (method-of-object this explode))

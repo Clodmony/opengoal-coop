@@ -472,7 +472,7 @@
         (vector-! gp-1 (target-pos 0) (-> self root trans))
         (set! (-> gp-1 y) 0.0)
         (vector-normalize! gp-1 1.0)
-        (cpad-set-buzz! (-> *cpad-list* cpads 0) 1 127 (seconds 0.3))
+        (cpad-set-buzz! (coop-player-cpad) 1 127 (seconds 0.3)) ;; og:preserve-this coop
         (send-event
           *target*
           'shove

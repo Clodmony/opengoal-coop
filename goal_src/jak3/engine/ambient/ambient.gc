@@ -5,6 +5,9 @@
 ;; name in dgo: ambient
 ;; dgos: GAME
 
+;; og:preserve-this coop
+(define-extern coop-finish-use (function process none))
+
 ;; DECOMP BEGINS
 
 (defun can-display-query? ((arg0 process) (arg1 string) (arg2 float))
@@ -332,7 +335,7 @@
           (set-scale! gp-0 0.6)
           )
       )
-    (let ((s4-2 print-game-text)
+    (let ((s4-2 (if (-> this message camera) coop-print-query print-game-text)) ;; og:preserve-this coop
           (a0-14 (lookup-text! *common-text* (-> this message text-message) #f))
           (a2-5 #f)
           (a3-3 44)
@@ -414,9 +417,10 @@
     (apply-settings *setting-control*)
     )
   :exit (behavior ()
-    (if (and (-> self grab?) *target*)
-        (process-release? *target*)
-        )
+    (when (and (-> self grab?) *target*)
+      (process-release? *target*)
+      (coop-finish-use self) ;; og:preserve-this coop
+      )
     (let ((gp-0 (-> self message on-close)))
       (when gp-0
         (let ((v1-9 (as-type (handle->process (-> self voicebox)) process-drawable)))

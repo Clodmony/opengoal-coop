@@ -181,7 +181,7 @@
       (persist-with-delay *setting-control* 'slave-options (seconds 2.5) 'slave-options 'clear 0.0 16)
       (persist-with-delay *setting-control* 'slave-options2 (seconds 2.5) 'slave-options 'set 0.0 #x2000000)
       )
-    (cpad-set-buzz! (-> *cpad-list* cpads 0) 1 178 (seconds 0.1))
+    (cpad-set-buzz! (coop-player-cpad) 1 178 (seconds 0.1)) ;; og:preserve-this coop
     (bouncer-method-26 self)
     (when (nonzero? (-> self draw))
       (ja-no-eval :group! (get-art-by-name (-> self draw art-group) "idle" art-joint-anim)

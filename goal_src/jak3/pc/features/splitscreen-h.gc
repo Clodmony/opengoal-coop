@@ -74,3 +74,6 @@
 (define-extern coop-own-art (function process-tree art-group art-group))
 (define-extern coop-link-art (function external-art-buffer art-group symbol symbol))
 (define-extern coop-sync-art (function none))
+
+;; og:preserve-this coop: bucket586 is the final MARK, outside both groups.
+(defconstant COOP_VIEW_BUCKETS 586)

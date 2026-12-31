@@ -5,6 +5,10 @@
 ;; name in dgo: collide-touch-h
 ;; dgos: GAME
 
+;; og:preserve-this coop: one list for the world and both players.
+(defconstant TOUCHING_LIST_LENGTH 64)
+(defconstant TOUCHING_PRIMS_LENGTH 128)
+
 ;; DECOMP BEGINS
 
 (deftype touching-prim (structure)
@@ -36,9 +40,9 @@ Potentially also stores the triangle that is involved."
 
 
 (deftype touching-prims-entry-pool (structure)
-  "A pool of up to 64 touching prim records."
+  "A pool of touching prim records." ;; og:preserve-this coop
   ((head   touching-prims-entry)
-   (nodes  touching-prims-entry  64 :inline)
+   (nodes  touching-prims-entry  TOUCHING_PRIMS_LENGTH :inline) ;; og:preserve-this coop
    )
   (:methods
     (new (symbol type) _type_)
@@ -54,7 +58,7 @@ Potentially also stores the triangle that is involved."
   (let ((prev (the-as touching-prims-entry #f)))
     (let ((current (the-as touching-prims-entry (-> this nodes))))
       (set! (-> this head) current)
-      (countdown (a0-1 64)
+      (countdown (a0-1 TOUCHING_PRIMS_LENGTH) ;; og:preserve-this coop
         (set! (-> current prev) prev)
         (let ((next (&+ current 240)))
           (set! (-> current next) (the-as touching-prims-entry next))
@@ -109,7 +113,7 @@ storing a record of the primitives involved."
   "Contains a record of touching collide shape pairs."
   ((num-touching-shapes  int32)
    (resolve-u            int8)
-   (touching-shapes      touching-shapes-entry  32 :inline)
+   (touching-shapes      touching-shapes-entry  TOUCHING_LIST_LENGTH :inline) ;; og:preserve-this coop
    )
   (:methods
     (new (symbol type) _type_)

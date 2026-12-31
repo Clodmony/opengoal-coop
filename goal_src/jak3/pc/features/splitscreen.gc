@@ -323,6 +323,11 @@
       )
   )
 
+;; og:preserve-this coop
+(define-extern coop-world-player (function process vector int))
+(define-extern coop-use-player (function process int))
+(define-extern coop-end-use (function none))
+
 (defun coop-player-for-process ((proc process))
   "The player whose globals proc runs with: its owner, for a world process with a body the nearest."
   (let ((owner (coop-owner-player proc)))
@@ -330,18 +335,16 @@
       ((>= owner 0) owner)
       ;; a scene or a menu fills the picture with player 1's view
       ((or (type? proc scene-player) (type? proc progress)) 0)
+      ;; og:preserve-this coop: a talker has a position but no drawable root.
+      ((and (type? proc external-camera-controller) (-> proc entity))
+       (coop-world-player proc (-> proc entity trans))
+       )
+      ((and (type? proc talker) (-> (the-as talker proc) message)
+            (-> (the-as talker proc) message camera))
+       (coop-world-player proc (-> (the-as talker proc) trans))
+       )
       ((and (type? proc process-drawable) (nonzero? (-> (the-as process-drawable proc) root)))
-       (let ((p1 (coop-player-target 0))
-             (p2 (coop-player-target 1))
-             (pos (-> (the-as process-drawable proc) root trans))
-             )
-         (if (and p2 (or (not p1)
-                         (< (vector-vector-distance-squared pos (-> p2 control trans))
-                            (vector-vector-distance-squared pos (-> p1 control trans)))))
-             1
-             0
-             )
-         )
+       (coop-world-player proc (-> (the-as process-drawable proc) root trans))
        )
       (else 0)
       )
@@ -359,6 +362,8 @@
   "Kernel hook: an event runs in the context of the player that owns the receiver, else the sender's,
    else the current one."
   (let ((want (coop-owner-player proc)))
+    ;; og:preserve-this coop: another player's event must not transfer an active interaction.
+    (if (and (< want 0) (not (type? proc scene-player))) (set! want (coop-use-player proc)))
     (if (and (< want 0) from (type? from process))
         (set! want (coop-owner-player from))
         )
@@ -742,6 +747,7 @@
   "Stop local co-op: player 2 goes, player 1 plays on."
   (when (coop-active?)
     (coop-switch-context 1)
+    (coop-end-use) ;; og:preserve-this coop
     (if *target* (deactivate *target*))
     (set! *target* #f)
     (coop-kill-camera-processes)
@@ -753,6 +759,266 @@
     (set! *player-context-for-event* (the-as (function process process symbol int) #f))
     (set! (-> *coop* active?) #f)
     (pc-coop-set-input-enabled! #f)
+    )
+  (none)
+  )
+
+;;;;;;;;;;;;;;;;;;;;;;;;
+;; og:preserve-this coop: world interactions
+;;;;;;;;;;;;;;;;;;;;;;;;
+
+(defun coop-print-query ((text string) (ctx font-context) (invisible symbol) (size int) (bucket bucket-id))
+  "Draw an interaction prompt in the user's half. print-game-text already fits it to the view."
+  (if (and (= *coop-player* 1) (= (-> *coop* views) 2) (coop-split-frame?))
+      (let ((group (-> (current-frame) bucket-group))
+            (height 0.0)
+            )
+        (set! (-> (current-frame) bucket-group) (the-as (inline-array dma-bucket) (-> group COOP_VIEW_BUCKETS)))
+        (set! height (print-game-text text ctx invisible size bucket))
+        (set! (-> (current-frame) bucket-group) group)
+        height
+        )
+      (print-game-text text ctx invisible size bucket)
+      )
+  )
+
+(deftype coop-use-info (structure)
+  ((grabber-pid int32)
+   (grabbed-pid int32)
+   (use-host    handle) ;; includes the frames before and after a grab
+   )
+  )
+
+(define *coop-use* (new 'global 'inline-array 'coop-use-info 2))
+(dotimes (i 2)
+  (set! (-> *coop-use* i grabber-pid) -1)
+  (set! (-> *coop-use* i use-host) (the-as handle #f))
+  )
+
+(defun coop-begin-use ((proc process))
+  "Keep the initiating player across suspends, including a delay before the grab."
+  (set! (-> *coop-use* *coop-player* use-host) (process->handle proc))
+  (none)
+  )
+
+(defun coop-finish-use ((proc process))
+  (let ((ctx (-> *coop-use* *coop-player*)))
+    (if (= proc (handle->process (-> ctx use-host)))
+        (set! (-> ctx use-host) (the-as handle #f))
+        )
+    )
+  (none)
+  )
+
+(defun coop-end-use ()
+  "On stop, unwind the departing player's talk, POV or warp before removing their camera and target."
+  (let ((host (handle->process (-> *coop-use* 1 use-host))))
+    (when host
+      (when (or (= (-> host type symbol) 'warp-gate) (= (-> host type symbol) 'air-train))
+        (set! (-> *setting-control* user-default border-mode) #f)
+        )
+      (deactivate host)
+      )
+    (set! (-> *coop-use* 1 use-host) (the-as handle #f))
+    )
+  (none)
+  )
+
+(defun coop-note-grab ((proc process))
+  "Remember both ends. A later target in the same pool is a different player life."
+  (let ((ctx (-> *coop-use* *coop-player*)))
+    (set! (-> ctx grabbed-pid) (-> *target* pid))
+    (set! (-> ctx grabber-pid)
+          (if (or (type? proc process-drawable) (type? proc talker) (type? proc external-camera-controller))
+              (-> proc pid)
+              -1
+              )
+          )
+    (if (or (type? proc pov-camera) (type? proc talker) (type? proc external-camera-controller))
+        (coop-begin-use proc)
+        )
+    )
+  (none)
+  )
+
+(defun coop-grabbed-by? ((proc process) (idx int))
+  (let ((ctx (-> *coop-use* idx)))
+    (and (= (-> proc pid) (-> ctx grabber-pid))
+         (let ((tgt (coop-player-target idx)))
+           (and tgt (= (-> tgt pid) (-> ctx grabbed-pid)) (focus-test? tgt grabbed))
+           )
+         )
+    )
+  )
+
+(defun coop-use-player ((proc process))
+  "The player using this object, or -1. A world grab lasts only for that target's lifetime."
+  (dotimes (i 2)
+    (when (or (= proc (handle->process (-> *coop-use* i use-host))) (coop-grabbed-by? proc i))
+      (return i)
+      )
+    )
+  -1
+  )
+
+(defun coop-world-player ((proc process) (pos vector))
+  "For idle prompts prefer the pad that pressed Triangle. The object checks distance,
+   facing, equipment and task state for that player."
+  (let ((user (coop-use-player proc))
+        (p1 (coop-player-target 0))
+        (p2 (coop-player-target 1))
+        )
+    (cond
+      ((>= user 0) user)
+      ((not p2) 0)
+      ((not p1) 1)
+      ((and (focus-test? p1 dead teleporting) (not (focus-test? p2 dead teleporting))) 1)
+      ((and (focus-test? p2 dead teleporting) (not (focus-test? p1 dead teleporting))) 0)
+      ((and (-> proc next-state) (= (-> proc next-state name) 'idle)
+            (or (type? proc process-taskable)
+                (case (-> proc type symbol)
+                  (('warp-gate 'air-train 'burning-bush 'des-burning-bush 'wascity-burning-bush 'city-des-burning-bush
+                    'mech 'flut 'dark-maker-idol) #t)
+                  (else #f)
+                  )
+                )
+            (!= (cpad-pressed? 0 triangle) (cpad-pressed? 1 triangle))
+            )
+       (if (cpad-pressed? 1 triangle) 1 0)
+       )
+      ((< (vector-vector-distance-squared pos (-> p2 control trans))
+          (vector-vector-distance-squared pos (-> p1 control trans))) 1)
+      (else 0)
+      )
+    )
+  )
+
+;; og:preserve-this coop: target regions. Camera, streaming and mission state remain with the first pass.
+(define *coop-region-pos* (new 'global 'vector))
+(define *coop-region-pid* -1)
+
+(defun-recursive coop-region-shared? symbol ((script object))
+  "Keep a compound script together if any command changes the session or its load state."
+  (while (and (pair? script) (not (null? script)))
+    (let ((head (car script)))
+      (if (or (case head
+                (('want-load 'want-display 'want-vis 'want-sound 'want-force-vis 'want-force-inside
+                  'want-continue 'want-vehicle 'want-anim 'scene-play 'teleport 'auto-save 'save
+                  'task-open! 'task-close! 'play-task 'task-manager 'restart-mission 'birth-pickup
+                  'apply 'eval 'setting-set 'setting-reset 'setting-pers 'setting-unset 'setting-update) #t)
+                (else #f)
+                )
+              (and (pair? head) (not (null? head)) (coop-region-shared? head))
+              )
+          (return #t)
+          )
+      )
+    (set! script (cdr script))
+    )
+  #f
+  )
+
+(defun coop-region-script ((script pair) (exit-region region))
+  "Only the last player leaving a volume runs its exit. A plane has no inside."
+  (when (and (coop-active?) script (or exit-region (= *coop-player* 1)))
+    (cond
+      ((coop-region-shared? script)
+       (if (= *coop-player* 1) (return (the-as pair #f)))
+       )
+      (exit-region
+       (let ((other (coop-player-target (- 1 *coop-player*))))
+         (when (and other (not (focus-test? other dead teleporting))
+                    (point-in-region-debug! exit-region (-> other control trans)))
+           (return (the-as pair #f))
+           )
+         )
+       )
+      )
+    )
+  script
+  )
+
+(defun coop-region-partner ()
+  "Run a separate sweep after the first one has finished with the region scratchpad."
+  (let ((p2 (coop-player-target 1)))
+    (cond
+      ((or (not p2) (focus-test? p2 dead teleporting) *scene-player* (movie?))
+       (set! *coop-region-pid* -1)
+       )
+      (else
+        (let ((prev (coop-switch-context 1))
+              (now (new 'stack-no-clear 'vector))
+              )
+          (vector-copy! now (-> p2 control trans))
+          (when (!= *coop-region-pid* (-> p2 pid))
+            (vector-copy! *coop-region-pos* now)
+            (set! *coop-region-pid* (-> p2 pid))
+            )
+          (region-tree-execute 'target *coop-region-pos* now)
+          (vector-copy! *coop-region-pos* now)
+          (coop-switch-context prev)
+          )
+        )
+      )
+    )
+  (none)
+  )
+
+;; og:preserve-this coop: elevators
+(defbehavior coop-elevator-grab process ((deck collide-shape) (p2? symbol))
+  "Retry only the committed rider. After stop a departing player no longer has a target."
+  (when (or (not p2?) (coop-active?))
+    (let ((prev (coop-switch-context (if p2? 1 0))))
+      (when (and *target* (not (focus-test? *target* dead teleporting grabbed))
+                 (on-platform deck (-> *target* control) (new 'stack-no-clear 'collide-query)))
+        (process-grab? *target* #f)
+        )
+      (coop-switch-context prev)
+      )
+    )
+  (none)
+  )
+
+(defun coop-move-player-to! ((idx int) (pos vector))
+  "Bring a free player to the other's spot on a lift or at a level door. Neither player blocks the other."
+  (let ((prev (coop-switch-context idx)))
+    (vector-reset! (-> *target* control transv))
+    (move-to-point! (-> *target* control) pos)
+    (send-event *target* 'reset-height)
+    (set! (-> *target* control camera-pos quad) (-> pos quad))
+    (send-event *camera* 'teleport)
+    (coop-switch-context prev)
+    )
+  (none)
+  )
+
+(defun coop-elevator-board-partner ((deck collide-shape) (xz-limit float) (y-limit float))
+  (let ((p1 (coop-player-target 0))
+        (p2 (coop-player-target 1))
+        (query (new 'stack-no-clear 'collide-query))
+        )
+    (when (and p1 p2 (not (focus-test? p1 dead inactive disable teleporting grabbed))
+               (not (focus-test? p2 dead inactive disable teleporting grabbed)))
+      (let* ((on1 (on-platform deck (-> p1 control) query))
+             (on2 (on-platform deck (-> p2 control) query))
+             (other (if on1 p2 p1))
+             (pos (-> (if on1 p1 p2) control trans))
+             )
+        ;; Only collect a free player on the same landing. The rider's spot is known to be on
+        ;; the deck even on lifts whose origin is at the door. Players don't collide with each other.
+        (when (and (!= on1 on2)
+                   (not (focus-test? other in-air in-head hit edge-grab pole pilot pilot-riding mech flut light dark tube board rail carry
+                                     indax on-water under-water))
+                   (logtest? (-> other control status) (collide-status on-surface))
+                   ;; Cap the call range at the default landing size.
+                   (< (fabs (- (-> other control trans y) (-> pos y))) (fmin (meters 5) y-limit))
+                   (< (vector-vector-xz-distance (-> other control trans) (-> deck trans))
+                      (fmin (meters 20) xz-limit))
+                   )
+          (coop-move-player-to! (if on1 1 0) pos)
+          )
+        )
+      )
     )
   (none)
   )

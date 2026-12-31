@@ -1865,8 +1865,7 @@
   (none)
   )
 
-;; og:preserve-this coop: bucket586 in the enum is the final MARK, outside both groups.
-(defconstant COOP_VIEW_BUCKETS 586)
+;; og:preserve-this coop: COOP_VIEW_BUCKETS is also used by interaction prompts.
 (define-extern coop-split-frame? (function symbol))
 (define-extern coop-end-view-buckets (function none))
 (define-extern coop-finish-player2-view (function none))

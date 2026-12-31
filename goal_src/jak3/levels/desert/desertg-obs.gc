@@ -229,7 +229,7 @@
                )
              )
            ((= s2-0 *target*)
-            (cpad-set-buzz! (-> *cpad-list* cpads 0) 1 178 (seconds 0.2))
+            (cpad-set-buzz! (coop-player-cpad) 1 178 (seconds 0.2)) ;; og:preserve-this coop
             (send-event
               s2-0
               'attack

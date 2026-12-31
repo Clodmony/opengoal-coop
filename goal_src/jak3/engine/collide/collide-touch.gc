@@ -121,7 +121,7 @@
           (set! v0-0 v1-0)
           )
         (else
-          (when (>= (-> this num-touching-shapes) 32)
+          (when (>= (-> this num-touching-shapes) TOUCHING_LIST_LENGTH) ;; og:preserve-this coop
             (format 0 "ERROR: touching-list::get-shapes-entry() failed!~%")
             (return (the-as touching-shapes-entry #f))
             )
