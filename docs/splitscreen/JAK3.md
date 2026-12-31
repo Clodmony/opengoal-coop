@@ -62,12 +62,21 @@ player 2 comes back beside player 1 (`coop-leash-loop`), not while paused, in a 
 
 Tests: `death`, `death_desert`, `distance`, `places`, `hud_deaths`.
 
+## Crowds, traffic and guards
+
+Traffic is simulated once. Street cells near either player or in either view are active, and people and cars come and go only where neither
+looks (`coop-traffic-visible?`; the original lets 1 or 2 in 100 slip through, also alone). More than 40 m apart, each street keeps at least a
+third of every pool (`coop-traffic-over-share?`); after an arrival it can take 20 seconds until both are filled. Both players hold cars and
+people off the road (`coop-traffic-danger`). The city has one alarm, with a record of where each player was last seen; one player's death or
+hiding does not end it for the other. The squads of the factions can choose either player. Test: `streets`; the alarm is not in it, the free
+city has none.
+
 ## Left out so far
 
 - Tube, mech and indax sections restart as for one player. Deaths in the flut and in a vehicle stop the world for a moment.
 - When player 1 dies alone in a mission, displays and timers tied to their old target do not move to the new one.
 - The red gun, hoverboard or Dark Jak of one player also changes the other's camera.
-- Light Jak's time freeze slows both players. Squads hunt player 1, sounds are heard from player 1.
+- Light Jak's time freeze slows both players. Sounds are heard from player 1.
 - No rules for vehicles (their health and turbo displays too), turrets and held players. Crates, warp gates, talking and first person view read pad 0.
 - The collision list still holds 32 shapes and 64 parts; Jak 2 went to 64 and 128.
 
