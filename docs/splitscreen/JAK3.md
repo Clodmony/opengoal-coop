@@ -62,6 +62,20 @@ player 2 comes back beside player 1 (`coop-leash-loop`), not while paused, in a 
 
 Tests: `death`, `death_desert`, `distance`, `places`, `hud_deaths`.
 
+## Menu, saves and friendly fire
+
+- **Main menu.** Local co-op leads to New Game and Load Game; going back to the first page cancels the choice. Player 2 joins at the first
+  moment without a scene. In the pause menu, Options > Game Options > Miscellaneous has Local co-op, Swap controllers and Co-op: friendly
+  fire. The last choice counts when the menu closes (`coop-menu-choose`). The title's options have none of these. Tests: `title`, `options`, `swap`.
+- **Saves.** One list for both; a game played together keeps a small "Co-op" there, also after it is played alone. The mark is number 4 of
+  `info-int32` in the save header (`COOP_SAVE_MARK`): the original neither writes nor reads it, so it is 0 in old saves. The version and
+  size of the file stay. It holds player 1's ammo and eco; on loading, player 2 gets the same weapon and ammo and empty eco meters.
+- **Friendly fire** (`coop-friendly-fire?`, on by default) costs a normal hit, with shove and invulnerability. Jak 3 uses all 32 bits of
+  `collide-spec`, so the partner is not in the collision masks: attacks compare their spheres with the partner's three body spheres
+  (`coop-contact-update`), shots test the way they travelled in a frame (`coop-shot-hit?`), blasts reach 10 m at most
+  (`coop-blast-partner`), without looking for walls between. Turning into Dark or Light Jak does not hurt the
+  partner. No aim at the partner; players walk through each other. Test: `friendly_fire`.
+
 ## Left out so far
 
 - Tube, mech and indax sections restart as for one player. Deaths in the flut and in a vehicle stop the world for a moment.
@@ -92,7 +106,7 @@ Tests: `death`, `death_desert`, `distance`, `places`, `hud_deaths`.
   `seat-index` and `gun?`. The desert cars have a gun that turns.
 - **Time freeze** of light Jak slows the entity, background and target clocks, which both players share.
 - **Levels.** Ten level slots, against Jak 2's six. The desert loads its parts around the player as they drive.
-- **Save header.** Number 15 (`info-int32`), the co-op mark of Jak 1 and 2, holds part of `features`. Number 4 looks unused.
+- **Save header.** Number 15 (`info-int32`), the co-op mark of Jak 1 and 2, holds part of `features`. Jak 3's mark is number 4.
 - **Size.** `*target*` stands in 1833 lines, in Jak 2 1116 before co-op.
 
 ## Plan
