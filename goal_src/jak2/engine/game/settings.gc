@@ -1401,7 +1401,7 @@
         (cam-master-activate-slave #f)
         )
     )
-  (none)
+  (none) ;; og:preserve-this coop
   )
 
 (when (zero? *setting-control*)
