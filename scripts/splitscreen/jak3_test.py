@@ -2360,6 +2360,9 @@ def test_mission_rules(pads):
 
 def test_scene_skip(pads):
     """Triangle on either pad skips a scene. Both are held meanwhile, and player 2 follows where the scene moves player 1."""
+    watch_task("wascity-gungame")  # mission() calls the function this defines
+    # with the shooting game open, leaving its place fails it
+    ev("(begin (task-node-close! (game-task-node wascity-gungame-play-for-fun) 'event) (task-node-close! (game-task-node wascity-defend-resolution) 'event) 0)")
     for me, pad in ((1, pads[0]), (2, pads[1])):
         for scene, moves in (("wascity-gun-intro", False), ("wascity-pre-game-intro", True)):
             both("wascityb-gungame")
