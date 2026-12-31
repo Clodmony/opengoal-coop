@@ -11,7 +11,7 @@ This note is about Jak 1 and what both games share (tools, release, lessons). **
 `HANDOFF-JAK2.md` on `jak2-coop` (`git show origin/jak2-coop:HANDOFF-JAK2.md`). Rewrite the one of the
 game you worked on.
 
-Last updated 2026-12-31 (the v0.2.0 beta is out; the autopilot beats the Dark Eco Plant and Klaww, #180).
+Last updated 2026-12-31 (the v0.2.0 beta is out; the autopilot beats all three bosses, #180).
 
 ## Upstream sync (2026-12-28, #184)
 
@@ -174,8 +174,7 @@ on a detached HEAD at `origin/jak1-coop`, then
 ## Next
 
 1. **Reports on the v0.2.0 beta** (published 2026-12-30 from `19eeae99f`): look at new issues first, Windows above all (#3).
-   #248 (docs, eco enemies), #249 (README, downloads) and #253 (two bosses) are merged. A worker is on Gol and Maia
-   (spec `spec-j1-boss-final.md` in the workers' scratch folder). The README's download badge counts all releases, which are Jak 1 only so far:
+   #248 (docs, eco enemies), #249 (README, downloads) and #253 (two bosses) are merged. The README's download badge counts all releases, which are Jak 1 only so far:
    split it per game when Jak 2 gets its first release.
 2. **The owner plays the package** (no date) (`builds/jak1-coop.tar.gz` in the tools checkout, from `25d2722a0`, with #240
    and #245; its predecessor was played in a normal start on 2026-12-30, not through the launcher's own window; older
@@ -190,7 +189,7 @@ on a detached HEAD at `origin/jak1-coop`, then
    the harness README says how it works). Next: routes in other areas (the owner's recording, or
    `demo/ground_route.py`: it measures the ground and finds a walk), then the rest of part 3: snakes, driller lurkers and bullies are done (`autopilot-snake`, `-driller`, `-bully`), and so are
    gnawers, puffers and quicksand lurkers (`autopilot-gnawer`, `-puffer`, `-quicksand`); so are
-   two bosses, the Dark Eco Plant and Klaww (`autopilot-plant`, `-klaww`, `-klaww-p2`); Gol and Maia are not. `autopilot-bully` is
+   all three bosses, the Dark Eco Plant, Klaww, and Gol and Maia (`autopilot-plant`, `-klaww`, `-klaww-p2`, `-finalboss`, `-finalboss-p2`). `autopilot-bully` is
    flaky (3 of 5): the follower walks the leader's knock-back trail into the dark eco. A recording goes through
    `demo/route.py <log> -o ...`. Develop with a scratch copy of `autopilot.gc`; after a change to its types
    `restart_compiler`, or the old code keeps running without a clear error.
