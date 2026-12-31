@@ -51,6 +51,9 @@ assert STATUS.count("resetter") > 3, "the status form of jak2_missions.py has ch
 STATUS = STATUS.replace("(dotimes (i 2)", """(format #t "@H ~D~%" (-> *coop-hold* solo)) (dotimes (i 2)""", 1)
 
 
+ENDED = "fail", "retry", "restart", "complete", "resolution", "none"  # every other state of a task manager is the mission
+
+
 def solo():
     """The player in a section for one (1 or 2), or 0"""
     found = re.search(r"@H (-?\d+)", t.ev('(format #t "@H ~D~%" (-> *coop-hold* solo))'))
@@ -63,7 +66,7 @@ def ready(s):
     alone = any(re.search(r"^target-(mech|indax|flut|pilot|tube)", p) for p in states)
     return (len(s["players"]) == m.PLAYERS and s["views"] == m.PLAYERS and not s["movie"] and not s["fail"]
             and any(not p.endswith("-grab") for p in states)
-            and all(re.search(r"-stance(-ambient|-fire)?$|^target-tube$" + (r"|-grab$" if alone else ""), p) for p in states))
+            and all(re.search(r"-stance(-ambient|-fire)?$|^target-(tube|pilot-daxter-perch|grab-ride)$" + (r"|-grab$" if alone else ""), p) for p in states))
 
 
 def start(task):
@@ -93,7 +96,7 @@ def start(task):
         p1 = s["players"].get(1)
         if s["movie"]:
             m.skip_scene()
-        elif not coop and p1 and p1["pid"] != before and re.search(r"-stance$|^target-tube$", p1["state"]):
+        elif not coop and p1 and p1["pid"] != before and re.search(r"-stance$|^target-(tube|pilot-daxter-perch|grab-ride)$", p1["state"]):
             if m.PLAYERS == 2:
                 t.ev("(begin (coop-start) 0)")
             coop = True
@@ -132,6 +135,13 @@ def restart(task, pads, victims):
         t.kill(n, "generic")
         time.sleep(1)
     after, seen = watch(40, 8, pads)
+    how = ""
+    if not seen["died"] and not seen["fails"] and running(before, task):  # nobody can be killed in a turret or a cockpit
+        node, how = next(iter(running(before, task))), ", failed by its task manager"
+        t.ev(f"""(let ((c (the-as connection (-> *task-manager-engine* alive-list next0)))) (while (!= c (-> *task-manager-engine* alive-list-end))
+          (let ((p (the-as task-manager (-> c param1)))) (set! c (the-as connection (-> c next0)))
+            (if (string= "{node}" (-> p node-info name)) (send-event p 'fail)))) 0)""")
+        after, seen = watch(40, 8, pads)
     restarts = len([p for p in seen["pids"][1] if p != before["players"][1]["pid"]])
     both = len(after["players"]) == 2
     gap = t.dist({1: (0, after["players"][1]["pos"])}, {1: (0, after["players"][2]["pos"])}, 1) if both else 0
@@ -142,9 +152,10 @@ def restart(task, pads, victims):
         problems.append(f"not all back in play: {describe(after)}")
     elif gap > 10:
         problems.append(f"they stand {gap:.0f} m apart")
-    if running(before, task) and not any(s[0] in ("wait", "active") for s in running(after, task).values()):
+    if running(before, task) and not any(s[0] not in ENDED for s in running(after, task).values()):
         problems.append("the task manager does not run again")
-    return not problems, "; ".join(problems) or f"{len(seen['fails'])} fail screen" + (f", {gap:.1f} m apart" if both else "")
+    text = "; ".join(problems) or f"{len(seen['fails'])} fail screen" + (f", {gap:.1f} m apart" if both else "")
+    return not problems, text + how
 
 
 def close(task, pads):
