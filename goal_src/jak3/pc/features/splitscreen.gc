@@ -1967,7 +1967,7 @@
      (set! (-> params entity) #f)
      (quaternion-copy! (-> params rotation) (-> original root quat))
      (vector-x-quaternion! side (-> params rotation))
-     (vector+*! (-> params position) (-> original root trans) side (meters 6))
+     (vector+*! (-> params position) (-> original root trans) side (meters 7))
      (+! (-> params position y) (meters 1))
      (set! second (vehicle-spawn (the-as vehicle-type kind) params))
      (when second

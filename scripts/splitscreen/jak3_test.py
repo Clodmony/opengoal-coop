@@ -2409,6 +2409,23 @@ def test_mission_pickups(_pads):
     unpin()
 
 
+def test_race_line(pads):
+    """Player 2 starts on the last lap and drives over the real line, player 1 stands still."""
+    play("desert-course-race")
+    ev("""(let ((r (-> *race-state* racer-array 5))) (set! (-> r lap-count) 2) (set! (-> r lap-quadrant) 3)
+      (set! (-> r lap-start) (-> *race-state* race-start-time)) (logior! (-> r flags) (racer-state-flags rsf0)) 0)""")
+    out, end = "", time.monotonic() + 15
+    pads[1].button("cross", True)
+    while "@Lwin" not in out and time.monotonic() < end:
+        out = ev("""(let ((rm (process-by-name "race-manager" *active-pool*)))
+          (format #t "@L~A result ~D finished ~D~%" (if rm (-> rm state name) #f) *coop-race-result* (-> *race-state* finished-count)) 0)""")
+        time.sleep(0.2)
+    pads[1].button("cross", False)
+    check("player 2 drives over the line and wins", "@Lwin result 5 finished 1" in out, out[-200:])
+    time.sleep(2)
+    t.shot(f"{t.RUN}/race-win.png")
+
+
 def test_races(pads):
     """Grid, HUD inputs, two kinds of DNF, a single retry and both results. Shorten laps at the scoring boundary."""
     import jak3_missions as missions
@@ -2499,10 +2516,10 @@ def test_races(pads):
     expect("player 2 out, player 1 races on", """(and (logtest? (-> *race-state* racer-array 5 flags) (racer-state-flags rsf2))
            (coop-race-driving? 0 (-> *race-state* racer-array 4 racer)) (not (coop-mission-failing?)))""")
     time.sleep(4)
-    before = missions.m.status()["players"][1]["pid"]
     kill(1, "generic")
     after, seen = missions.watch(40, 8, pads)
-    starts = {pid for pid in seen["pids"][1] if pid != before}
+    # the last one out comes back beside the partner for a moment, then the race fails: count the starts after that
+    starts = {pid for pid in seen["pids"][1] if seen["fails"] and pid > max(seen["fails"])}
     check("both out, restart once", seen["settled"] and len(starts) == 1 and len(seen["fails"]) == 1, (after, seen))
     if not seen["settled"] or not expect("pair is back at the grid", pair, 12):
         return
