@@ -1180,8 +1180,16 @@
             (when (and s2-0 (= (-> s2-0 formatted) 1) (= (-> s2-0 inited) 1))
               (cond
                 ((= (-> s2-0 file arg2 present) 1)
-                 (string-format "~S ~D" (lookup-text! *common-text* (text-id progress-saved-game) #f) (1+ arg2))
-                 (print-game-text *temp-string* font-ctx #f 44 (bucket-id hud-draw-hud-alpha))
+                 ;; og:preserve-this coop: the preview is a raw copy of the save header.
+                 (let ((marked? (= (the-as int (-> s2-0 file arg2 blind-data 4)) COOP_SAVE_MARK)))
+                   (when marked? (-! (-> font-ctx origin y) 6.0))
+                   (string-format "~S ~D" (lookup-text! *common-text* (text-id progress-saved-game) #f) (1+ arg2))
+                   (print-game-text *temp-string* font-ctx #f 44 (bucket-id hud-draw-hud-alpha))
+                   (when marked?
+                     (set-scale! font-ctx 0.4)
+                     (+! (-> font-ctx origin y) 18.0)
+                     (print-game-text (lookup-text! *common-text* (text-id progress-coop-save-mark) #f)
+                                      font-ctx #f 44 (bucket-id hud-draw-hud-alpha))))
                  )
                 ((zero? (-> s2-0 file arg2 present))
                  (print-game-text (lookup-text! *common-text* (text-id progress-empty) #f) font-ctx #f 44 (bucket-id hud-draw-hud-alpha))

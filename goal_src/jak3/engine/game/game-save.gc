@@ -601,6 +601,9 @@
 
 
 (defmethod save-game ((this game-info) (save game-save) (name string))
+  ;; og:preserve-this coop: also cover callers that serialize directly, outside the auto-save process.
+  (local-vars (save-player int))
+  (set! save-player (coop-switch-context 0))
   (dotimes (s4-0 (-> *level* length))
     (let ((a1-1 (-> *level* level s4-0)))
       (if (= (-> a1-1 status) 'active)
@@ -769,8 +772,11 @@
                                           )
           )
     (set! (-> save info-int32 15) (the-as int (shr (the-as int (-> this features)) 32)))
+    ;; og:preserve-this coop: the title creates a fresh slot before starting the game.
+    (set! (-> save info-int32 4) (if (or (coop-active?) *coop-played?*) COOP_SAVE_MARK 0))
     (cond
       ((string= (-> s3-0 name) "title-start")
+       (set! (-> save info-int32 4) 0) ;; og:preserve-this coop
        (set! (-> save new-game) 1)
        (set! (-> save level-index) 0)
        (set! (-> save gem-count) 0.0)
@@ -1659,10 +1665,12 @@
         (-> save allocated-length)
         )
       )
+  (coop-switch-context save-player) ;; og:preserve-this coop
   save
   )
 
 (defmethod load-game ((this game-info) (arg0 game-save))
+  (set! *coop-played?* (= (-> arg0 info-int32 4) COOP_SAVE_MARK)) ;; og:preserve-this coop
   (let ((v1-0 (the-as object (-> arg0 tag))))
     (while (< (the-as int v1-0) (the-as int (&-> arg0 tag 0 user-int8 (-> arg0 length))))
       (case (-> (the-as (inline-array game-save-tag) v1-0) 0 elt-type)
@@ -2939,16 +2947,13 @@
 ;; WARN: Return type mismatch (pointer process) vs (pointer auto-save).
 (defun auto-save-command ((arg0 symbol) (arg1 int) (arg2 int) (arg3 process-tree) (arg4 symbol))
   (format #t "AUTO SAVE COMMAND ~S~%" arg0)
-  (process-spawn
-    auto-save
-    arg0
-    arg3
-    arg1
-    arg2
-    arg4
-    :name "auto-save"
-    :to *target-pool*
-    :stack *kernel-dram-stack*
+  ;; og:preserve-this coop: keep the whole save/restore process in player 1's pool.
+  (let* ((prev (coop-switch-context 0))
+         (proc (process-spawn auto-save arg0 arg3 arg1 arg2 arg4
+                              :name "auto-save" :to *target-pool* :stack *kernel-dram-stack*))
+         )
+    (coop-switch-context prev)
+    proc
     )
   )
 

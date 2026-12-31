@@ -6,6 +6,11 @@
 ;; dgos: GAME
 
 
+;; og:preserve-this coop: word 4 is spare in the 64-byte save preview. Match the whole tag in older saves.
+(defconstant COOP_SAVE_MARK #x434f4f50)
+(define *coop-played?* #f)
+(define-extern coop-copy-ammo (function none))
+
 ;; +++game-items
 (defenum game-items
   :type uint64

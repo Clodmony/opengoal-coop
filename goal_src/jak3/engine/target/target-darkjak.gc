@@ -198,7 +198,7 @@
   )
 
 (defun darkjak-ball-move ((arg0 darkjak-ball))
-  (projectile-move-fill-line-sphere arg0)
+  (if (coop-active?) (coop-move-shot arg0) (projectile-move-fill-line-sphere arg0)) ;; og:preserve-this coop
   (sound-play "hadouken-loop" :id (-> arg0 fire-sound) :position (-> arg0 root trans))
   (seek! (-> arg0 root transv y) 0.0 (* 81920.0 (seconds-per-frame)))
   (seek! (-> arg0 root root-prim local-sphere w) 24576.0 (* 24576.0 (seconds-per-frame)))
@@ -2008,6 +2008,7 @@
       (activate! *camera-smush-control* 819.2 15 75 1.0 0.9 (-> *display* camera-clock))
       (target-start-attack)
       (target-danger-set! 'bomb #f)
+      (coop-blast-partner self (-> self control trans) (meters 10)) ;; og:preserve-this coop
       (send-event self 'get-pickup (pickup-type eco-pill-dark) (- (-> *FACT-bank* darkjak-bomb0-inc)))
       (let ((sv-160 (vector<-cspace! (new 'stack-no-clear 'vector) (joint-node jakb-lod0-jg sk_lhand))))
         (let ((sv-164 (lambda :behavior target
@@ -2288,6 +2289,7 @@
       (suspend)
       (ja-eval)
       )
+    (coop-blast-partner self (-> self control trans) (meters 10)) ;; og:preserve-this coop
     (send-event self 'get-pickup (pickup-type eco-pill-dark) (- (-> *FACT-bank* darkjak-bomb1-inc)))
     (cpad-set-buzz! (coop-player-cpad) 1 255 (seconds 0.5)) ;; og:preserve-this coop
     (activate! *camera-smush-control* 819.2 15 75 1.0 0.9 (-> *display* camera-clock))

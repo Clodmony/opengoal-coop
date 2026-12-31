@@ -291,6 +291,11 @@
   )
 
 (defmethod check-should-explode ((this gun-red-3-grenade))
+  ;; og:preserve-this coop: the same 2 m close trigger for a flying grenade and a planted mine.
+  (when (coop-active?)
+    (let ((partner (coop-shot-spec this)))
+      (if (and partner (< (vector-vector-distance (get-trans partner 3) (-> this root trans)) (meters 2)))
+          (return 2))))
   (with-pp
     (let ((s4-0 (new 'stack-no-clear 'vector))
           (gp-0 #f)
@@ -1322,6 +1327,7 @@
         )
       )
     (adjust-height-and-radius self)
+    (coop-blast-partner self (-> self origin) (-> self max-radius)) ;; og:preserve-this coop
     (set! (-> self current-intensity) (-> self strength))
     (spawn-ring self)
     (set! (-> self num-collision-pts-to-generate)
@@ -1750,6 +1756,7 @@
     )
   :code (behavior ()
     (sound-play "red3-blast")
+    (coop-blast-partner self (-> self root trans) (-> self blast-radius)) ;; og:preserve-this coop
     (find-and-damage-targets self)
     (set-time! (-> self state-time))
     (when (not (-> self immediate-detonation?))
@@ -2177,6 +2184,8 @@
           (.svf (&-> v1-2 quad) vf1)
           )
         (integrate-and-collide! gp-0 (-> gp-0 transv))
+        ;; og:preserve-this coop: each scatter probe ends at its first obstruction.
+        (if (coop-active?) (coop-shot-hit? this (-> this start-pos) (-> gp-0 trans) (-> gp-0 root-prim local-sphere w)))
         (if (logtest? (-> gp-0 status) (collide-status touch-surface touch-wall))
             (sound-play "red-shot-hit")
             )

@@ -1803,6 +1803,7 @@
   )
 
 (defbehavior post-flag-setup target ()
+  (if (coop-active?) (coop-contact-update self)) ;; og:preserve-this coop: after movement, including the board
   (if (logtest? (-> self control status) (collide-status touch-wall touch-actor))
       (set-time! (-> self control last-time-touching-actor))
       )
