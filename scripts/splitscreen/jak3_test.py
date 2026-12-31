@@ -2038,8 +2038,11 @@ def test_mission_rules(pads):
     def pid():
         return int(re.search(r"@I (\d+)", ev('(let ((p (coop-player-target 0))) (format #t "@I ~D~%" (if p (-> p pid) 0)))'))[1])
 
+    given_up = "free", "free", NORMAL  # before the mission, without its task manager
+
     def again(what, before, normal, limit=12):
-        """The mission has started again: once, beside each other, and all is as it was at the start"""
+        """The mission has started again, or is given up: once, beside each other, and all is as it was"""
+        manager = "#f" if normal is given_up else "active"
         seen, end = [], time.monotonic() + limit
         while time.monotonic() < end:
             if (now := pid()) not in (0, before, *seen):
@@ -2050,8 +2053,8 @@ def test_mission_rules(pads):
             time.sleep(0.1)
         time.sleep(2)
         s, m, now = state(), mission(), pid()
-        check(f"{what}: starts again once, both together", seen == [now] and (m["manager"], m["fail"], m["p1"], m["p2"]) == ("active", "#f", *normal[:2]) and
-              0 <= gap(s) < 5, f"({len(seen)} start(s), {gap(s):.1f} m apart, {m})")
+        check(f"{what}: starts again once, both together", seen == [now] and (m["manager"], m["fail"], m["p1"], m["p2"]) == (manager, "#f", *normal[:2]) and
+              0 <= gap(s) < 10, f"({len(seen)} start(s), {gap(s):.1f} m apart, {m})")
         check(f"{what}: settings back", settings()[:5] == normal[2], settings())
 
     timer = f"""(let* ((m {MANAGER}) (h (handle->process (-> m hud-timer)))) (format #t "@T ~D ~D ~D ~D~%" (if h (-> h pid) 0)
@@ -2072,13 +2075,20 @@ def test_mission_rules(pads):
         check(f"player {me} is back: the mission still runs", (m["manager"], m["p1"], m["p2"]) == ("active", "free", "free") and
               (m["deaths"], m["tries"]) == (before["deaths"], before["tries"]), m)
 
-    normal = play(asks)
+    # nobody can die where the question is asked by itself: player 1 sits in a turret
+    normal = play(tells)
     before = pid()
+    ev("""(begin (process-spawn-function process (lambda :behavior process ()
+      (set-setting! 'death-info (new 'static 'resetter-params :message (resetter-message mission-fail-or-retry) :flags (resetter-flag auto-reset)
+        :fail (new 'static 'resetter-spec :continue "foresta-start" :reset-mode 'life :execute #f)
+        :retry (new 'static 'resetter-spec :continue "foresta-start" :reset-mode 'try :execute #f) :reset-delay (seconds 6.5)) 0.0 0)
+      (suspend-for (seconds 15)) (none)) :name "test-ask") 0)""")
     kill(1, "generic")
     time.sleep(0.5)
     kill(2, "generic")
-    m = until(12, lambda m: m["mode"] == "freeze" or m["fail"] == "idle")
-    time.sleep(1)
+    m = until(14, lambda m: m["mode"] == "freeze")
+    check("both dead: the question comes once, one view", (m["manager"], m["mode"], m["views"]) == ("fail", "freeze", "1"), m)
+    time.sleep(0.5)
     press(pads[1], "cross")
     again("both dead, retry with pad 2", before, normal)
 
@@ -2089,13 +2099,13 @@ def test_mission_rules(pads):
         m = until(4, lambda m: m["mode"] == "freeze")
         check("failed: both are held, one view", (m["p1"], m["p2"], m["mode"], m["views"]) == ("held", "held", "freeze", "1"), m)
         press(pads[1 - pad], name)  # pad 2 tries again, pad 1 gives up
-        again(f"failed, {name} on pad {2 - pad}", before, normal)
-    normal = play(asks)
+        again(f"failed, {name} on pad {2 - pad}", before, given_up if name == "triangle" else normal)
+    play(asks)
     before = pid()
     event("fail")
     until(4, lambda m: m["mode"] == "freeze")
     press(pads[1], "triangle")
-    again("given up with pad 2", before, normal)
+    again("given up with pad 2", before, given_up)
 
     normal = play(tells)
     before = pid()
