@@ -582,7 +582,7 @@ def halves(name):
     v = (w - max(4, w // 320)) // 2
     left, right = im.crop((0, 0, v, h)), im.crop((w - v, 0, w, h))
     diff = ImageChops.difference(left, right).convert("L").point(lambda x: 255 if x > 15 else 0)
-    diff.paste(0, (int(v * 0.75), int(h * 0.6), v, h))
+    diff.paste(0, (int(v * 0.58), int(h * 0.6), v, h))
     diff.paste(0, (0, int(h * 0.95), v, h))
     if "bars" in name:
         diff.paste(0, (0, 0, v, int(h * 0.12)))
@@ -621,6 +621,152 @@ def test_same_picture(_pads):
             check(f"{name}: was visible in the picture", c > 0.01, f"({c:.2%} changed)")
     finally:
         ev("(begin (set! coop-draw-player2-view *test-draw*) 0)")
+
+
+def corner(name, box):
+    """[left, right]: does this box (parts of a half's width and height) of each half change between two pictures?"""
+    from PIL import Image, ImageChops
+    out = []
+    a, b = (Image.open(f"{t.RUN}/{n}.png").convert("RGB") for n in name)
+    w, h = a.size
+    v = (w - max(4, w // 320)) // 2
+    for x in (0, w - v):
+        r = (x + int(box[0] * v), int(box[1] * h), x + int(box[2] * v), int(box[3] * h))
+        diff = ImageChops.difference(a.crop(r), b.crop(r)).convert("L").point(lambda c: 255 if c > 40 else 0)
+        out.append(diff.histogram()[255] / (diff.width * diff.height) > 0.03)
+    return out
+
+
+HEALTH, GUN = (0.03, 0.72, 0.32, 0.95), (0.6, 0.0, 1.0, 0.25)
+
+
+def part_changed(names, box):
+    """How much of this box (parts of the whole picture) differs between two pictures"""
+    from PIL import Image, ImageChops
+    a, b = (Image.open(f"{t.RUN}/{n}.png").convert("RGB") for n in names)
+    r = tuple(int(x * s) for x, s in zip(box, a.size * 2))
+    diff = ImageChops.difference(a.crop(r), b.crop(r)).convert("L").point(lambda c: 255 if c > 40 else 0)
+    return diff.histogram()[255] / (diff.width * diff.height)
+
+
+def test_hud(pads):
+    """Player 2's half shows their own health, eco and gun; what is shared is in player 1's half only."""
+    own_pieces, shared = {"health", "gun"}, {"map", "skullgem", "skill"}
+    shown = lambda h, p: {k for k, v in h[p].items() if v[0]}  # noqa: E731
+    arm()
+    both("waspala-start")
+    ev("(begin (dotimes (i 2) (target-timed-invulnerable (seconds 90) (coop-player-target i) 1)) 0)")
+    ev("(let ((prev (coop-switch-context 1))) (dotimes (i 4) (set! (-> *game-info* gun-ammo i) 33.0)) (coop-switch-context prev) 0)")
+    h = t.huds()
+    check("player 1 has every piece", own_pieces | shared <= set(h[1]), sorted(h[1]))
+    check("player 2 has health and gun, nothing shared", set(h[2]) == own_pieces, sorted(h[2]))
+    for me in (2, 1):
+        time.sleep(4)
+        screen("hud-0")
+        ev(f"(begin (set! (-> (coop-player-target {me - 1}) fact health) {2 + me}.0) 0)")
+        time.sleep(0.8)
+        h = t.huds()
+        check(f"player {me} is hurt: only their health shows", "health" in shown(h, me) and "health" not in shown(h, 3 - me) and
+              h[me]["health"][1][0] != h[3 - me]["health"][1][0], h)
+        screen("hud-1")
+        rings = corner(("hud-0", "hud-1"), HEALTH)
+        check(f"player {me} is hurt: drawn in their half only", rings == [me == 1, me == 2], rings)
+    time.sleep(4)
+    press(pads[1], "l3")
+    time.sleep(0.6)  # a debug build shows it when L3 is let go
+    h = t.huds()
+    check("pad 2's L3 shows player 2's health only", "health" in shown(h, 2) and "health" not in shown(h, 1), h)
+    time.sleep(4)
+    screen("hud-0")
+    press(pads[1], "r1")
+    time.sleep(0.8)
+    h = t.huds()
+    check("player 2 draws their gun: only their ammo shows", "gun" in shown(h, 2) and "gun" not in shown(h, 1), h)
+    check("player 2's number is their own ammo", h[2]["gun"][1][1] == int(own("gun-ammo 0", 2)) != int(own("gun-ammo 0", 1)), h[2])
+    screen("hud-1")
+    guns = corner(("hud-0", "hud-1"), GUN)
+    check("player 2's gun is drawn in their half only", guns == [False, True], guns)
+    press(pads[0], "r1")
+    ev("(begin (show-hud #f) 0)")
+    time.sleep(0.8)
+    h = t.huds()
+    check("both halves show everything at once", own_pieces <= shown(h, 1) and own_pieces == shown(h, 2), h)
+    screen("hud-both")
+    ev("(begin (set-master-mode 'pause) 0)")
+    time.sleep(0.6)
+    check("paused: one view", "@V 1" in ev('(format #t "@V ~D~%" (-> *coop* views))'))
+    screen("hud-paused")
+    # the gem and the orb inside their rings, not beside them: these boxes right of the rings look as without a hud
+    ev("(begin (hide-hud-quick #f) 0)")
+    time.sleep(0.4)
+    screen("hud-paused-0")
+    beside = part_changed(("hud-paused-0", "hud-paused"), (0.13, 0.4, 0.25, 0.66))
+    check("paused: the gem and the orb are inside their rings", beside < 0.02, f"({beside:.1%} changed beside them)")
+    ev("(begin (set-master-mode 'game) 0)")
+    time.sleep(0.6)
+    screen("hud-after")
+    for _ in range(3):
+        ev("(begin (coop-stop) 0)")
+        time.sleep(0.5)
+        h = t.huds()
+        ev("(begin (coop-start) 0)")
+        standing(8, 1, 2)
+    check("co-op stops: player 2's pieces are gone", not h[2] and own_pieces | shared <= set(h[1]), h)
+    h = t.huds()
+    check("and starts again: they are back, once", set(h[2]) == own_pieces and own_pieces | shared <= set(h[1]), h)
+    n = pieces()
+    check("seven pieces in all", n == len(h[1]) + len(h[2]) == 7, n)
+
+
+def pieces():
+    """How many HUD pieces exist"""
+    out = ev('(let ((n 0) (c (-> *hud-engine* alive-list next0))) (while (!= c (-> *hud-engine* alive-list-end)) (+! n 1) (set! c (-> c next0))) (format #t "@N ~D~%" n))')
+    return int(re.search(r"@N (\d+)", out)[1])
+
+
+def test_menu(pads):
+    """The menu opens and closes with either player's guns out: one view while it is open, two after it."""
+    view = lambda: ev('(format #t "@V ~D ~A~%" (-> *coop* views) *master-mode*)').split("@V ")[1].split("\n")[0]  # noqa: E731
+
+    def until(want):
+        end = time.monotonic() + 8
+        while time.monotonic() < end and view() != want:
+            time.sleep(0.1)
+        return view()
+    arm()
+    both("ctyslumb-start")
+    press(pads[0], "r1")
+    press(pads[1], "r1")
+    time.sleep(0.8)
+    for n in (1, 2):
+        press(pads[0], "start")
+        now = until("1 progress")
+        check(f"menu {n}: open, one view", now == "1 progress", now)
+        time.sleep(2)
+        press(pads[0], "start")
+        now = until("2 game")
+        check(f"menu {n}: closed with the pad, two views", now == "2 game", now)
+        time.sleep(1)
+    h = t.huds()
+    check("menu: every piece still there once", len(h[1]) + len(h[2]) == pieces() == 7, h)
+
+
+def test_hud_deaths(pads):
+    """Each player's pieces go and come back with them, and belong to the player who stands there now."""
+    both("ctyslumb-start")
+    for who in ((2,), (1,), (1, 2), (2,), (1,)):
+        for p in who:
+            kill(p, "generic")
+        time.sleep(1.5)
+        s = standing(15, 1, 2)
+        time.sleep(0.5)
+        h = t.huds()
+        check(f"after the death of {who}: seven pieces, five and two", len(s) == 2 and (len(h[1]), len(h[2]), pieces()) == (5, 2, 7), (sorted(h[1]), sorted(h[2])))
+    time.sleep(4)
+    press(pads[1], "l3")
+    time.sleep(0.6)
+    h = t.huds()
+    check("after that, pad 2's L3 shows player 2's health only", h[2]["health"][0] and not h[1]["health"][0], h)
 
 
 TESTS = {k[5:]: v for k, v in globals().items() if k.startswith("test_")}

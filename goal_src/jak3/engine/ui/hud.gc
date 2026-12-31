@@ -745,6 +745,12 @@
   )
 
 (defmethod update-values! ((this hud))
+  ;; og:preserve-this coop: the mech meter otherwise reads the last shield written to the shared mission distance.
+  (when (and (coop-active?) (type? this hud-heatmeter) *target* (nonzero? (-> *target* mech)))
+    (let ((rig (-> *target* mech)))
+      (set! (-> this values 0 target) (the int (* 1000.0 (/ (-> rig shield-value) (-> rig shield-max)))))
+      )
+    )
   (with-pp
     (let ((s5-0 #f))
       (let ((v1-0 #f))
@@ -817,14 +823,14 @@
                (or s5-0
                    (cond
                      (*debug-segment*
-                       (let ((a0-63 (-> *cpad-list* cpads 0)))
+                       (let ((a0-63 (coop-player-cpad))) ;; og:preserve-this coop
                          (logtest? (logclear (pad-buttons l3) (-> a0-63 button0-abs 0))
                                    (logior (-> a0-63 button0-abs 2) (-> a0-63 button0-abs 1))
                                    )
                          )
                        )
                      (else
-                       (cpad-hold? 0 l3)
+                       (cpad-hold? (coop-pad) l3) ;; og:preserve-this coop
                        )
                      )
                    (logtest? (-> this flags) (hud-flags show))
@@ -894,7 +900,7 @@
       (pointer manipy)
       (when (and s4-0 (nonzero? (-> (the-as process-drawable (-> s4-0 0)) draw)))
         (set! (-> (the-as manipy (-> s4-0 0)) draw dma-add-func)
-              (the-as (function process-drawable draw-control symbol object none) dma-add-process-drawable-hud)
+              (the-as (function process-drawable draw-control symbol object none) coop-add-hud-icon) ;; og:preserve-this coop
               )
         (logior! (-> s4-0 0 mask) (process-mask freeze pause))
         (logclear! (-> s4-0 0 mask) (process-mask menu progress))
@@ -1121,7 +1127,7 @@
                   (not (-> *screen-shot-work* hud-enable))
                   )
              )
-        (draw self)
+        (coop-draw-hud self) ;; og:preserve-this coop
         )
     )
   )
@@ -1214,6 +1220,7 @@
     (set! (-> self values v1-25 target) 0)
     )
   (init-callback self)
+  (if (nonzero? *coop-player*) (coop-set-hud-channel self)) ;; og:preserve-this coop
   (set! (-> self event-hook) hud-hidden-event-handler)
   (go hud-hidden)
   )
@@ -1224,7 +1231,7 @@
       *hud-engine*
       (let ((s5-0 (-> v1-3 next0)))
         (while (!= v1-3 (-> *hud-engine* alive-list-end))
-          (if (or (not arg0) (= arg0 (-> (the-as connection v1-3) param2)))
+          (if (coop-hud-matches? (the-as connection v1-3) arg0) ;; og:preserve-this coop
               (send-event (the-as process-tree (-> (the-as connection v1-3) param1)) 'hide)
               )
           (set! v1-3 s5-0)
@@ -1262,7 +1269,7 @@
       *hud-engine*
       (let ((s5-0 (-> v1-3 next0)))
         (while (!= v1-3 (-> *hud-engine* alive-list-end))
-          (if (or (not arg0) (= arg0 (-> (the-as connection v1-3) param2)))
+          (if (coop-hud-matches? (the-as connection v1-3) arg0) ;; og:preserve-this coop
               (send-event (the-as process-tree (-> (the-as connection v1-3) param1)) 'hide-quick)
               )
           (set! v1-3 s5-0)
@@ -1282,7 +1289,7 @@
       *hud-engine*
       (let ((s5-0 (-> v1-7 next0)))
         (while (!= v1-7 (-> *hud-engine* alive-list-end))
-          (if (or (not arg0) (= arg0 (-> (the-as connection v1-7) param2)))
+          (if (coop-hud-matches? (the-as connection v1-7) arg0) ;; og:preserve-this coop
               (send-event (the-as process-tree (-> (the-as connection v1-7) param1)) 'show)
               )
           (set! v1-7 s5-0)
@@ -1302,7 +1309,7 @@
       *hud-engine*
       (let ((s4-0 (-> v1-7 next0)))
         (while (!= v1-7 (-> *hud-engine* alive-list-end))
-          (if (or (not arg0) (= arg0 (-> (the-as connection v1-7) param2)))
+          (if (coop-hud-matches? (the-as connection v1-7) arg0) ;; og:preserve-this coop
               (send-event (the-as process-tree (-> (the-as connection v1-7) param1)) 'ready arg1)
               )
           (set! v1-7 s4-0)
@@ -1325,9 +1332,13 @@
         *hud-engine*
         (let ((s5-0 (-> v1-2 next0)))
           (while (!= v1-2 (-> *hud-engine* alive-list-end))
-            (if (not (hidden? (the-as hud (-> (the-as connection v1-2) param1))))
-                (set! gp-0 #f)
-                )
+            ;; og:preserve-this coop: progress waits for the full-screen HUD to leave.
+            ;; Its hide command only covers channels 80 through 92.
+            (let ((piece (the-as hud (-> (the-as connection v1-2) param1))))
+              (if (and (not (coop-player2-hud? piece)) (not (hidden? piece)))
+                  (set! gp-0 #f)
+                  )
+              )
             (set! v1-2 s5-0)
             *hud-engine*
             (set! s5-0 (-> s5-0 next0))

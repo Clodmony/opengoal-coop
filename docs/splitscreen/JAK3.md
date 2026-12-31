@@ -32,6 +32,12 @@ camera only draws. Player 1 decides which levels load. Colour filter, zoom blur 
 put together, with the last frame read from the view's own part of the picture. Menus, scenes and films are one full view of player 1.
 An effect must set its own blending: a view without HUD ends with additive sprites (slow time made player 2's view white).
 
+**HUD.** Each target owns its health ring with both eco meters and its gun with ammo; `target-init!` makes them, and they go with the
+target. The mech adds its own shield meter (not tried). Player 2's pieces use the gui channels 75 to 77 and are drawn into the second group
+(`coop-draw-hud`); map, skull gems, orbs, counters, timers and mission texts stay in the first view. A half has 512 units across like the
+whole picture, so everything drawn in one is scaled (`with-coop-hud-scale`). In a pause the 3D icons stand still, so they are posed again for
+the wide view. L3 shows the HUD of its own player. Test: `hud`.
+
 | Measured, one / two players, debug build | Palace | City | Desert |
 | --- | --- | --- | --- |
 | Drawing buffer used, of 1280 KB | 275 / 640 KB | 345 / 729 KB | 263 / 634 KB |
@@ -40,15 +46,30 @@ An effect must set its own blending: a view without HUD ends with additive sprit
 Player 2 costs 495 KB of global memory once; 13.6 MB stay free. Both views run at 60 fps in all four places on the test computer; a weak
 graphics card was not tried.
 
+## Death, respawn and distance limit
+
+As in Jak 2: a player who dies while the other plays on comes back beside them, and nothing is reset. When both are dead, or a mission
+fails, both start again at the checkpoint, once. `start` brings player 2 along (`coop-start-player2`). Beyond 150 m (`COOP_MAX_DISTANCE`)
+player 2 comes back beside player 1 (`coop-leash-loop`), not while paused, in a scene, dead or held.
+
+- The desert has ground for 500 m and more, the city for about 180 to 250 m. Beside a part that is not loaded yet it can be missing from
+  57 m on; player 2 swims there.
+- A new player takes the clothes of the partner and waits for no load. `external-art-buffer update` hands a load whose owner is gone to
+  the player who wants the same file; without co-op a second `start` during that load still hangs, as in the original.
+- Regions are off until player 1's new target has its place, else its first position crosses some and moves the checkpoint.
+- The sea's tentacle gives the moves back after a kill. If both swim, its kill restarts both.
+- The title screen ends co-op.
+
+Tests: `death`, `death_desert`, `distance`, `places`, `hud_deaths`.
+
 ## Left out so far
 
-- When player 2 dies they are gone until co-op is started again. When player 1 dies both go and player 1 comes back alone.
+- Tube, mech and indax sections restart as for one player. Deaths in the flut and in a vehicle stop the world for a moment.
+- When player 1 dies alone in a mission, displays and timers tied to their old target do not move to the new one.
 - The red gun, hoverboard or Dark Jak of one player also changes the other's camera.
 - Light Jak's time freeze slows both players. Squads hunt player 1, sounds are heard from player 1.
-- No rules for vehicles, turrets and held players. Crates, warp gates, talking, HUD and first person view read pad 0.
+- No rules for vehicles (their health and turbo displays too), turrets and held players. Crates, warp gates, talking and first person view read pad 0.
 - The collision list still holds 32 shapes and 64 parts; Jak 2 went to 64 and 128.
-- In water player 2 can appear exactly where player 1 is. The title screen does not end co-op. HUD only in player 1's view.
-- `start` while the last start still loads the clothes hangs: the loader waits for the old player. The game's own fault, seen in a test.
 
 ## Carries over from Jak 2
 
