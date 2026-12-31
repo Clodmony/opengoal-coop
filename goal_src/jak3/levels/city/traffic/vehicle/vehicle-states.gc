@@ -143,9 +143,16 @@
     (if (and (not (logtest? (-> self info flags) 9216))
              (not (-> *setting-control* user-current pilot-death))
              (= (send-event *target* 'query 'mode) 'pilot)
+             (= self (handle->process (-> *target* pilot vehicle))) ;; og:preserve-this coop: not the partner in theirs
              )
         (send-event *target* 'end-mode 'pilot)
         )
+    ;; og:preserve-this coop: without a driver the passenger gets out too. The cars whose riders die with them keep both.
+    (let ((passenger (coop-passenger self)))
+      (if (and passenger (or (not (logtest? (-> self info flags) 9216)) (= (-> self next-state name) 'waiting)))
+          (send-event passenger 'end-mode 'pilot)
+          )
+      )
     (set! (-> self max-time-step) 0.033333335)
     (vehicle-method-81 self)
     (impulse-handler self)
@@ -165,7 +172,8 @@
       (if (not *target*)
           (go-virtual waiting)
           )
-      (when (and (cpad-pressed? 0 triangle) (and (not (logtest? (-> self info flags) 1024))
+      (coop-passenger-check self) ;; og:preserve-this coop
+      (when (and (cpad-pressed? (coop-pad) triangle) (and (not (logtest? (-> self info flags) 1024)) ;; og:preserve-this coop
                                                  (-> *setting-control* user-current pilot-exit)
                                                  (not (focus-test? *target* dead hit grabbed))
                                                  (!= (-> self crash-level) 3)

@@ -35628,10 +35628,11 @@
    (hud-health              handle                   :offset-assert 304)
    (hud-turbo               handle                   :offset-assert 312)
    (jumping?                symbol                   :offset-assert 320)
+   (passenger?              symbol                   :offset-assert 324) ;; og:preserve-this coop
    )
   :method-count-assert 9
-  :size-assert         #x144
-  :flag-assert         #x900000144
+  :size-assert         #x148
+  :flag-assert         #x900000148
   )
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;

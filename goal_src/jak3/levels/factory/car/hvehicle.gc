@@ -420,25 +420,25 @@
   )
 
 (defmethod vehicle-method-88 ((this hvehicle) (arg0 vehicle-controls))
-  (when (and (cpad-pressed? 0 r2) (not *pause-lock*))
+  (when (and (cpad-pressed? (coop-pad) r2) (not *pause-lock*)) ;; og:preserve-this coop
     (if (zero? (-> this flight-level-index))
         (hvehicle-method-154 this)
         (hvehicle-method-155 this)
         )
     )
-  (set! (-> arg0 steering) (analog-input (the-as int (-> *cpad-list* cpads 0 leftx)) 128.0 48.0 110.0 -1.0))
-  (set! (-> arg0 lean-z) (analog-input (the-as int (-> *cpad-list* cpads 0 lefty)) 128.0 48.0 110.0 -1.0))
-  (set! (-> arg0 throttle) (fmin 1.0 (* 0.023529412 (the float (-> *cpad-list* cpads 0 abutton (abutton-idx x)))))) ;; og:preserve-this abutton indexing
-  (set! (-> arg0 brake) (fmin 1.0 (* 0.023529412 (the float (-> *cpad-list* cpads 0 abutton (abutton-idx square)))))) ;; og:preserve-this abutton indexing
-  (when (or (cpad-hold? 0 l1) (and (logtest? (-> this info flags) 2048) (cpad-hold? 0 r1)))
+  (set! (-> arg0 steering) (analog-input (the-as int (-> *cpad-list* cpads (coop-pad) leftx)) 128.0 48.0 110.0 -1.0)) ;; og:preserve-this coop
+  (set! (-> arg0 lean-z) (analog-input (the-as int (-> *cpad-list* cpads (coop-pad) lefty)) 128.0 48.0 110.0 -1.0)) ;; og:preserve-this coop
+  (set! (-> arg0 throttle) (fmin 1.0 (* 0.023529412 (the float (-> *cpad-list* cpads (coop-pad) abutton (abutton-idx x)))))) ;; og:preserve-this abutton indexing, coop
+  (set! (-> arg0 brake) (fmin 1.0 (* 0.023529412 (the float (-> *cpad-list* cpads (coop-pad) abutton (abutton-idx square)))))) ;; og:preserve-this abutton indexing, coop
+  (when (or (cpad-hold? (coop-pad) l1) (and (logtest? (-> this info flags) 2048) (cpad-hold? (coop-pad) r1))) ;; og:preserve-this coop
     (if (logtest? (-> this info flags) 16)
         (logior! (-> arg0 flags) (vehicle-controls-flag vcf0))
         )
     )
-  (if (cpad-pressed? 0 circle)
+  (if (cpad-pressed? (coop-pad) circle) ;; og:preserve-this coop
       (vehicle-method-64 this)
       )
-  (if (cpad-pressed? 0 r3)
+  (if (cpad-pressed? (coop-pad) r3) ;; og:preserve-this coop
       (set! (-> this v-flags) (the-as vehicle-flag (logxor (shl 1 32) (the-as int (-> this v-flags)))))
       )
   (if (not (-> *setting-control* user-current allow-look-around))

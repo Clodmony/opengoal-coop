@@ -742,7 +742,10 @@
       )
     )
   :trans (behavior ()
-    (when (and (target-turret-method-41 self) (can-display-query? self "turret" -99.0))
+    ;; og:preserve-this coop: there is one query channel, player 2 does without it, in their own view
+    (when (and (target-turret-method-41 self)
+               (if (zero? *coop-player*) (can-display-query? self "turret" -99.0) (= (-> *coop* views) 2))
+               )
       (let ((gp-0
               (new 'stack 'font-context *font-default-matrix* 32 320 0.0 (font-color default) (font-flags shadow kerning))
               )
@@ -759,12 +762,14 @@
                 )
           )
         (set! (-> gp-0 flags) (font-flags shadow kerning large))
-        (print-game-text
-          (lookup-text! *common-text* (text-id text-0083) #f)
-          gp-0
-          #f
-          44
-          (bucket-id hud-draw-hud-alpha)
+        (with-coop-player-view *coop-player* ;; og:preserve-this coop
+          (print-game-text
+            (lookup-text! *common-text* (text-id text-0083) #f)
+            gp-0
+            #f
+            44
+            (bucket-id hud-draw-hud-alpha)
+            )
           )
         )
       (when (and (cpad-pressed? (coop-pad) triangle) (send-event *target* 'change-mode 'turret self)) ;; og:preserve-this coop

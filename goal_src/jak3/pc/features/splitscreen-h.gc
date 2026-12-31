@@ -69,6 +69,7 @@
 (define-extern coop-player-target (function int target))
 (define-extern coop-player-camera (function int camera-master))
 (define-extern coop-switch-context (function int int))
+(define-extern coop-player-for-process (function process int))
 (define-extern coop-kill-camera-processes (function none))
 (define-extern coop-want-split? (function symbol))
 (define-extern coop-own-art (function process-tree art-group art-group))

@@ -777,3 +777,7 @@
    (prim-sphere2  sphere             :inline)
    )
   )
+
+;; og:preserve-this coop: in vehicle-util.gc
+(define-extern coop-passenger (function vehicle target))
+(define-extern coop-passenger-check (function vehicle none))

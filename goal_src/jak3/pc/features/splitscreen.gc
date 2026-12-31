@@ -324,8 +324,28 @@
   )
 
 (defun coop-player-for-process ((proc process))
-  "The player whose globals proc runs with: its owner, for a world process with a body the nearest."
+  "The player whose globals proc runs with: the driver of a vehicle or the rider of a turret, else its owner,
+   for a world process with a body the nearest."
   (let ((owner (coop-owner-player proc)))
+    (dotimes (i 2)
+      (let ((tgt (coop-player-target i)))
+        (if (and tgt
+                 (or (and (focus-test? tgt pilot)
+                          (nonzero? (-> tgt pilot))
+                          (= proc (handle->process (-> tgt pilot vehicle)))
+                          (not (-> tgt pilot passenger?))
+                          )
+                     ;; turret-info is defined in a level: its handle is at the same offset as pilot-info's vehicle
+                     (and (-> tgt state)
+                          (or (= (-> tgt state name) 'target-turret-stance) (= (-> tgt state name) 'target-turret-stance-fire))
+                          (= proc (handle->process (-> (the-as pilot-info (-> tgt turret)) vehicle)))
+                          )
+                     )
+                 )
+            (return i)
+            )
+        )
+      )
     (cond
       ((>= owner 0) owner)
       ;; a scene or a menu fills the picture with player 1's view
