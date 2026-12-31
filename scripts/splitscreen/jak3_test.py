@@ -468,10 +468,14 @@ def test_long(pads):
             for p in (1, 2):
                 if who & p:
                     kill(p, random.choice(("endlessfall", "generic")))
-            seen, limit = {}, time.monotonic() + 15
+            seen, limit = {}, time.monotonic() + 18
             while not (alive(seen) and t.log("gk").count("[coop] player ") > spawns) and time.monotonic() < limit:
                 time.sleep(0.3)
                 seen = state()
+                if time.monotonic() > limit - 9:  # who hangs somewhere has no place for the other: they climb up or let go
+                    for p, v in seen.items():
+                        if "grab" in v[0]:
+                            press(pads[p - 1], random.choice(("cross", "circle")))
             died[who] += 1
             if not alive(seen) or t.log("gk").count("[coop] player ") <= spawns:
                 check(f"{place}: back after a death ({who}, 3 is both)", False, seen)
@@ -970,21 +974,27 @@ def together(pads, place, kind, me, side):
     check(f"{kind}: both get out with the driver", now == ["target-stance"] * 2, now)
 
 
-def garage(pads):
-    """Both take a turtle, the first car of the game, from the same spot of the garage."""
+def garage(pads, late=False):
+    """Both take a turtle, the first car of the game, from the same spot of the garage. Late: player 2 joins when player 1 has theirs."""
     mine = "(the-as vehicle (handle->process (-> {} handle-by-vehicle-type 12)))".format
     tables = ("*vehicle-info*", "*coop-vehicle-info*")
+    no_cars()
+    go("ctyslumb-start")  # a garage that is loaded anew
     go("wasdoors-desert")
     ev("(begin (logior! (-> *game-info* vehicles) (game-vehicles v-turtle)) 0)")  # a start takes what the save has not won
-    ev("(begin (coop-start) 0)")
-    standing(8, 1, 2)
+    if not late:
+        ev("(begin (coop-start) 0)")
+        standing(8, 1, 2)
     time.sleep(1)
     for me in (1, 2):
+        if late and me == 2:
+            ev("(begin (coop-start) 0)")
+            time.sleep(3)
         # the parked one is in whichever table was free
         parked = [mine(k) for k in tables if "@P1" in ev(f'(format #t "@P~D~%" (if (and {mine(k)} (not (logtest? (-> {mine(k)} v-flags) (vehicle-flag coop-taken)))) 1 0))')]
-        check(f"garage: one turtle waits for player {me}", len(parked) == 1, parked)
+        check(f"garage: one turtle waits for player {me}{', who joined later' if late and me == 2 else ''}", len(parked) == 1, parked)
         if not parked:
-            return
+            break
         beside_car(me, -4, 0.5, 0, parked[0])
         time.sleep(0.7)
         press(pads[me - 1], "triangle")
@@ -998,6 +1008,7 @@ def garage(pads):
 
 def test_garage(pads):
     """Two of the same car."""
+    garage(pads, late=True)
     garage(pads)
     h = t.huds()
     check("garage: health and turbo of their own car in both halves", all(len([k for k in h[p] if "vehicle" in k]) == 2 for p in (1, 2)), h)

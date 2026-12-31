@@ -71,6 +71,7 @@ and mirage fire forward and aim by themselves. Alone, the driver fires.
 
 Each player can take their own copy of a car from the garage. `*vehicle-info*` has player 1's cars, `*coop-vehicle-info*` player 2's.
 Missions ask for player 1's. Player 2's old copy goes when they take a new one.
+A car player 1 took before player 2 joined counts as taken (`coop-taken`), so one waits for player 2.
 
 Death: a passenger comes back into the seat. When the driver dies, both stand beside each other. When a car explodes or sinks with both, both
 come back at the last dry ground, not at the checkpoint. Player 2 joins into the free seat of a car player 1 drives, or stands beside it.

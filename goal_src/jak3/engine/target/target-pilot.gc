@@ -285,6 +285,7 @@
     (let ((s4-1 (handle->process (-> s5-0 vehicle))))
       (when s4-1
         (send-event *traffic-manager* 'player-enter-vehicle (-> (the-as vehicle s4-1) info object-type))
+        (logior! (-> (the-as vehicle s4-1) v-flags) (vehicle-flag coop-taken)) ;; og:preserve-this coop: also before co-op
         (if (zero? *coop-player*) ;; og:preserve-this coop: the car to start with is player 1's
             (set! (-> self game current-vehicle) (-> (the-as vehicle s4-1) info vehicle-type))
             )

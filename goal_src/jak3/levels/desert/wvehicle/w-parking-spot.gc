@@ -161,9 +161,14 @@
            (logclear! (-> (the-as vehicle s5-0) v-flags) (vehicle-flag persistent))
            (set! (-> this vehicle) (the-as handle #f))
            ;; og:preserve-this coop
-           (when (coop-active?)
-             (coop-take-car (the-as vehicle s5-0))
-             (set! (-> this should-spawn?) #t)
+           (cond
+             ((coop-active?)
+              (coop-take-car (the-as vehicle s5-0))
+              (set! (-> this should-spawn?) #t)
+              )
+             (else
+               (set! (-> this should-spawn?) 'coop) ;; one for player 2, when they join later
+               )
              )
            )
           ((and (nonzero? (-> *setting-control* user-current vehicles))
@@ -324,7 +329,7 @@
       (if (and (-> self should-spawn?) (coop-active?))
           (w-parking-spot-method-23 self)
           )
-      (when (-> self should-spawn?)
+      (when (and (-> self should-spawn?) (!= (-> self should-spawn?) 'coop)) ;; og:preserve-this coop
         (let ((f0-0 (vector-vector-distance-squared (camera-pos) (-> self test-sphere))))
           (when (< (square 327680.0) f0-0)
             (if (or (< (square 614400.0) f0-0) (not (sphere-in-view-frustum? (-> self test-sphere))))
