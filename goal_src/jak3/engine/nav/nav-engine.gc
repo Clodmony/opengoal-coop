@@ -252,13 +252,16 @@
     (clear-objects! gp-0)
     (set! (-> gp-0 bucket-array) (the-as (pointer grid-hash-word) (-> this hash-buckets-addr)))
     (set! (-> gp-0 sphere-array) (the-as (inline-array sphere) (-> this hash-sphere-addr)))
-    (when *target*
-      (let ((a1-0 (new 'stack-no-clear 'vector)))
-        (let ((v1-8 (-> *target* control)))
-          (vector-copy! a1-0 (-> v1-8 trans))
-          (set! (-> a1-0 w) (-> v1-8 nav-radius))
+    ;; og:preserve-this coop: walkers on each mesh steer around both players.
+    (dotimes (i (if (coop-active?) 2 1))
+      (let ((tgt (if (coop-active?) (coop-street-target i) *target*)))
+        (when tgt
+          (let ((a1-0 (new 'stack-no-clear 'vector)))
+            (vector-copy! a1-0 (-> tgt control trans))
+            (set! (-> a1-0 w) (-> tgt control nav-radius))
+            (add-a-sphere-with-flag gp-0 a1-0 2)
+            )
           )
-        (add-a-sphere-with-flag gp-0 a1-0 2)
         )
       )
     (add-spheres-from-mesh-user-list this gp-0 s4-0)

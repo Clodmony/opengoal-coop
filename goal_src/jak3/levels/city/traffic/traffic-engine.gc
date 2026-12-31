@@ -326,7 +326,11 @@
               )
         (vector-float*! (-> s4-0 params velocity) (-> s4-0 vec0) (-> s4-0 vec2 x))
         (vector-float*! (-> s4-0 vec1) (-> s4-0 vec0) (-> s4-0 vec2 y))
-        (when (not (add-sphere-with-mask-and-id (-> this object-hash) (-> s4-0 params position) (-> s4-0 vec1) 20480.0 -1))
+        ;; og:preserve-this coop: incoming roads and newly active cells meet here.
+        (when (and (not (add-sphere-with-mask-and-id (-> this object-hash) (-> s4-0 params position) (-> s4-0 vec1) 20480.0 -1))
+                   (or (not (coop-active?))
+                       (and (not (coop-traffic-visible? (-> s4-0 params position) (-> this id)))
+                            (not (coop-traffic-over-share? this arg0 (-> s4-0 params position) 1)))))
           (set! (-> s4-0 params behavior) (the-as uint 2))
           (set! (-> s4-0 params nav-mesh) #f)
           (-> arg1 nav-mesh-id)
@@ -727,7 +731,10 @@
                             )
                         )
                       )
-                  (when (< (-> s1-0 active-count) s0-0)
+                  ;; og:preserve-this coop: a reserved type must not win every choice and block the others.
+                  (when (and (< (-> s1-0 active-count) s0-0)
+                             (not (and (coop-active?)
+                                       (coop-traffic-over-share? (-> this tracker1) (the-as traffic-type s2-0) (-> arg0 vertex 0) 1))))
                     (when (logtest? (cty-faction-manager-method-9 *cty-faction-manager* (the-as int (-> arg0 branch clock-type)) (-> s1-0 level))
                                     2
                                     )
@@ -925,7 +932,7 @@
 (defmethod update-danger-from-target ((this traffic-engine))
   (let ((s5-0 *target*))
     (when s5-0
-      (let ((v1-1 (-> this danger-sphere-array)))
+      (let ((v1-1 (coop-traffic-danger this *coop-player*))) ;; og:preserve-this coop
         (set! (-> v1-1 0 handle) (process->handle s5-0))
         (let ((a0-4 (-> s5-0 focus-status))
               (f0-0 0.0)
@@ -1064,9 +1071,27 @@
   )
 
 (defmethod update-danger ((this traffic-engine))
-  (update-danger-from-target this)
-  (dotimes (s5-0 (-> this danger-sphere-count))
-    (let ((s4-0 (-> this danger-sphere-array s5-0)))
+  ;; og:preserve-this coop: clear-path can raise an alert against *target*. Run it as the right player.
+  (if (coop-active?)
+      (dotimes (i 2)
+        (let ((tgt (coop-street-target i))
+              (danger (-> (coop-traffic-danger this i) 0)))
+          (if (or (zero? (-> this danger-sphere-count)) (not tgt) (!= (-> danger handle) (process->handle tgt)))
+              (set! (-> danger danger-level) 0.0))
+          (when tgt
+            (let ((prev (coop-switch-context i)))
+              (update-danger-from-target this)
+              (coop-switch-context prev)
+              )
+            )
+          )
+        )
+      (update-danger-from-target this))
+  (dotimes (s5-0 (if (coop-active?) (+ 1 (max 1 (-> this danger-sphere-count))) (-> this danger-sphere-count)))
+    (let ((s4-0 (cond
+                  ((not (coop-active?)) (-> this danger-sphere-array s5-0))
+                  ((< s5-0 2) (-> (coop-traffic-danger this s5-0) 0))
+                  (else (-> this danger-sphere-array (- s5-0 1))))))
       (when (< 0.0 (-> s4-0 danger-level))
         (let ((s3-0 (new 'stack-no-clear 'array 'collide-shape 40))
               (a1-0 (new 'stack-no-clear 'vector))
@@ -1170,23 +1195,29 @@
   (clear-bucket-array (-> this object-hash))
   (new 'stack-no-clear 'vector)
   (let ((s5-0 (new 'stack-no-clear 'vector)))
-    (let ((a2-0 *target*))
-      (when a2-0
-        (cond
-          ((focus-test? a2-0 pilot)
-           (when (nonzero? (-> a2-0 pilot))
-             (let ((a2-1 (handle->process (-> a2-0 pilot vehicle))))
-               (when a2-1
-                 (vector-copy! s5-0 (-> (the-as process-focusable a2-1) root root-prim prim-core world-sphere))
-                 (fill-actor-list-for-vec+r (-> this object-hash) s5-0 (the-as (pointer collide-shape) a2-1))
+    ;; og:preserve-this coop: block spawns at both players, only once for a shared ride.
+    (let ((ride (the-as process #f)))
+      (dotimes (i (if (coop-active?) 2 1))
+        (let ((a2-0 (if (coop-active?) (coop-street-target i) *target*)))
+          (when a2-0
+            (cond
+              ((focus-test? a2-0 pilot)
+               (when (nonzero? (-> a2-0 pilot))
+                 (let ((a2-1 (handle->process (-> a2-0 pilot vehicle))))
+                   (when (and a2-1 (!= ride a2-1))
+                     (set! ride a2-1)
+                     (vector-copy! s5-0 (-> (the-as process-focusable a2-1) root root-prim prim-core world-sphere))
+                     (fill-actor-list-for-vec+r (-> this object-hash) s5-0 (the-as (pointer collide-shape) a2-1))
+                     )
+                   )
                  )
                )
-             )
-           )
-          (else
-            (vector-copy! s5-0 (-> a2-0 control trans))
-            (set! (-> s5-0 w) 20480.0)
-            (fill-actor-list-for-vec+r (-> this object-hash) s5-0 (the-as (pointer collide-shape) a2-0))
+              (else
+                (vector-copy! s5-0 (-> a2-0 control trans))
+                (set! (-> s5-0 w) 20480.0)
+                (fill-actor-list-for-vec+r (-> this object-hash) s5-0 (the-as (pointer collide-shape) a2-0))
+                )
+              )
             )
           )
         )
@@ -1204,7 +1235,9 @@
                    (vector-copy! s5-0 (-> v1-32 trans))
                    (set! (-> s5-0 w) (-> v1-32 root-prim prim-core world-sphere w))
                    )
-                 (sphere-in-loaded-city-infos? this s5-0 0)
+                 (if (coop-active?) ;; og:preserve-this coop
+                     (coop-traffic-keep? (-> this tracker0) s4-0 s3-0 (sphere-in-loaded-city-infos? this s5-0 0))
+                     (sphere-in-loaded-city-infos? this s5-0 0))
                  )
                (set! (-> (the-as vehicle s3-0) traffic-hash-id)
                      (fill-actor-list-for-vec+r (-> this object-hash) s5-0 (the-as (pointer collide-shape) s3-0))
@@ -1236,7 +1269,9 @@
                   )
                 (when (logtest? (-> (the-as citizen s3-1) flags) (citizen-flag in-formation))
                   )
-                (if (sphere-in-loaded-city-infos? this s5-0 1)
+                (if (if (coop-active?) ;; og:preserve-this coop
+                     (coop-traffic-keep? (-> this tracker1) s4-1 s3-1 (sphere-in-loaded-city-infos? this s5-0 1))
+                     (sphere-in-loaded-city-infos? this s5-0 1))
                     (fill-actor-list-for-vec+r (-> this object-hash) s5-0 (the-as (pointer collide-shape) s3-1))
                     (deactivate-object (-> this tracker1) (the-as int s4-1) #f)
                     )

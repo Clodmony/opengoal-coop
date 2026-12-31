@@ -155,7 +155,8 @@
 
 (defun initialize-cty-attack-controller ()
   (set! *cty-attack-controller* (new 'loading-level 'cty-attack-controller))
-  (init! *cty-attack-controller* 64 17 22)
+  ;; og:preserve-this coop: one extra attacker, cache entry and free-list slot, also for joining mid-game.
+  (init! *cty-attack-controller* 65 17 22)
   (none)
   )
 

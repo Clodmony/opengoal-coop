@@ -225,7 +225,11 @@
   (if (or (not (-> this draw)) (not (logtest? (-> this draw status) (draw-control-status on-screen))))
       (return #f)
       )
-  (if (< (vector-vector-xz-distance-squared (-> this root trans) (math-camera-pos)) (square 122880.0))
+  ;; og:preserve-this coop: the nearest player need not have the nearest camera.
+  (if (or (< (vector-vector-xz-distance-squared (-> this root trans) (math-camera-pos)) (square 122880.0))
+          (and (coop-active?)
+               (let ((other (coop-other-street-camera)))
+                 (and other (< (vector-vector-xz-distance-squared (-> this root trans) (-> other trans)) (square 122880.0))))))
       (return #t)
       )
   #f

@@ -321,7 +321,8 @@
         )
     (when s4-0
       (cond
-        ((valid-target-handle? this arg0)
+        ;; og:preserve-this coop: only slot zero has a velocity history.
+        ((zero? (get-idx-in-status-arr this arg0))
          (set! (-> s5-1 quad) (the-as uint128 0))
          (dotimes (v1-7 16)
            (vector+! s5-1 s5-1 (-> this primary-target-history v1-7 velocity))

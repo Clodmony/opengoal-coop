@@ -487,7 +487,9 @@
                *cty-faction-manager*
                (and (or (not (-> this draw))
                         (not (logtest? (-> this draw status) (draw-control-status on-screen)))
-                        (< (square 450560.0) (vector-vector-xz-distance-squared (-> this root trans) (math-camera-pos)))
+                        ;; og:preserve-this coop: on-screen already covers both views.
+                        (and (not (coop-active?))
+                             (< (square 450560.0) (vector-vector-xz-distance-squared (-> this root trans) (math-camera-pos))))
                         )
                     (nonzero? (-> this controller branch))
                     (or (not (cty-faction-manager-method-23 *cty-faction-manager* (the-as uint (-> this controller branch clock-mask)))

@@ -356,31 +356,33 @@
   )
 
 (defmethod cty-faction-manager-method-13 ((this cty-faction-manager))
-  (local-vars (v1-9 int))
+  ;; og:preserve-this coop: a branch may serve either street. A mesh without a mask permits all branches.
   (set! (-> this target-exclusive-branch-index) (the-as uint 0))
-  (when *target*
-    (let ((v1-2 (find-nearest-nav-mesh (target-pos 0) (the-as float #x7f800000))))
-      (cond
-        (v1-2
-          (let ((v1-4 (-> v1-2 entity aid)))
-            (dotimes (a0-3 (-> *exclusive-nav-mesh-list* length))
-              (when (= v1-4 (-> *exclusive-nav-mesh-list* a0-3 aid))
-                (set! v1-9 (the-as int (-> *exclusive-nav-mesh-list* a0-3 exclusive-mask)))
-                (goto cfg-9)
+  (dotimes (i (if (coop-active?) 2 1))
+    (let ((tgt (if (coop-active?) (coop-street-target i) *target*)))
+      (when tgt
+        (let ((mesh (find-nearest-nav-mesh (get-trans tgt 0) (the-as float #x7f800000)))
+              (mask (the-as uint 0))
+              )
+          (when mesh
+            (dotimes (j (-> *exclusive-nav-mesh-list* length))
+              (when (= (-> mesh entity aid) (-> *exclusive-nav-mesh-list* j aid))
+                (set! mask (the-as uint (-> *exclusive-nav-mesh-list* j exclusive-mask)))
+                (goto coop-found-mask)
                 )
               )
             )
-          (set! v1-9 0)
-          (label cfg-9)
-          (set! (-> this target-exclusive-branch-index) (the-as uint v1-9))
-          )
-        (else
-          (set! (-> this target-exclusive-branch-index) (the-as uint 0))
-          0
+          (label coop-found-mask)
+          (when (zero? mask)
+            (set! (-> this target-exclusive-branch-index) (the-as uint 0))
+            (goto coop-have-branches)
+            )
+          (logior! (-> this target-exclusive-branch-index) mask)
           )
         )
       )
     )
+  (label coop-have-branches)
   (when (logtest? (-> this update-flags) (cty-faction-update-flag cfu0))
     (dotimes (s5-1 30)
       (when (logtest? (-> this territory-flags s5-1) 1)
