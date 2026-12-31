@@ -264,6 +264,7 @@ def test_modes(pads):
 # og:preserve-this coop
 def test_looks(_pads):
     """Change one player at a time. Both cameras take the same close-up of each Jak."""
+    ev("(begin (send-event (ppointer->process *time-of-day*) 'change 'hour 7) 0)")  # the colours below are those of the morning
     from PIL import Image, ImageChops
 
     def appearance(pair):
@@ -2543,6 +2544,17 @@ def test_mission_pickups(_pads):
 TESTS = {k[5:]: v for k, v in globals().items() if k.startswith("test_")}
 
 
+MISSIONS = "mission_rules", "scene_skip", "one_player", "one_gun", "mission_goals", "mission_pickups"
+
+
+def new_story():
+    """After a mission: a new game, both at a normal place. A closed mission opens the next one, which may put player 1 into its car"""
+    wait("player 1 ready", """(format #t "@R~A~%" (if (and *target* (!= (-> *target* state name) 'target-continue)) 'yes 'no))""", "@Ryes", 30)
+    ev("""(begin (coop-stop) (set-master-mode 'game) (initialize! *game-info* 'game (the-as game-save #f) "waspala-start" (the-as resetter-spec #f)) 0)""")
+    time.sleep(1)
+    both("waspala-start")
+
+
 def run_tests(names):
     pads = [Pad(1), Pad(2)]
     try:
@@ -2554,6 +2566,8 @@ def run_tests(names):
         ev("(begin (pc-coop-auto-assign!) 0)")
         for n in names or TESTS:
             TESTS[n](pads)
+            if n in MISSIONS:
+                new_story()
     finally:
         ev("(begin (coop-stop) 0)")
         for p in pads:
