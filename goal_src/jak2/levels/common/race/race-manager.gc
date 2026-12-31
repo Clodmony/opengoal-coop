@@ -1138,18 +1138,6 @@
   (none)
   )
 
-;; og:preserve-this coop
-(defmacro coop-both-views (form)
-  `(begin
-     ,form
-     (when (= (-> *coop* views) 2)
-       (let ((frame (-> *display* frames (-> *display* on-screen))))
-         (with-coop-player2-group frame ,form)
-         )
-       )
-     )
-  )
-
 (defun coop-race-add ((this race-manager))
   "Before the start: player 2's bike, the same as player 1's, beside it if they walk to it, else on the grid. It is an
    added racer that race-info does not have."

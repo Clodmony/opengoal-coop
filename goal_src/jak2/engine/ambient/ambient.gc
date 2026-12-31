@@ -496,7 +496,7 @@
               (seek! (-> self interp) 1.0 (* 0.5 (seconds-per-frame)))
               (seek! (-> self interp) 1.0 (* 4.0 (seconds-per-frame)))
               )
-          (talker-method-17 self)
+          (coop-both-views (talker-method-17 self)) ;; og:preserve-this coop: a pass, a gun or a hint is for both
           )
         (suspend)
         )
@@ -507,7 +507,7 @@
             (seek! (-> self interp) 0.0 (* 0.5 (seconds-per-frame)))
             (seek! (-> self interp) 0.0 (* 4.0 (seconds-per-frame)))
             )
-        (talker-method-17 self)
+        (coop-both-views (talker-method-17 self)) ;; og:preserve-this coop
         (suspend)
         )
       )

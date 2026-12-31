@@ -1276,20 +1276,6 @@
   (none)
   )
 
-(defmacro with-coop-player2-group (frame &rest body)
-  "Run body with player 2's globals, drawing into player 2's group of buckets."
-  `(let ((coop-prev (coop-switch-context 1))
-         (p1-group (-> ,frame bucket-group))
-         )
-     (set! (-> ,frame bucket-group)
-           (the-as (inline-array dma-bucket) (&+ (the-as pointer p1-group) (* 16 (enum-length bucket-id))))
-           )
-     ,@body
-     (set! (-> ,frame bucket-group) p1-group)
-     (coop-switch-context coop-prev)
-     )
-  )
-
 (defun coop-finish-player2-view ()
   "The end of player 2's group of buckets. Called by display-frame-finish after player 1's texture
    uploads: the pool keeps track of what is in vram, so the uploads are made in the order they run."
@@ -1442,10 +1428,10 @@
   (none)
   )
 
-;; Player 2's health (92), dark eco symbol (93) and gun (94): they wait for movies and blackouts only,
-;; the messages that hide player 1's are drawn in player 1's view.
-(set! (-> *gui-control* cmd 92) '((64 . wait) (65 . wait) (92 . wait)))
-(set! (-> *gui-control* cmd 93) '((64 . wait) (65 . wait) (93 . wait)))
+;; Player 2's health (92), dark eco symbol (93) and gun (94): they wait for movies and blackouts, the lower two also for
+;; messages (67, 68, 71), which are in both views. Player 1's prompts and subtitles are in player 1's view only.
+(set! (-> *gui-control* cmd 92) '((64 . wait) (65 . wait) (67 . wait) (68 . wait) (71 . wait) (92 . wait)))
+(set! (-> *gui-control* cmd 93) '((64 . wait) (65 . wait) (67 . wait) (68 . wait) (71 . wait) (93 . wait)))
 (set! (-> *gui-control* cmd 94) '((64 . wait) (65 . wait) (94 . wait)))
 
 ;; Player 2's race: time, laps, turbos and position, hidden like player 1's while the end's message shows, and the final stats.
