@@ -105,6 +105,11 @@ def start(task):
     raise CouldNotStart(describe(m.status()))
 
 
+def settle():
+    """Skip the scenes that run and wait until everybody is in play"""
+    return watch(40, 3, m_pads)[1]["settled"]
+
+
 def lone_death(n, task):
     one = solo()
     if one == n:
@@ -203,6 +208,22 @@ m.MAIN = [name for name, task in m.TASKS.items() if task["continue"] and "bbush"
 m.ready, m.start, m.lone_death, m.both_die, m.close = ready, start, lone_death, both_die, close
 
 
+def connect():
+    for p in m_pads or ():
+        t.wake(p)
+    t.ev("(define-extern pc-coop-auto-assign! (function none))")
+    t.ev("(begin (pc-coop-auto-assign!) 0)")
+
+
+def boot():
+    """The sweep starts the game again after a crash: with the pads"""
+    jak2_boot()
+    connect()
+
+
+jak2_boot, t.boot = t.boot, boot
+
+
 def main(cmd, args):
     global m_pads
     if cmd == "list":
@@ -214,10 +235,7 @@ def main(cmd, args):
     m_pads = pads = [t.Pad(1), t.Pad(2)]
     try:
         time.sleep(1)
-        for p in pads:
-            t.wake(p)
-        t.ev("(define-extern pc-coop-auto-assign! (function none))")
-        t.ev("(begin (pc-coop-auto-assign!) 0)")
+        connect()
         if cmd == "start":
             print(f"started {args[0]}: {describe(start(args[0]))}")
         elif cmd == "check":
