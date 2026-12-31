@@ -2321,6 +2321,28 @@ def test_one_player(pads):
     check("Daxter dies as player 2: both start again once", len(seen[1]) == 2 and len(s) == 2 and 0 <= gap(s) < 5, f"({seen}, {gap(s):.1f} m apart)")
 
 
+def test_one_gun(pads):
+    """Missions that start in a gun nobody gets out of: the partner is held at the gunner's side, also after the mission
+    starts again, and both are free and together when it is closed."""
+    import jak3_missions
+    jak3_missions.m_pads = pads
+    for task in ("wascity-gungame", "wascity-defend", "desert-beast-battle", "city-blow-tower"):
+        watch_task(task)
+        jak3_missions.start(task)
+        for when in ("start", "after a failure"):
+            if when != "start":
+                ok, text = jak3_missions.both_die(task, pads)
+                check(f"{task}: fails and starts again once", ok, f"({text})")
+                time.sleep(1)
+            m, s = mission(), state()
+            check(f"{task}, {when}: player 2 is held beside the gunner", m["solo"] == "0" and m["p2"] == "held" and 0 <= gap(s) < 1, f"({gap(s):.1f} m apart, {m})")
+        ok, text = jak3_missions.close(task, pads)
+        check(f"{task}: closes", ok, f"({text})")
+        both("waspala-start")
+        m, s = mission(), state()
+        check(f"{task}, closed: both are free, together", (m["solo"], m["p1"], m["p2"]) == ("-1", "free", "free") and 0 <= gap(s) < 5, f"({gap(s):.1f} m apart, {m})")
+
+
 def pin(p1, p2):
     """Hold both players at points of the world, each a form that yields a vector or #f to let go. In the mission's manager
     only the distances count, so it does not matter that they hang in the air."""

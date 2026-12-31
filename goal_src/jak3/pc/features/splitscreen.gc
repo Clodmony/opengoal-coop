@@ -335,10 +335,13 @@
 (define *coop-hold* (new 'static 'coop-hold-info :scene? #f :moved? #f :solo -1))
 (set! (-> *coop-hold* player) (the-as handle #f))
 
+(define-extern coop-locked-turret? (function target symbol)) ;; og:preserve-this coop
+
 (defun coop-in-solo? ((tgt target))
   "Mech, tube, Daxter, a vehicle without a second one or a seat for the partner, a leaper the mission does not let its rider leave,
-   the ride on a bomb robot."
+   the ride on a bomb robot, a gun nobody gets out of."
   (or (focus-test? tgt mech indax tube)
+      (coop-locked-turret? tgt)
       (and (-> tgt state) (= (-> tgt state name) 'target-grab-ride))
       (and (focus-test? tgt flut) (not (-> *setting-control* user-current pilot-exit)))
       (and (focus-test? tgt pilot)
@@ -352,6 +355,22 @@
              )
            )
       )
+  )
+
+(defun coop-locked-turret? ((tgt target))
+  "Does tgt sit in a gun the mission does not let them leave? The guns in the forest have a place for each, and an exit."
+  (let ((mode (if (-> tgt state) (-> tgt state name) #f)))
+    (and (or (= mode 'target-turret-get-on) (= mode 'target-turret-stance) (= mode 'target-turret-stance-fire))
+         (nonzero? (-> tgt turret))
+         (let ((gun (handle->process (-> (the-as pilot-info (-> tgt turret)) vehicle)))) ;; as in coop-player-for-process
+           (and gun (case (-> gun type symbol)
+                      (('scorpion-gun-manager 'bt-gun-manager 'wascity-turret) #t)
+                      (else #f)
+                      )
+                )
+           )
+         )
+    )
   )
 
 (defun coop-solo-player ()
