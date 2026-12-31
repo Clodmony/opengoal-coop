@@ -1649,8 +1649,9 @@
               )
             (send-event this 'complete)
             )
-          (let ((a1-6 *target*))
-            (when (and a1-6 (focus-test? a1-6 pilot))
+          ;; og:preserve-this coop: Jinx has a specific car.
+          (let ((driver (if (coop-active?) (coop-ride-driver (-> this vehicle)) *target*)))
+            (when (and driver (focus-test? driver pilot))
               (set-setting! 'music 'cityfi 0.0 0)
               (when (not (-> this intro-play?))
                 (set-setting! 'airlock #f 0.0 0)
@@ -1676,13 +1677,17 @@
             )
           (when (-> this arrow-h)
             (let ((a0-46 (-> this arrow-h process 0))
-                  (v1-82 *target*)
+                  ;; og:preserve-this coop
+                  (on-foot? (if (coop-active?)
+                                (not (coop-ride-driver (-> this vehicle)))
+                                (and *target* (not (focus-test? *target* pilot)))
+                                ))
                   (a2-4 (handle->process (-> this vehicle)))
                   )
               (cond
                 ((and (-> s5-0 next-state) (= (-> s5-0 next-state name) 'wait-for-ride))
                  (logclear! (-> (the-as vehicle a2-4) v-flags) (vehicle-flag persistent))
-                 (if (and (the-as vehicle a2-4) v1-82 (not (logtest? (focus-status pilot) (-> v1-82 focus-status))))
+                 (if (and (the-as vehicle a2-4) on-foot?) ;; og:preserve-this coop
                      (send-event a0-46 'set-position (-> (the-as vehicle a2-4) root trans))
                      (send-event a0-46 'set-position (-> s5-0 root trans))
                      )
@@ -1690,7 +1695,7 @@
                  )
                 ((and (-> s5-0 next-state) (= (-> s5-0 next-state name) 'ride))
                  (cond
-                   ((and a2-4 v1-82 (not (logtest? (focus-status pilot) (-> v1-82 focus-status))))
+                   ((and a2-4 on-foot?) ;; og:preserve-this coop
                     (send-event a0-46 'set-position (-> s5-0 root trans))
                     (send-event (handle->process (-> this arrow-h)) 'show)
                     )
@@ -1707,7 +1712,7 @@
               )
             )
           (when *target*
-            (if (< 819200.0 (vector-vector-distance (-> s5-0 root trans) (target-pos 0)))
+            (if (< 819200.0 (vector-vector-distance (-> s5-0 root trans) (coop-pos-near (-> s5-0 root trans)))) ;; og:preserve-this coop
                 (send-event this 'fail)
                 )
             (let ((s4-4 (handle->process (-> this vehicle))))

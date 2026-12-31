@@ -49,7 +49,10 @@
     (call-parent-state-handler trans)
     (when (-> self arrow-h)
       (let ((gp-0 (-> self arrow-h process 0)))
-        (when (or (< (vector-vector-distance (-> (the-as process-drawable gp-0) root trans) (target-pos 0)) 12288.0)
+        ;; og:preserve-this coop
+        (when (or (let ((pos (-> (the-as process-drawable gp-0) root trans)))
+                    (< (vector-vector-distance pos (coop-pos-near pos)) 12288.0)
+                    )
                   (movie?)
                   )
           (send-event gp-0 'leave)
@@ -2279,7 +2282,7 @@
   :code (behavior ()
     (remove-setting! 'music)
     (let ((gp-0 (new 'static 'vector :x 9527214.0 :y 196812.8 :z -1693368.4 :w 1.0)))
-      (until (< (vector-vector-distance gp-0 (target-pos 0)) 12288.0)
+      (until (< (vector-vector-distance gp-0 (coop-pos-near gp-0)) 12288.0) ;; og:preserve-this coop
         (persist-with-delay *setting-control* 'gun (seconds 0.1) 'gun #f 0.0 0)
         (persist-with-delay *setting-control* 'board (seconds 0.1) 'board #f 0.0 0)
         (if (and *target* (not (logtest? (focus-status dark) (-> *target* focus-status))))
@@ -2530,7 +2533,10 @@
                 )
           )
         (set! s5-0
-              (and (< (vector-vector-distance (-> (the-as process-drawable gp-0) root trans) (target-pos 0)) 12288.0) s5-0)
+              ;; og:preserve-this coop
+              (let ((pos (-> (the-as process-drawable gp-0) root trans)))
+                (and (< (vector-vector-distance pos (coop-pos-near pos)) 12288.0) s5-0)
+                )
               )
         (when s5-0
           (send-event gp-0 'leave)
@@ -2662,7 +2668,7 @@
       )
     (remove-setting! 'music)
     (let ((gp-0 (new 'static 'vector :x 9527214.0 :y 196812.8 :z -1693368.4 :w 1.0)))
-      (until (< (vector-vector-distance gp-0 (target-pos 0)) 12288.0)
+      (until (< (vector-vector-distance gp-0 (coop-pos-near gp-0)) 12288.0) ;; og:preserve-this coop
         (suspend)
         )
       )
@@ -3111,7 +3117,7 @@
         )
       )
     (let ((gp-2 (new 'static 'vector :x 9526845.0 :y 196812.8 :z -1692794.9 :w 1.0)))
-      (if (< 24576.0 (vector-vector-xz-distance gp-2 (target-pos 0)))
+      (if (< 24576.0 (vector-vector-xz-distance gp-2 (coop-pos-near-xz gp-2))) ;; og:preserve-this coop
           (task-node-close! (game-task-node arena-fight-3-training) 'event)
           )
       )

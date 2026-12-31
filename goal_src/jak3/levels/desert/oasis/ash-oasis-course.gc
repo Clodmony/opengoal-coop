@@ -280,7 +280,7 @@
         :on-update (lambda ((arg0 ashelin-oasis))
           (local-vars (v0-5 bot-flag))
           (set-frontline arg0)
-          (let* ((a1-0 (target-pos 0))
+          (let* ((a1-0 (coop-pos-near-xz (-> arg0 root trans))) ;; og:preserve-this coop
                  (s5-0 (< (vector-vector-xz-distance-squared (-> arg0 root trans) a1-0) (square 409600.0)))
                  )
             (if s5-0

@@ -90,7 +90,10 @@
   )
 
 (defmethod task-manager-temple-method-32 ((this task-manager-temple))
-  (let ((s5-0 (as-type (handle->process (-> *vehicle-info* handle-by-vehicle-type 15)) process-focusable)))
+  ;; og:preserve-this coop: a Toad taken by player 2 leaves the first garage slot empty.
+  (let* ((ridden (if (coop-active?) (coop-ridden-car v-toad) (the-as process-focusable #f)))
+         (s5-0 (if ridden ridden (as-type (handle->process (-> *vehicle-info* handle-by-vehicle-type 15)) process-focusable)))
+         )
     (cond
       (s5-0
         (when (and (nonzero? (-> this minimap)) (-> this minimap))
@@ -98,10 +101,9 @@
           (set! (-> this minimap) #f)
           )
         (cond
-          ((and *target*
-                (focus-test? *target* pilot-riding)
-                (= (-> *vehicle-info* handle-by-vehicle-type 15) (-> *target* pilot vehicle))
-                )
+          ((or ridden ;; og:preserve-this coop
+               (and *target* (focus-test? *target* pilot-riding)
+                    (= (-> *vehicle-info* handle-by-vehicle-type 15) (-> *target* pilot vehicle))))
            (if (not (-> this minimap-temple))
                (set! (-> this minimap-temple)
                      (add-icon! *minimap* this (the-as uint 119) (the-as int #f) (the-as vector #f) 0)
@@ -219,25 +221,29 @@
       (task-manager-temple-method-33 this)
       (task-manager-temple-method-32 this)
       )
-  (let ((s5-0 (as-type (handle->process (-> this vehicle)) process-focusable)))
-    (when (not s5-0)
-      (when (and *target* (focus-test? *target* pilot-riding))
-        (let ((a0-19 (as-type (handle->process (-> *target* pilot vehicle)) v-toad)))
-          (when a0-19
-            (set! s5-0 (the-as process-focusable a0-19))
-            (set! (-> this vehicle) (process->handle a0-19))
-            (talker-spawn-func (-> *talker-speech* 91) *entity-pool* (target-pos 0) (the-as region #f))
-            )
+  ;; og:preserve-this coop: follow an occupied Toad, keeping the original saved handle in solo.
+  (let* ((saved (as-type (handle->process (-> this vehicle)) process-focusable))
+         (car (if (and saved (not (coop-active?))) saved (coop-ridden-car v-toad)))
+         )
+    (when (and car (!= car saved))
+      (set! (-> this vehicle) (process->handle car))
+      (if (not saved)
+          (talker-spawn-func (-> *talker-speech* 91) *entity-pool* (target-pos 0) (the-as region #f))
           )
-        )
       )
-    (if (and s5-0 *target* (not (logtest? (-> *target* focus-status) (focus-status pilot-riding))))
-        (set! s5-0 (the-as process-focusable #f))
-        )
-    (when s5-0
-      (if (or (focus-test? s5-0 dead) (< (-> s5-0 root trans y) 28672.0))
-          (send-event this 'fail)
-          )
+    (when (and car (or (coop-active?) (not *target*) (focus-test? *target* pilot-riding))
+               (or (focus-test? car dead) (< (-> car root trans y) 28672.0))
+               ;; The other driver can keep going on dry ground.
+               (not (and (coop-active?)
+                         (coop-either? tgt
+                           (let ((other (as-type (coop-camera-vehicle tgt) v-toad)))
+                             (and other (focus-test? tgt pilot-riding) (not (focus-test? other dead))
+                                  (>= (-> other root trans y) 28672.0))
+                             )
+                           )
+                         ))
+               )
+      (send-event this 'fail)
       )
     )
   (none)
@@ -350,20 +356,13 @@
 (defstate active (task-manager-vehicle-training-1)
   :virtual #t
   :code (behavior ()
-    (while (or (not *target*) (not (logtest? (-> *target* focus-status) (focus-status pilot-riding))))
+    (while (not (coop-either? tgt (focus-test? tgt pilot-riding))) ;; og:preserve-this coop
       (suspend)
       )
     (suspend)
-    (until #f
-      (when (and *target* (focus-test? *target* pilot-riding))
-        (if (as-type (handle->process (-> *target* pilot vehicle)) v-snake)
-            (goto cfg-22)
-            )
-        )
+    (until (coop-ridden-car v-snake) ;; og:preserve-this coop
       (suspend)
       )
-    #f
-    (label cfg-22)
     (suspend-for (seconds 2)
       )
     (talker-spawn-func (-> *talker-speech* 88) *entity-pool* (target-pos 0) (the-as region #f))
@@ -379,18 +378,15 @@
 (defstate active (task-manager-vehicle-training-2)
   :virtual #t
   :code (behavior ()
-    (while (or (not *target*) (not (logtest? (-> *target* focus-status) (focus-status pilot-riding))))
+    (while (not (coop-either? tgt (focus-test? tgt pilot-riding))) ;; og:preserve-this coop
       (suspend)
       )
     (suspend)
     (until #f
-      (when (and *target* (focus-test? *target* pilot-riding))
-        (when (as-type (handle->process (-> *target* pilot vehicle)) v-turtle)
-          (when (> (-> *game-info* race-number-turbos) 0)
-            (talker-spawn-func (-> *talker-speech* 90) *entity-pool* (target-pos 0) (the-as region #f))
-            (send-event self 'complete)
-            )
-          )
+      (when (and (coop-ridden-car v-turtle) ;; og:preserve-this coop
+                 (> (-> *game-info* race-number-turbos) 0))
+        (talker-spawn-func (-> *talker-speech* 90) *entity-pool* (target-pos 0) (the-as region #f))
+        (send-event self 'complete)
         )
       (suspend)
       )
@@ -538,7 +534,7 @@
 (defstate active (task-manager-vehicle-wait)
   :virtual #t
   :code (behavior ()
-    (while (not (and *target* (focus-test? *target* pilot-riding)))
+    (while (not (coop-either? tgt (focus-test? tgt pilot-riding))) ;; og:preserve-this coop
       (suspend)
       )
     (set-setting! 'pilot-exit #f 0.0 0)
@@ -582,7 +578,7 @@
              (-> v1-4 display?)
              )
     (let ((s4-0 (-> *minimap-class-list* 121)))
-      (if (< (vector-vector-distance (target-pos 0) (-> s4-0 default-position)) 1474560.0)
+      (if (< (vector-vector-distance (coop-pos-near (-> s4-0 default-position)) (-> s4-0 default-position)) 1474560.0) ;; og:preserve-this coop
           (send-event this 'complete)
           )
       )
