@@ -503,18 +503,28 @@ def press(pad, button):
     pad.button(button, False)
 
 
+def hands(player):
+    """[left, right] hand joint of a rider, [side, up, front] in metres from their seat in the car's axes"""
+    text = ev(f"""(let* ((p (coop-player-target {player - 1})) (v (the-as vehicle (handle->process (-> p pilot vehicle))))
+      (a (-> v node-list data 0 bone transform)) (w (new 'stack-no-clear 'vector)))
+      (dotimes (i 2) (vector<-cspace! w (-> p node-list data (+ 18 (* 4 i)))) (vector-! w w (-> p control trans))
+        (format #t "@J ~M ~M ~M~%" (vector-dot w (-> a vector 0)) (vector-dot w (-> a vector 1)) (vector-dot w (-> a vector 2)))))""")
+    return [[float(v) for v in m] for m in re.findall("@J " + " ".join([F] * 3), text)]
+
+
 def test_passenger(pads):
     """The partner rides along: in with triangle, the driver drives on, out with triangle, out when the driver leaves."""
     names = lambda: [state().get(i, ("gone",))[0] for i in (1, 2)]  # noqa: E731
     seats = '(format #t "@S ~D ~D~%" (-> (coop-player-target 0) pilot seat-index) (-> (coop-player-target 1) pilot seat-index))'
     for car, me in (("carb", 1), ("carc", 2)):
         other = 3 - me
+        side = 3 if car == "carc" else -3  # carc's second rear seat has no entry in the car's hand joints
         driver, partner = pads[me - 1], pads[other - 1]
         go("ctysluma-start")
         park(car)
         ev(f"(begin (send-event (coop-player-target {me - 1}) 'change-mode 'pilot {PARKED} 0 #f) 0)")
         time.sleep(3)
-        beside_car(other, -3, 0.5, 0)
+        beside_car(other, side, 0.5, 0)
         time.sleep(0.5)
         press(partner, "triangle")
         time.sleep(3)
@@ -531,6 +541,15 @@ def test_passenger(pads):
         time.sleep(1)
         b = state()
         check(f"{car}: pad {other} does not drive", dist(a, b, me) < 1, f"({dist(a, b, me):.1f} m)")
+        held = []
+        for x in (-1.0, 1.0):
+            driver.stick("l", x, 0.0)
+            time.sleep(1.0)
+            held.append(hands(other))
+            driver.neutral()
+        lap = all(len(h) == 2 and all(abs(side) < 0.4 and 0 < up < 0.3 and front < 0 for side, up, front in h) for h in held)
+        still = lap and all(abs(a - b) < 0.05 for left, right in zip(*held) for a, b in zip(left, right))
+        check(f"{car}: player {other}'s hands stay in the lap while the driver steers", still, held)
         press(partner, "triangle")
         time.sleep(3)
         n = names()
