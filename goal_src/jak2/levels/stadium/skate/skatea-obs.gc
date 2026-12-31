@@ -71,7 +71,8 @@
       (set-scale! s5-1 0.75)
       (let ((s4-0 print-game-text))
         (format (clear *temp-string*) (lookup-text! *common-text* arg0 #f))
-        (s4-0 *temp-string* s5-1 #f 44 (bucket-id progress))
+        (coop-both-views (s4-0 *temp-string* s5-1 #f 44 (bucket-id progress))) ;; og:preserve-this coop: both have a board
+        0.0 ;; og:preserve-this coop: the method's type, no one uses it
         )
       )
     )
@@ -1014,6 +1015,11 @@
         (set! (-> self combo-done?) #f)
         (set-time! (-> self hint-time))
         (while (and (not (-> self challenge-done)) (logtest? (-> *game-info* features) (game-feature board)))
+          ;; og:preserve-this coop: the judge leaves with a player who died, the run is over without points
+          (when (and (coop-active?) (not (handle->process gp-1)))
+            (set! (-> *game-info* score) 0.0)
+            (set! (-> self challenge-done) #t)
+            )
           (suspend)
           )
         (send-event (handle->process gp-1) 'die)

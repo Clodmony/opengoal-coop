@@ -1380,6 +1380,10 @@
     )
   :code sleep-code
   :post (behavior ()
+    ;; og:preserve-this coop: the player it watched may have come back as a new process or be far away
+    (if (and (coop-active?) *target*)
+        (try-update-focus (-> self focus) *target*)
+        )
     (when (>= (-> self id) 0)
       (let* ((v1-4 (-> *game-info* sub-task-list (game-task-node city-power-resolution)))
              (gp-0 (if (-> v1-4 info)

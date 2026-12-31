@@ -341,8 +341,10 @@ NORMAL = ["#t", "#t", "cam-string", "0", "0.0000"]
 
 
 def kill(player, mode):
-    ev(f"""(let ((p (coop-player-target {player - 1}))) (set! (-> p fact health) 0.0)
-      (send-event p 'attack-invinc #f (static-attack-info ((id (new-attack-id)) (mode '{mode}) (damage 10.0)))) 0)""")
+    out = ev(f"""(let ((p (coop-player-target {player - 1}))) (if (not p) (format #t "@GONE~%")) (when p (set! (-> p fact health) 0.0)
+      (send-event p 'attack-invinc #f (static-attack-info ((id (new-attack-id)) (mode '{mode}) (damage 10.0))))) 0)""")
+    if "@GONE" in out:
+        sys.exit(f"FAIL kill: player {player} is not there")
 
 
 def standing(limit, *players):
@@ -2851,6 +2853,8 @@ def test_coop_off(pads):
             check(f"{task}: nothing printed every frame", not flooded, flooded or "")
         except (m.CouldNotStart, m.Crashed, KeyError) as e:
             check(f"{task}: runs", False, repr(e)[-300:])
+        finally:
+            m.PLAYERS = 2  # for the tests after this one
 
 
 def test_swap(pads):
@@ -3272,6 +3276,137 @@ def test_first_missions(pads):
     time.sleep(1.5)
     now = m.status()
     check("atoll-battle: a player falls through the scene, the battle goes on for the other", seen and not now["fail"], (seen, m.describe(now)))
+
+
+def test_second_missions(pads):
+    """The story's second group of missions with two players: what broke when they were played from their start to their end."""
+    import jak2_missions as m
+    from PIL import Image
+
+    def until(what, limit):
+        end = time.monotonic() + limit
+        while not (got := what()) and time.monotonic() < end:
+            time.sleep(0.2)
+        return got
+
+    def put(*places):
+        """(player, x, y, z), ...: in the same frame"""
+        ev("(begin " + "".join(f"""(move-to-point! (-> (coop-player-target {n - 1}) control)
+          (new 'static 'vector :x (meters {x}) :y (meters {y}) :z (meters {z}) :w 1.0))""" for n, x, y, z in places) + " 0)")
+
+    def begin(task, point):
+        m.start(task)
+        ev(f"""(begin (start 'play (get-continue-by-name *game-info* "{point}")) 0)""")
+        time.sleep(3)
+        standing(30, 1, 2)
+        m.protect()
+
+    def text():
+        """Pixels in the colour of a message's text, in the lower part of each view"""
+        im = Image.open(shot(f"{RUN}/message.png")).convert("RGB").resize((1920, 1080))
+        return [sum(n for n, c in im.crop((x + 60, 820, x + 900, 990)).getcolors(1 << 18) if c == (224, 240, 224)) for x in (0, 960)]
+
+    # a message about something both get, "Yellow Security Pass Acquired"
+    begin("mountain-gear", "mountain-kiosk")
+    ev("(begin (talker-spawn-func (-> *talker-speech* 132) *entity-pool* (target-pos 0) (the-as region #f)) 0)")
+    time.sleep(4.5)
+    pixels = text()
+    check("a new pass is announced in both views", min(pixels) > 5000, pixels)
+
+    def trick(player, name, points):
+        ev(f"""(let ((prev (coop-switch-context {player - 1}))) (add-to-trick-list (-> *target* board) (board-tricks {name}) {points})
+          (coop-switch-context prev) 0)""")
+
+    def training():
+        """The training's state and the last trick it was told of, the judge's process during a run, player 2's process"""
+        out = ev("""(let ((p (the-as hoverboard-training-manager (process-by-ename "hoverboard-training-manager-1"))) (p2 (coop-player-target 1)))
+          (define *test-judge* 0)
+          (iterate-process-tree *active-pool* (lambda ((o process)) (if (and (type? o judge) (-> o next-state) (!= (-> o next-state name) 'wait)) (set! *test-judge* (-> o pid))) #t) *null-kernel-context*)
+          (when p (format #t "@T ~A ~D ~D ~D~%" (if (-> p next-state) (-> p next-state name) #f) (-> p trick-type) *test-judge* (if p2 (-> p2 pid) 0))))""")
+        got = re.search(r"@T (\S+) (\d+) (\d+) (\d+)", out)
+        return (got[1], *map(int, got.groups()[1:])) if got else ("gone", 0, 0, 0)
+
+    def anew(point):
+        """The training starts from this point: both die, so its manager is made anew"""
+        ev(f"""(begin (start 'play (get-continue-by-name *game-info* "{point}")) 0)""")
+        time.sleep(3)
+        standing(30, 1, 2)
+        for i in (1, 2):
+            kill(i, "endlessfall")
+        time.sleep(3)
+        m.watch(20, pads=pads)
+
+    m.start("stadium-board1")
+    anew("skatea-training")
+    until(lambda: training()[0] == "wait-for-pickup", 10)
+    put((1, 121.4, -9.2, -631.8), (2, 123.4, -9.2, -618.6))  # the board lies here
+    until(lambda: training()[0] == "jump", 5)
+    time.sleep(1)
+    press(pads[1], "r2")
+    # the lesson begins when one is on the board; it listens to both as soon as its speech is over
+    until(lambda: "@#t" in ev("""(let ((p (coop-player-target 1))) (format #t "@~A~%" (if (and p (handle->process (-> p notify))) #t #f)))"""), 30)
+    kill(2, "endlessfall")
+    time.sleep(1)
+    standing(12, 1, 2)
+    lesson = training()[0]
+    trick(2, "board-jump", 100.0)
+    check("stadium-board1: the training counts the jump of a player who died", lesson == "jump" and until(lambda: training()[0] != "jump", 4),
+          (lesson, training()))
+
+    ev("(begin (task-node-close! (game-task-node stadium-board1-training)) 0)")
+    anew("skatea-training-judge")
+    until(lambda: training()[0] == "idle", 25)
+
+    def judged():
+        """Player 2 starts the judged run, over its line"""
+        m.protect()
+        put((1, 70, -12, -530), (2, 60, -12, -530))
+        time.sleep(0.7)
+        put((2, 46.5, -12, -524.5))
+        return until(lambda: training()[2], 5)
+
+    judge, runner = judged(), training()[3]
+    put((1, 121, -9, -632), (2, -60, -8, -500))
+    trick(2, "board-spin", 100.0)
+    time.sleep(3.5)
+    now = training()
+    check("stadium-board1: player 2's judged run goes on far away from player 1", judge and now[2] == judge and now[3] == runner, (judge, runner, now))
+    kill(2, "endlessfall")
+    time.sleep(1)
+    standing(12, 1, 2)
+    ended = until(lambda: training()[2] == 0, 5)
+    judge = until(judged, 25)
+    check("stadium-board1: a death ends the judged run, the next one can begin", ended and judge, (ended, judge, training()))
+
+    m.start("city-power")
+    turret = lambda: re.search(r"@(\S+)", ev("""(let ((p (process-by-ename "cty-guard-turret-3"))) (format #t "@~A~%" (if (and p (-> p next-state)) (-> p next-state name) #f)))"""))[1]  # noqa: E731
+    put((1, 966.5, 27.5, 908.6), (2, 963.2, 27.5, 908.6))  # out of its range: it sleeps, with an eye on the nearer one
+    asleep = until(lambda: turret() == "idle", 12)
+    time.sleep(1)
+    for i in (1, 2):
+        kill(i, "endlessfall")  # the other one lives on
+        time.sleep(1)
+        standing(12, 1, 2)
+    m.protect()
+    put((1, 1059.5, 8.5, 1015.4), (2, 1043.3, 10.3, 1027.5))
+    awake = until(lambda: turret() == "hostile", 6)
+    check("city-power: a sleeping turret comes out for players who died before, only then it can be destroyed", asleep and awake, (asleep, turret()))
+
+    begin("forest-scouts", "mountain-kiosk")
+    lift = """(the-as mtn-plat-return (process-by-ename "trans-plat-1"))"""
+    for i in (1, 2):  # the platform is made anew, at the end where they are
+        kill(i, "endlessfall")
+    time.sleep(3)
+    m.watch(20, pads=pads)
+    until(lambda: "@0.0" in ev(f"""(let ((p {lift})) (if p (format #t "@~f~%" (-> p path-pos))))"""), 10)
+    m.protect()
+    pids = {i: p["pid"] for i, p in m.status()["players"].items()}
+    put((1, -618, 121.2, 252), (2, -624.5, 121.4, 254.8))  # player 1 stays on the shore
+    held = until(lambda: all(p["state"] == "target-grab" for p in m.status()["players"].values()), 5)
+    until(lambda: all(p["state"] == "target-stance" for p in m.status()["players"].values()), 30)
+    now = m.status()["players"]
+    there = [i for i, p in now.items() if p["pid"] == pids[i] and p["state"] == "target-stance" and abs(p["pos"][2] - 548) < 8 and p["pos"][1] > 30]
+    check("forest-scouts: one steps on the platform, both reach the forest", held and len(there) == 2, (held, m.describe(m.status()), [p["pos"] for p in now.values()]))
 
 
 TESTS = {k[5:]: v for k, v in list(globals().items()) if k.startswith("test_")}

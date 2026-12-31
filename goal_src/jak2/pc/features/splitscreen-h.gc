@@ -118,6 +118,32 @@
      )
   )
 
+(defmacro with-coop-player2-group (frame &rest body)
+  "Run body with player 2's globals, drawing into player 2's group of buckets."
+  `(let ((coop-prev (coop-switch-context 1))
+         (p1-group (-> ,frame bucket-group))
+         )
+     (set! (-> ,frame bucket-group)
+           (the-as (inline-array dma-bucket) (&+ (the-as pointer p1-group) (* 16 (enum-length bucket-id))))
+           )
+     ,@body
+     (set! (-> ,frame bucket-group) p1-group)
+     (coop-switch-context coop-prev)
+     )
+  )
+
+(defmacro coop-both-views (&rest body)
+  "Draw something for both players, e.g. a message of the world: into player 1's group of buckets, on split-screen frames into player 2's too."
+  `(begin
+     ,@body
+     (when (= (-> *coop* views) 2)
+       (let ((coop-frame (-> *display* frames (-> *display* on-screen))))
+         (with-coop-player2-group coop-frame ,@body)
+         )
+       )
+     )
+  )
+
 ;; Farther apart than this, player 2 is brought back. Measured in the city: ahead of player 1's camera, cars and
 ;; citizens thin out from here on (no cars from 200 m, nobody from 275 m).
 (defconstant COOP_MAX_DISTANCE (meters 150))
