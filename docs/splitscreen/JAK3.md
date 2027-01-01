@@ -196,6 +196,8 @@ Test: `use`.
 - Tests: `mission_rules`, `scene_skip`, `one_player`, `mission_goals`, `mission_pickups`; every mission with the starter, see Testing.
 - **No early start.** A change of levels or settings starts the managers of open missions. While the restart after a failure is on its way
   it does not (`coop-restart-coming?`): the held partner keeps the game running, and the mission would fail a second time.
+- **Platforms.** Beside a player on a moving object (`coop-platform-at`) the partner gets a place of their own, no longer the same point: the
+  arena began with both inside each other.
 - **Minigames.** A restarted mission begins its game before its player has arrived; only who has been there can leave it (`there?`).
 
 ## Left out so far
@@ -251,3 +253,13 @@ and lacks the effects that mix in the last frame. Plug in both pads or none: a s
 log. Where nobody can be killed (turret, cockpit) the task manager is told to fail. The table with the drawing buffer's peak goes into
 `build/jak3-test/<n>/missions.md` (`missions-solo.md`) after every mission; after a crash the game starts again by itself.
 Run `--solo` in a freshly booted game.
+
+### Playing a mission to its end
+
+`scripts/splitscreen/jak3_play.py list | play <task> [--solo]`, on top of `jak3_test.py`. It starts a mission with two and meets its goals through
+the game's own conditions: a player is put to the place, enemy or object, and their own pad attacks, drives or presses the button. Health and
+ammunition stay full. No node is closed and no manager told to complete. A process in the game notes every node, scene (with its views) and
+reward; then nodes, rewards, scenes, both players, pads, views and the log are checked. `<task>.trace` in the run folder has every look at the game.
+
+- Hold players until the ground is loaded (`go_near`, `cars_near`); more than 150 m apart, player 2 comes back and loses a leaper.
+- The arena's platform sinks every 15 s: stand on its boxes. After the throne the game holds player 1 until either player changes the gun.

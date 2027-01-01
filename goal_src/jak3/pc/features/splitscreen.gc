@@ -626,6 +626,26 @@
   (>= (fill-and-probe-using-line-sphere *collide-cache* query) 0.0)
   )
 
+(defun coop-platform-at ((pos vector) (other target) (result vector))
+  "Is there an object to stand on, within 1 m above or below pos? Puts its height into result. Ignores the player other."
+  (let ((query (new 'stack-no-clear 'collide-query)))
+    (vector+! (-> query start-pos) pos (new 'static 'vector :y (meters 1)))
+    (set-vector! (-> query move-dist) 0.0 (meters -2) 0.0 1.0)
+    (set! (-> query radius) (meters 0.2))
+    (set! (-> query collide-with) (collide-spec obstacle pusher hit-by-others-list)) ;; the list makes it look at objects
+    (set! (-> query ignore-process0) other)
+    (set! (-> query ignore-process1) #f)
+    (set! (-> query ignore-pat) (new 'static 'pat-surface :noentity #x1 :nojak #x1 :probe #x1 :noendlessfall #x1))
+    (set! (-> query action-mask) (collide-action solid))
+    (when (and (>= (fill-and-probe-using-line-sphere *collide-cache* query) 0.0)
+               (= (-> query best-other-tri pat event) (pat-event none))
+               )
+      (set! (-> result quad) (-> query best-other-tri intersect quad))
+      #t
+      )
+    )
+  )
+
 (defun coop-ground-at ((pos vector) (down float) (result vector))
   "Is there harmless ground from 1 m above pos to down below it? Puts it into result."
   (let ((query (new 'stack-no-clear 'collide-query)))
@@ -676,6 +696,7 @@
       (vector-copy! (-> query move-dist) side)
       (if (and (not (coop-probe query (meters 0.4)))
                (or (coop-ground-at (vector+! (new 'stack-no-clear 'vector) result side) (meters 1) result)
+                   (coop-platform-at (vector+! (new 'stack-no-clear 'vector) result side) other result) ;; not both in one place
                    (and swims? (vector+! result result side))
                    )
                )
