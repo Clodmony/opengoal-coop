@@ -15,7 +15,7 @@ Last updated 2027-01-01 (the whole story played in one save; two bugs from it fi
 
 **In the next release, not in v0.2.1:** zoomer respawn on the pad (#287); the game thread locks to read the
 controller list (#292, **changes C++**: `tip/` has the new binaries, the next package needs them too); a prompt per
-player and each view's own vis file (`coop/prompt-per-player`).
+player and each view's own vis file (#295).
 
 **Whole story:** `campaign-chain` carried one co-op save from the title screen to the credits, nothing blocked it (see
 `TESTING.md`). Open from it: the crater's oracle ignored player 2 twice, not seen again in 5 talks; the shared prompt
