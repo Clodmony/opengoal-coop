@@ -15,8 +15,8 @@ from) the official Jak 1:
 
 A local package installed the way the launcher installs it boots the game (see
 [Validation](#validation)), and an install through the launcher's own UI has been played from there
-(#1). The first release, v0.1.0, was cut on GitHub on 2026-10-11 (#2); the current one is the v0.2.1 beta of
-2026-12-31. Not done yet: Windows (#3).
+(#1). The first release, v0.1.0, was cut on GitHub on 2026-10-11 (#2); the current one is the v0.2.2 beta of
+2027-01-01. Not done yet: Windows (#3).
 
 ## What a launcher mod is
 
@@ -466,6 +466,11 @@ are set afterwards with `gh release edit v0.2.0 --title ... --notes-file ...`.
 Added on 2026-12-31, the v0.2.1 beta (three fixes: #269, #278): dry run 53002803722, then the real run 53023580957, both from
 `0d8ff9b38`. The scenario suite passed 1741 of 1743 checks on the same code; the 2 failures were the test autopilot's
 (Misty Island passed when repeated, the walk in Lost Precursor City was corrected afterwards).
+
+Added on 2027-01-01, the v0.2.2 beta (five fixes: #287, #292, #295, #299 with #304): dry run 53142938898, then the real run
+53181585702, both from `02f45f2c3`. The scenario suite passed 1696 of 1702 checks on the same game code. Five failures were
+the harness's (corrected, passed when repeated); `foliage-wind` lost recorded frames on a busy computer, with v0.2.1's
+game code too, and has no clean run on this version.
 
 ## Attribution
 
