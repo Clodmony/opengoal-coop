@@ -4,7 +4,7 @@ The session note for Jak 3 co-op, on `jak3-coop`. Read it first when you work on
 Findings, design and plan: `docs/splitscreen/JAK3.md`. Shared tools, builds and lessons: `HANDOFF.md` on `jak1-coop`; the design this one
 follows: `docs/splitscreen/JAK2.md` and `HANDOFF-JAK2.md`.
 
-Last updated 2027-01-01 (races, bosses, minigames, faults and borders merged; playing missions to their end is next).
+Last updated 2027-01-01, evening (#306 merged: two players finish eight missions; eyes and the final boss are next).
 
 ## State
 
@@ -34,6 +34,7 @@ The decisions for Jak 1 and 2 (`HANDOFF-JAK2.md`) are the default. For Jak 3, 20
   drawing buffer 5 MB).
 - 2027-01-01: #288 (races), #289 (bosses, minigames, actors near two players), #294 (the controller list is locked, the fix from #291 on
   `jak2-coop`), #293 (faults of single missions, borders of districts, what the joined test showed).
+- 2027-01-01, evening: #306 (`jak3_play.py` plays missions to their end, platforms, guns after Dark Jak, the car after a won race).
 - #282 and #294 change shared C++: build `gk` again. Jak 2 passes 136 checks with #282.
 
 ## Sweep of all 61 missions, 2027-01-01
@@ -48,8 +49,13 @@ Two players: 47 pass every automatic step (46 in the sweep, `desert-artifact-rac
 
 ## Next
 
-1. Missions (#267): play them to their end with two. Nobody has done that yet, nor a whole race or a boss fight.
-2. From Jak 2: #297 (`Shadow2`, a full shadow buffer no longer closes the game) once it is merged there; test it with Jak 3 first. Then the
+1. Missions to their end with two (#302), `jak3_play.py play <task>`. Done: `arena-training-1`, `arena-fight-1`, `wascity-chase`,
+   `desert-artifact-race-1`, `desert-course-race` and `wascity-leaper-race` (moved along the track, not driven), `mine-boss`, `factory-boss`.
+   Next: Errol's head in `desert-final-boss` (the walker falls, the climb closes), then `desert-hover`, `desert-rescue`, `wascity-gungame`,
+   protecting someone, a glider, Daxter's section, a mech, a turret of the city.
+   Known: characters lose their eyes with two (`lookup eye failed`; a fix is written on `j3-eyes`, not tested). After the leaper race both
+   stand in one point until somebody walks.
+2. From Jak 2: #297 (`Shadow2`, a full shadow buffer no longer closes the game) once it is merged there; test it with Jak 3 first. With it, in one new `gk`: #303 (speech that cannot start). Then the
    later Jak 2 work.
 3. Not tested yet: real controllers, guards that hunt both, talking to people, companions who get in with two around, the hoverboard challenge,
    faces in cutscenes, changing outfits, a weak graphics card.
