@@ -5,9 +5,30 @@
 ;; name in dgo: race-hud
 ;; dgos: WASLEAPR, DESRALLY, DESTRACK
 
+;; og:preserve-this coop: draw the same HUD piece twice. It stays with the manager across a respawn.
+(defun coop-race-shown ((idx int))
+  (let* ((p1 (-> *race-state* i-player))
+         (own (-> *race-state* racer-array (if (zero? idx) p1 *coop-race-second*)))
+         )
+    (if (logtest? (-> own flags) (racer-state-flags rsf2))
+        (-> *race-state* racer-array (if (zero? idx) *coop-race-second* p1))
+        own)
+    )
+  )
+
+(defmacro coop-race-draw (func)
+  `(begin
+     (,func this 0)
+     (when (and (coop-race-two?) (= (-> *coop* views) 2) (coop-split-frame?))
+       (with-coop-player2-group (,func this 1))
+       )
+     (none)
+     )
+  )
+
 ;; DECOMP BEGINS
 
-(defmethod draw ((this hud-race-timer))
+(defun coop-race-draw-timer ((this hud-race-timer) (idx int)) ;; og:preserve-this coop
   (set-hud-piece-position! (-> this sprites 0) 266 (the int (+ 50.0 (* -100.0 (-> this offset)))))
   (let ((s5-0 (new 'stack-no-clear 'array 'time-frame 5)))
     (set! (-> s5-0 0) (the-as time-frame (min #x1b773f (-> *game-info* race-timer))))
@@ -29,6 +50,10 @@
   ((method-of-type hud draw) this)
   0
   (none)
+  )
+
+(defmethod draw ((this hud-race-timer)) ;; og:preserve-this coop
+  (coop-race-draw coop-race-draw-timer)
   )
 
 (defmethod update-values! ((this hud-race-timer))
@@ -64,16 +89,25 @@
   (none)
   )
 
-(defmethod draw ((this hud-race-lap-counter))
+(defun coop-race-draw-lap-counter ((this hud-race-lap-counter) (idx int)) ;; og:preserve-this coop
   (set-hud-piece-position! (-> this sprites 0) 504 (the int (+ 20.0 (* -100.0 (-> this offset)))))
   (set! (-> this strings 0 scale) 0.55)
-  (format (clear (-> this strings 0 text)) "~D/~D" (-> this values 0 current) (-> this values 1 current))
+  ;; og:preserve-this coop
+  (format (clear (-> this strings 0 text)) "~D/~D"
+          (if (coop-race-two?)
+              (min (+ 1 (-> (coop-race-shown idx) lap-count)) (-> *race-state* info lap-count))
+              (-> this values 0 current))
+          (-> this values 1 current))
   (set-as-offset-from! (the-as hud-sprite (-> this strings 0 pos)) (-> this sprites 0 pos) -40 5)
   (set-as-offset-from! (-> this sprites 1) (-> this sprites 0 pos) -20 0)
   (set-as-offset-from! (-> this sprites 2) (-> this sprites 1 pos) -50 0)
   ((method-of-type hud draw) this)
   0
   (none)
+  )
+
+(defmethod draw ((this hud-race-lap-counter)) ;; og:preserve-this coop
+  (coop-race-draw coop-race-draw-lap-counter)
   )
 
 (defmethod update-values! ((this hud-race-lap-counter))
@@ -116,10 +150,14 @@
   (none)
   )
 
-(defmethod draw ((this hud-race-position))
+(defun coop-race-draw-position ((this hud-race-position) (idx int)) ;; og:preserve-this coop
   (local-vars (s4-0 int))
   (set-hud-piece-position! (-> this sprites 0) 20 (the int (+ 20.0 (* -100.0 (-> this offset)))))
-  (let ((s5-0 (-> this values 0 current)))
+  ;; og:preserve-this coop
+  (let ((s5-0 (if (coop-race-two?)
+                  (let ((racer (coop-race-shown idx)))
+                    (if (>= (-> racer finish-count) 0) (-> racer finish-count) (-> racer rank)))
+                  (-> this values 0 current))))
     (dotimes (v1-2 16)
       (set! (-> this sprites v1-2 scale-x) 0.0)
       (set! (-> this sprites v1-2 scale-y) 0.0)
@@ -168,6 +206,10 @@
   ((method-of-type hud draw) this)
   0
   (none)
+  )
+
+(defmethod draw ((this hud-race-position)) ;; og:preserve-this coop
+  (coop-race-draw coop-race-draw-position)
   )
 
 (defmethod update-values! ((this hud-race-position))
@@ -284,9 +326,10 @@
   (none)
   )
 
-(defmethod draw ((this hud-race-final-stats))
+(defun coop-race-draw-final-stats ((this hud-race-final-stats) (idx int)) ;; og:preserve-this coop
   (let* ((s1-0 *race-state*)
-         (s5-0 (-> s1-0 racer-array (-> s1-0 i-player)))
+         ;; og:preserve-this coop: both see the finisher's actual splits and result
+         (s5-0 (-> s1-0 racer-array (if (>= *coop-race-result* 0) *coop-race-result* (-> s1-0 i-player))))
          )
     30
     (let ((s2-0 (- (-> s5-0 finish-time) (-> s1-0 race-start-time))))
@@ -387,6 +430,10 @@
   ((method-of-type hud draw) this)
   0
   (none)
+  )
+
+(defmethod draw ((this hud-race-final-stats)) ;; og:preserve-this coop
+  (coop-race-draw coop-race-draw-final-stats)
   )
 
 (defmethod update-values! ((this hud-race-final-stats))
