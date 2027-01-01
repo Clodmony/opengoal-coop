@@ -554,6 +554,16 @@ def noise(text):
             for line in text.splitlines() if re.search(r"error|fail|invalid|assert", line, re.I)}
 
 
+# what decides whether the other player finds a place beside this one
+WHY_AWAY = """(dotimes (i 2) (let ((p (coop-player-target i)) (r (new 'stack-no-clear 'vector))) (when p
+  (format #t "@W P~D ~A dead ~A away ~A " (+ i 1) (-> p state name) (focus-test? p dead) (focus-test? p teleporting))
+  (format #t "ground ~A vehicle ~A water ~A " (logtest? (-> p control status) (collide-status on-surface)) (focus-test? p pilot-riding)
+    (focus-test? p on-water under-water))
+  (format #t "at ~M ~M ~M " (-> p control trans x) (-> p control trans y) (-> p control trans z))
+  (format #t "last ground ~M ~M ~M place ~A~%" (-> p control last-trans-on-ground x) (-> p control last-trans-on-ground y)
+    (-> p control last-trans-on-ground z) (coop-place-beside p r)))))"""
+
+
 def test_long(pads):
     """5 minutes (JAK3_LONG seconds) with both players moving, on foot, in a car each or in one car, every 10 s one or both
     die and come back: no crash, no kind of error line that playing alone does not write."""
@@ -619,6 +629,7 @@ def test_long(pads):
             died[who] += 1
             if not alive(seen) or t.log("gk").count("[coop] player ") <= spawns:
                 check(f"{place}: back after a death ({who}, 3 is both)", False, seen)
+                print("".join(l + "\n" for l in ev(WHY_AWAY).split("\n") if l.startswith("@W")))
                 both(place)
         check(f"{place}: the game runs", True)
     # the game's own, also alone: Jak's streamed animations are swapped in the frame that drew one of them (he is put on another first)
@@ -1664,8 +1675,8 @@ def together(pads, place, kind, me, side):
     check(f"{kind}: in again", now == seats, now)
     press(driver, "triangle")
     now = aboard(5, ["target-stance"] * 2)
-    # a hover car may have drifted over the canal
-    check(f"{kind}: both get out with the driver", set(now) <= {"target-stance", "target-swim-stance", "target-swim-walk"}, now)
+    # a hover car may have drifted over the canal, or hang over who got out
+    check(f"{kind}: both get out with the driver", set(now) <= {"target-stance", "target-duck-stance", "target-swim-stance", "target-swim-walk"}, now)
 
 
 def garage(pads, late=False):
