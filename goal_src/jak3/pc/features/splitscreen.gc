@@ -2169,6 +2169,7 @@
    (starter handle) ;; burning bush to jetboard judge
    (life handle)
    (player int)
+   (there? symbol) ;; the player has arrived; a restarted mission begins its game before that
    )
   )
 
@@ -2184,6 +2185,7 @@
     (set! (-> *coop-game* child) (the-as handle #f))
     (set! (-> *coop-game* life) (process->handle (coop-player-target idx)))
     (set! (-> *coop-game* player) idx)
+    (set! (-> *coop-game* there?) #f)
     )
   (none)
   )
@@ -2199,7 +2201,12 @@
 (defun coop-game-lost? ((host process))
   (and (coop-active?) (= host (handle->process (-> *coop-game* host)))
        (let ((tgt (coop-player-target (-> *coop-game* player))))
-         (or (not tgt) (!= tgt (handle->process (-> *coop-game* life))) (focus-test? tgt dead teleporting))
+         (if (and tgt (not (focus-test? tgt teleporting))) (set! (-> *coop-game* there?) #t))
+         (or (not tgt)
+             (!= tgt (handle->process (-> *coop-game* life)))
+             (focus-test? tgt dead)
+             (and (-> *coop-game* there?) (focus-test? tgt teleporting))
+             )
          )
        )
   )

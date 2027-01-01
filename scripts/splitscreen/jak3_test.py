@@ -2706,6 +2706,18 @@ def test_range(pads):
     check("P2's death ends the round, both are free", r[2] == 0 and m["p1"] == m["p2"] == "free" and m["solo"] == "-1", (r, m, s))
 
 
+def test_gun_course(pads):
+    """A mission that is a game: its player's death starts it again once, for both, and the partner waits again."""
+    import jak3_missions
+    jak3_missions.m_pads = pads
+    jak3_missions.start("city-gun-course-1")
+    for n in 1, 2:
+        ok, text = jak3_missions.restart("city-gun-course-1", pads, [1])
+        check(f"death {n} on the gun course: one restart, both back", ok, text)
+        one, s = jak3_missions.solo(), jak3_missions.m.status()["players"]
+        check(f"death {n}: P2 waits again", one == 1 and s[2]["state"] == "target-grab", (one, s[2]["state"]))
+
+
 def test_race_line(pads):
     """Player 2 starts on the last lap and drives over the real line, player 1 stands still."""
     play("desert-course-race")
@@ -2845,7 +2857,7 @@ def test_races(pads):
 TESTS = {k[5:]: v for k, v in globals().items() if k.startswith("test_")}
 
 
-MISSIONS = ("mission_rules", "scene_skip", "one_player", "one_gun", "eyes", "mission_goals", "mission_pickups", "fights", "machine", "range",
+MISSIONS = ("mission_rules", "scene_skip", "one_player", "one_gun", "eyes", "mission_goals", "mission_pickups", "fights", "machine", "range", "gun_course",
             "races", "race_line")
 
 

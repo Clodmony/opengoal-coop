@@ -64,6 +64,7 @@ def ready(s):
     """All players in play; the partner of a player in a section for one is held"""
     states = [p["state"] for p in s["players"].values()]
     alone = any(re.search(r"^target-(mech|indax|flut|pilot|tube|grab-ride|turret)", p) for p in states)
+    alone = alone or any(p.endswith("-grab") for p in states) and solo() > 0  # on the shooting course only the game knows
     return (len(s["players"]) == m.PLAYERS and s["views"] == m.PLAYERS and not s["movie"] and not s["fail"]
             and any(not p.endswith("-grab") for p in states)
             and all(re.search(r"-stance(-ambient|-fire)?$|^target-(tube|pilot-daxter-perch|grab-ride)$" + (r"|-grab$" if alone else ""), p) for p in states))
