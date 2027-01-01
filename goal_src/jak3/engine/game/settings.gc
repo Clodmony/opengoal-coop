@@ -1601,6 +1601,17 @@
           (logior! (-> *target* target-flags) (target-flags prevent-gun))
           )
       )
+    ;; og:preserve-this coop: a ban reaches the player in whose turn it began, as Dark Jak's on guns. When it is over, it is over for both.
+    (let ((other (if (coop-active?) (coop-player-target (- 1 *coop-player*)))))
+      (when other
+        (if (-> s5-0 duck) (logclear! (-> other target-flags) (target-flags prevent-duck)))
+        (if (-> s5-0 jump) (logclear! (-> other target-flags) (target-flags prevent-jump)))
+        (if (-> s5-0 double-jump) (logclear! (-> other target-flags) (target-flags prevent-double-jump)))
+        (if (-> s5-0 attack) (logclear! (-> other target-flags) (target-flags prevent-attack)))
+        (if (-> s5-0 board) (logclear! (-> other target-flags) (target-flags prevent-board)))
+        (if (-> s5-0 gun) (logclear! (-> other target-flags) (target-flags prevent-gun)))
+        )
+      )
     )
   (apply-camera-settings this) ;; og:preserve-this coop
   (-> this user-current)

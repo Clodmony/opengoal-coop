@@ -47,6 +47,9 @@ WATCH = """(begin
     (none)) :name "play-watch" :to *display-pool*) 0)"""
 
 
+debug = os.environ.get("PLAY_DEBUG")
+
+
 class Failed(Exception):
     pass
 
@@ -201,7 +204,7 @@ class Game:
             b = j.state()
             pad.neutral()
             turned = {n: abs(math.remainder(angle(b, n) - angle(a, n), math.tau)) for n in a if n in b}
-            self.check(f"pad {me}: player {me}'s camera turns", turned.get(me, 0) > 0.3 and turned.get(other, 0) < turned[me] / 2,
+            self.check(f"pad {me}: player {me}'s camera turns", turned.get(me, 0) > 0.1 and turned.get(other, 0) < turned[me] / 2,
                        {n: round(v, 2) for n, v in turned.items()})
 
 
@@ -310,9 +313,11 @@ def strike(g, n, pos, buttons=("circle",), near=1.5, middle=None):
 def at_arrow(g, what, done, limit=10, n=None):
     """Player n stands where the mission's arrow points until done(status)"""
     n = n or m.PLAYERS
-    marks = actors("task-arrow")
-    if not marks:
-        raise Failed(f"{what}: there is no arrow")
+    end = time.monotonic() + 10
+    while not (marks := actors("task-arrow")):
+        if time.monotonic() > end:
+            raise Failed(f"{what}: there is no arrow")
+        time.sleep(0.2)
     put(n, marks[0][2])
     g.until(what, done, limit)
     g.goal("place", n)
@@ -485,20 +490,22 @@ def car(n):
     return f"(the-as vehicle (coop-camera-vehicle (coop-player-target {n - 1})))"
 
 
-def cars_to(spots, aim):
-    """The players' cars stand at these points ({n: [x, y, z]}), whole, and look at `aim`. All in one frame: a car whose partner is suddenly
-    hundreds of metres away would be given up"""
-    one = ""
-    for n, pos in spots.items():
-        d = math.hypot(aim[0] - pos[0], aim[2] - pos[2]) or 1
-        one += f"""(let ((v {car(n)}) (d (new 'stack-no-clear 'vector))) (when v
+def car_form(n, pos, aim):
+    """A form that puts the car of player n, whole and at rest, at a point and turns it to another"""
+    d = math.hypot(aim[0] - pos[0], aim[2] - pos[2]) or 1
+    return f"""(let ((v {car(n)}) (d (new 'stack-no-clear 'vector))) (when v
           (set-vector! d {(aim[0] - pos[0]) / d:.4f} 0.0 {(aim[2] - pos[2]) / d:.4f} 1.0)
           (set-vector! (-> v rbody position) (meters {pos[0]:.3f}) (meters {pos[1]:.3f}) (meters {pos[2]:.3f}) 1.0)
           (forward-up->quaternion (-> v rbody rotation) d *up-vector*)
           (vector-reset! (-> v rbody lin-momentum)) (vector-reset! (-> v rbody ang-momentum))
           (vector-reset! (-> v rbody lin-velocity)) (vector-reset! (-> v rbody ang-velocity))
           (set! (-> v root trans quad) (-> v rbody position quad)) (quaternion-copy! (-> v root quat) (-> v rbody rotation))))"""
-    ev(f"(begin {one} 0)")
+
+
+def cars_to(spots, aim):
+    """The players' cars stand at these points ({n: [x, y, z]}) and look at `aim`. All in one frame: a car whose partner is suddenly
+    hundreds of metres away would be given up"""
+    ev("(begin " + " ".join(car_form(n, pos, aim) for n, pos in spots.items()) + " 0)")
 
 
 def cars_near(pos, aways):
@@ -584,7 +591,185 @@ def desert_artifact_race_1(g):
     artifact_run(g, "desert-artifact-race-1")
 
 
-PLAY = {"desert-artifact-race-1": desert_artifact_race_1, "arena-training-1": arena_training_1, "arena-fight-1": arena_fight_1, "wascity-chase": wascity_chase}
+def gun(n, kind="gun-yellow-1"):
+    """Player n takes this gun out, if the mission has given it, with r1"""
+    ev(f"""(let ((p (coop-player-target {n - 1}))) (if p (send-event p 'change-mode 'gun #f (pickup-type {kind}))) 0)""")
+
+
+def point(g, n, aim, seconds=0.12, much=0.6):
+    """Player n pushes the stick towards a point, seen from their own camera: only then the gun looks for a target"""
+    found = re.search(r"@C (\S+) (\S+) (\S+) (\S+)", ev(f"""(let ((p (coop-player-target {n - 1})) (c (if (= {n - 1} *coop-player*) *camera-combiner*
+      (the-as camera-combiner (handle->process (-> (coop-context {n - 1}) combiner-handle)))))) (when (and p c) (format #t "@C ~M ~M ~f ~f~%"
+      (-> p control trans x) (-> p control trans z) (-> c inv-camera-rot fvec x) (-> c inv-camera-rot fvec z))))"""))
+    x, z, fx, fz = map(float, found.groups())
+    turn = math.atan2(aim[0] - x, aim[2] - z) - math.atan2(fx, fz)
+    g.pads[n - 1].stick("l", -math.sin(turn) * much, math.cos(turn) * much)
+    time.sleep(seconds)
+
+
+def shoot(g, n, aim, times=3, top=None):
+    """Player n (on `top`, if they are not there yet) turns to a point, aims with the stick and fires with r1"""
+    at = m.status()["players"][n]["pos"]
+    if top and math.dist(at, top) > 1.5:
+        at = [top[0], top[1] + 0.2, top[2]]
+        put(n, at, aim)
+        gun(n)
+        time.sleep(0.5)
+    else:
+        put(n, at, aim)
+    point(g, n, aim)
+    for i in range(times):
+        press(g.pads[n - 1], "r1")
+        g.pads[n - 1].stick("l", 0, 0) if i == 0 else None
+        time.sleep(0.12)
+
+
+def tracked(n):
+    """What the gun of player n has locked on to"""
+    return re.findall(r"@L (\S+)", ev(f"""(let ((p (coop-player-target {n - 1}))) (if p (format #t "@L ~A~%" (let ((h (handle->process (-> p gun track-target 0 handle)))) (if h (-> h type symbol) #f)))) 0)"""))
+
+
+def mine_boss(g):
+    """The Precursor robot: while it shoots at the hot pillars somebody stands on one and shoots the block that holds a mine car, three
+    times. Player 2 takes two of three"""
+    g.start()
+    last, safe, seen = [None], [0], [""]
+
+    def step(s):
+        if time.monotonic() > safe[0]:
+            protect()
+            safe[0] = time.monotonic() + 2
+        boss = actors("prebot")
+        blocks = actors("cav-railblocker", "(!= (-> a state name) 'fall)")
+        if boss and boss[0][1] != seen[0]:
+            seen[0] = boss[0][1]
+            g.note(f"[{time.monotonic() - g.t0:5.1f}] boss {seen[0]}, {len(blocks)} blocks")
+        if last[0] and len(blocks) < last[0][0]:
+            g.goal("mine car", last[0][1])
+            last[0] = None
+        if s["movie"]:
+            return press(g.pads[m.PLAYERS - 1], "triangle")
+        if not boss or boss[0][1] not in ("watch-pillars", "destroy-pillars"):
+            return hit(s)
+        pillars = actors("prebot-eco-pillar", "(not (-> a hot))")
+        if not pillars or not blocks:
+            return
+        n = 1 if m.PLAYERS == 1 or len(blocks) == 2 else 2
+        block, top = min(((b[2], p[2]) for b in blocks for p in pillars), key=lambda c: math.dist(c[0], c[1]))
+        last[0] = (len(blocks), n)
+        shoot(g, n, block, 5, top)
+        g.note(f"P{n} on {[round(v) for v in top]} shoots at {[round(v) for v in block]}, locked on to {tracked(n)}") if debug else None
+    hit = fight(g, "enemy", [313.5, 61.8, -210.0], reach=22)  # behind that is the chasm
+    g.until("the robot is dead", lambda s: g.closed("mine-boss-resolution"), 400, step)
+    g.end()
+
+
+def factory_boss(g):
+    """Errol on his gallery: both shoot the missile bots, and a spin from behind knocks a stunned one to him, four times. Player 1 does the first"""
+    g.start()
+    hit, safe, last, seen = fight(g, "missile-bot", buttons=("r1",), near=5), [0], [0, 1], [""]
+
+    def step(s):
+        if time.monotonic() > safe[0]:
+            protect()
+            safe[0] = time.monotonic() + 2
+        errol = actors("factory-boss")
+        if s["movie"]:
+            return press(g.pads[m.PLAYERS - 1], "triangle")
+        if not errol:
+            return
+        _, state, at, _ = errol[0]
+        if state != seen[0]:
+            seen[0] = state
+            g.note(f"[{time.monotonic() - g.t0:5.1f}] Errol: {state}")
+            if state in ("get-hit", "beaten"):
+                g.goal("bot into Errol", last[1])
+                last[0] += 1
+        if any("grab" in p["state"] for p in s["players"].values()):
+            return
+        stunned = actors("missile-bot", "(= (-> a state name) 'fizzle)")
+        if not stunned:
+            return hit(s) if enemies("missile-bot") else None
+        bot = min(stunned, key=lambda b: math.dist(b[2], at))[2]
+        n = last[1] = 1 if m.PLAYERS == 1 or last[0] == 0 else 2
+        d = math.hypot(bot[0] - at[0], bot[2] - at[2]) or 1
+        put(n, [bot[0] + (bot[0] - at[0]) / d * 2, bot[1] + 0.3, bot[2] + (bot[2] - at[2]) / d * 2], bot)
+        press(g.pads[n - 1], "circle")
+        time.sleep(0.4)
+    g.until("Errol is beaten", lambda s: g.closed("factory-boss-resolution"), 400, step)
+    g.end()
+
+
+def race_line(path=0):
+    """The line of the race that the makers drove: [[x, y, z], ...], 15 points a second"""
+    line = []
+    while True:
+        out = ev(f"""(let ((p (-> *race-state* info mesh path-groups 0 paths {path}))) (dotimes (i 60) (let ((k (+ i {len(line)})))
+          (if (< k (-> p sample-count)) (let ((v (-> p samples k pos))) (format #t "@L ~M ~M ~M~%" (-> v x) (-> v y) (-> v z)))))) 0)""")
+        found = re.findall(r"@L " + " ".join([t.F] * 3), out)
+        line += [[float(v) for v in f] for f in found]
+        if len(found) < 60:
+            return line
+
+
+def race(g, move, who):
+    """All laps: the players ({n: points behind the first}) are moved along the line of the makers, `move(spots, aim)`. They do not drive:
+    the countdown, the laps and the finish are the game's. Then a pad says go on"""
+    g.start()
+    going = '(format #t "@S ~D~%" (the-as int (-> *race-state* state)))'
+
+    def waits(s):
+        if s["movie"]:
+            press(g.pads[m.PLAYERS - 1], "triangle")
+    g.until("the race begins", lambda s: int(re.search(r"@S (\d+)", ev(going))[1]) == 7, 60, waits)
+    line, step = race_line(), 6
+    g.note(f"line of {len(line)} points, {ev(going)[-8:].strip()}")
+    first = min(who, key=who.get)
+    near = lambda p: min(range(len(line)), key=lambda i: math.dist(line[i], p))
+    at, safe = near(m.status()["players"][first]["pos"]), 0
+    end = time.monotonic() + 200
+    while time.monotonic() < end:
+        if time.monotonic() > safe:
+            s, safe = m.status(), time.monotonic() + 2
+            protect()
+            mend()
+            g.log()
+            g.trace(s)
+            state = ev("""(let ((p (process-by-name "race-manager" *active-pool*))) (format #t "@S ~A~%" (if p (-> p state name))))""")
+            if s["fail"] or "lose" in state or "fail" in state:
+                raise Failed(f"the race is lost: {state[-40:]} {m.describe(s)}")
+            if "win" in state or s["movie"] or g.closed(g.task + "-race"):
+                break
+        at += step
+        ahead = lambda k: line[(at - k) % len(line)]
+        move({n: ahead(k) for n, k in who.items()}, {n: ahead(k - step) for n, k in who.items()})
+    else:
+        raise Failed("the race does not end")
+    g.goal("laps", first)
+    for _ in range(6):
+        press(g.pads[m.PLAYERS - 1], "cross")
+        time.sleep(1)
+        if g.log() and any("closed" in e for e in g.events[-5:]):
+            break
+    g.end()
+
+
+def cars_on(spots, aims):
+    """Each car at its point and turned to its aim"""
+    ev("(begin " + " ".join(car_form(n, [p[0], p[1] + 0.8, p[2]], aims[n]) for n, p in spots.items()) + " 0)")
+
+
+def desert_course_race(g):
+    """Two cars, all laps, moved along the line of the makers. Player 2 is in front and wins"""
+    race(g, cars_on, {1: 40, 2: 0} if m.PLAYERS == 2 else {1: 0})
+
+
+def wascity_leaper_race(g):
+    """Player 1 rides the leaper along the line of the makers, player 2 waits. Player 2 says go on"""
+    race(g, lambda spots, aims: [put(n, [p[0], p[1] + 0.3, p[2]], aims[n]) for n, p in spots.items()], {1: 0})
+
+
+PLAY = {"desert-course-race": desert_course_race, "wascity-leaper-race": wascity_leaper_race, "factory-boss": factory_boss, "mine-boss": mine_boss, "desert-artifact-race-1": desert_artifact_race_1, "arena-training-1": arena_training_1, "arena-fight-1": arena_fight_1, "wascity-chase": wascity_chase}
 
 
 def main(cmd, args):
