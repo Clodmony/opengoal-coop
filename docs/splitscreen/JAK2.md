@@ -281,8 +281,11 @@ second battle, belts, poles and plates were played by pad.
   `city-escort-kid` was not played in one piece with player 2 driving.
 - Both players get `level-deactivate`. One who plays an animation that lies in that level, e.g. on a swing pole, drops it and falls.
 - Prompts at a mech, a turret, a warp gate and a person were played with both players at once.
-- Not won by script: `city-port-run` (14 of 16). Not managed: the second half of the chase in `tomb-poles`, standing on a castle bridge
-  while it turns.
+- `city-port-run`: the 150 m rule is off while both players drive in the harbour (`coop-port-driver?`, `coop-port-run?`), so they can share
+  the cargos. One who loses their vehicle farther away than that is brought to the partner, who keeps driving, as soon as there is
+  ground. One who dies comes back beside them, over open water in the water below the vehicle (`coop-water-beside`). Not won by script:
+  14 of 16 before this change, 12 with the work split.
+- Not managed: the second half of the chase in `tomb-poles`, standing on a castle bridge while it turns.
 
 ## Known gaps
 

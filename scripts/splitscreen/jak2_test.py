@@ -4282,6 +4282,39 @@ def test_ways_four(pads):
           and "pilot" in p[2]["state"] and p[2]["pid"] == before[2]["pid"] and 0 <= gap < 40 and not now["fail"],
           (aboard, before[2]["state"], m.describe(now), f"{gap:.0f} m apart", now["fail"]))
 
+    # the port run: two drivers share the harbour, more than 150 m apart
+    m.start("city-port-run")
+    m.protect()
+
+    def bike(player, x, y, z):
+        """Their bike to this place"""
+        ev(f"""(let* ((p (coop-player-target {player - 1})) (v (the-as vehicle (if (and p (nonzero? (-> p pilot))) (handle->process (-> p pilot vehicle)) #f))))
+          (when v (set-vector! (-> v rbody state position) (meters {x}) (meters {y}) (meters {z}) 1.0) (vector-reset! (-> v rbody state lin-momentum))) 0)""")
+
+    def apart(players):
+        return round(sum((players[1]["pos"][i] - players[2]["pos"][i]) ** 2 for i in (0, 2)) ** 0.5) if len(players) == 2 else -1
+
+    for n in (1, 2):
+        put((n, -64.3 + 4 * (n - 1), 8, 1337.6))
+        time.sleep(0.4)
+        ev(f"(begin (send-event (coop-player-target {n - 1}) 'change-mode 'pilot #f (vehicle-type bikea)) 0)")
+        time.sleep(1.6)
+    before = m.status()["players"]
+    bike(2, 445, 2.5, 1540)  # player 1 stays over the quay: there is a place beside them
+    time.sleep(3)
+    p = m.status()["players"]
+    check("city-port-run: both drive 500 m apart and stay there", all("pilot" in before[n]["state"] and "pilot" in p[n]["state"]
+          and p[n]["pid"] == before[n]["pid"] for n in (1, 2)) and apart(p) > 400, (apart(p), [q["state"] for q in p.values()]))
+    bike(1, 5, 2.5, 1440)  # over open water
+    time.sleep(1)
+    ev("(begin (dotimes (i 2) (target-timed-invulnerable-off (coop-player-target i) 1)) 0)")
+    kill(2, "generic")
+    time.sleep(6)
+    now = m.status()
+    p = now["players"]
+    check("city-port-run: player 2 dies while player 1 drives over open water and comes back beside them, swimming", p[1]["pid"] == before[1]["pid"]
+          and p[2]["pid"] != before[2]["pid"] and "swim" in p[2]["state"] and 0 <= apart(p) < 40 and not now["fail"], (apart(p), m.describe(now)))
+
     # player 2 hangs on a swing pole when a line of player 1's drops the pole's level: the game crashed
     m.start("tomb-poles")
     ev("""(begin (start 'play (get-continue-by-name *game-info* "tomb-poles-start")) 0)""")

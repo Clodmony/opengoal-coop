@@ -795,6 +795,36 @@
   #t
   )
 
+(defun coop-port-driver? ((tgt target))
+  "Does tgt drive a vehicle in the harbour? Outside it no district is loaded for a player who is alone there."
+  (let ((pos (-> tgt control trans)))
+    (and (focus-test? tgt pilot-riding)
+         (handle->process (-> tgt pilot vehicle))
+         (not (-> tgt pilot passenger?))
+         (< (meters -400) (-> pos x)) (< (-> pos x) (meters 820))
+         (< (meters 1090) (-> pos z)) (< (-> pos z) (meters 1910))
+         )
+    )
+  )
+
+(defun coop-port-run? ()
+  "Does city-port-run go on? Its cargos lie up to 660 m apart: two drivers may share them."
+  (let* ((info (-> *game-info* sub-task-list (game-task-node city-port-run-resolution) info))
+         (mgr (the-as task-manager (if info (handle->process (-> info manager)))))
+         )
+    (and mgr (-> mgr next-state) (= (-> mgr next-state name) 'active) (task-node-open? (game-task-node city-port-run-resolution)))
+    )
+  )
+
+(defun coop-water-beside ((other target) (result vector))
+  "In the port run the partner may drive over open water for long, without ground below: a dead player swims there."
+  (when (and (coop-port-driver? other) (coop-port-run?))
+    (set! (-> result quad) (-> other control trans quad))
+    (set! (-> result y) (get-height *ocean* result #t))
+    #t
+    )
+  )
+
 (defstate target-coop-spawn (target)
   :event (behavior ((proc process) (argc int) (message symbol) (block event-message-block))
     (case message
@@ -832,7 +862,7 @@
     (let ((other (coop-player-target (- 1 *coop-player*)))
           (pos (new 'stack-no-clear 'vector))
           )
-      (while (not (and other (or (coop-seat-beside other) (coop-place-beside other pos))))
+      (while (not (and other (or (coop-seat-beside other) (coop-place-beside other pos) (coop-water-beside other pos))))
         (suspend)
         ;; co-op was stopped meanwhile: the normal death
         (when (not (coop-active?))
@@ -1425,10 +1455,16 @@
        )
   )
 
+(defun coop-keeps-wheel? ((p1 target) (p2 target))
+  "Is player 1 the one to be brought when they are too far apart? Player 2 drives a mission's full car, or still drives in
+   the port run when player 1 has lost their vehicle."
+  (or (coop-drives-full-car? p2) (and (coop-port-driver? p2) (not (coop-port-driver? p1)) (coop-port-run?)))
+  )
+
 (defun coop-leash-loop ()
   "While co-op runs: player 2 comes back beside player 1 when they are too far apart, when a scene has moved
    player 1, or when they are gone. Not while either is dead, travels or is in a scene, and only once there is
-   a place for them. The driver of a mission's full car keeps the wheel: if that is player 2, player 1 comes to them."
+   a place for them. Player 1 comes instead when player 2 keeps the wheel (coop-keeps-wheel?)."
   (let ((pos (new 'stack-no-clear 'vector)))
     (while (coop-active?)
       (coop-hold-update)
@@ -1458,19 +1494,20 @@
                                 (and (< COOP_MAX_DISTANCE (vector-vector-distance (-> p1 control trans) (-> p2 control trans)))
                                      ;; both race
                                      (not (and (coop-racing? p1) (coop-racing? p2)))
+                                     (not (and (coop-port-driver? p1) (coop-port-driver? p2) (coop-port-run?)))
                                      ;; og:preserve-this coop: a run on the board for points, it would be lost
                                      (zero? (-> (the-as fact-info-target (-> p2 fact)) trick-point-duration))
                                      )
                                 )
                             )
                        )
-                   (if (and p2 (not (-> *coop-hold* moved?)) (coop-drives-full-car? p2))
-                       (coop-place-beside p2 pos)
+                   (if (and p2 (not (-> *coop-hold* moved?)) (coop-keeps-wheel? p1 p2))
+                       (or (coop-seat-beside p2) (coop-place-beside p2 pos))
                        (or (coop-seat-beside p1) (coop-place-beside p1 pos))
                        )
                    )
           (cond
-            ((and p2 (not (-> *coop-hold* moved?)) (coop-drives-full-car? p2))
+            ((and p2 (not (-> *coop-hold* moved?)) (coop-keeps-wheel? p1 p2))
              (let ((prev (coop-switch-context 0)))
                (coop-respawn p1)
                (coop-switch-context prev)
