@@ -41,7 +41,8 @@ def go(place):
     # a start while the last one still loads the clothes hangs: the loader waits for the old player (the game's own fault)
     wait("player 1 ready", """(format #t "@R~A~%" (if (and *target* (!= (-> *target* state name) 'target-continue)) 'yes 'no))""", "@Ryes", 30)
     # without a last car: a start in the desert puts player 1 into it
-    ev(f"""(begin (coop-stop) (set-master-mode 'game) (set! (-> *game-info* current-vehicle) (vehicle-type-u8 vt27)) (start 'play (get-continue-by-name *game-info* "{place}")) 0)""")
+    ev(f"""(begin (coop-stop) (set-master-mode 'game) (if *traffic-manager* (send-event *traffic-manager* 'enable-spawning))
+      (set! (-> *game-info* current-vehicle) (vehicle-type-u8 vt27)) (start 'play (get-continue-by-name *game-info* "{place}")) 0)""")
     time.sleep(1)
     wait(f"player 1 at {place}", '(format #t "@~A~%" (if *target* (-> *target* state name) #f))', "@target-stance", 60)
     time.sleep(0.5)
@@ -1544,6 +1545,8 @@ PARKING = {"desert-start": ((5, 2), (-5, 2)), "ctyslumb-start": ((0, 7), (0, -8)
 def in_cars(place, *kinds):
     """Both players at a place, with these cars beside them."""
     go(place)
+    # whoever drives into people in the city has the guards after them
+    ev("(begin (when *traffic-manager* (send-event *traffic-manager* 'disable-spawning) (send-event *traffic-manager* 'deactivate-all)) 0)")
     no_cars()
     ev("(begin (coop-start) 0)")
     standing(8, 1, 2)
@@ -1661,7 +1664,8 @@ def together(pads, place, kind, me, side):
     check(f"{kind}: in again", now == seats, now)
     press(driver, "triangle")
     now = aboard(5, ["target-stance"] * 2)
-    check(f"{kind}: both get out with the driver", now == ["target-stance"] * 2, now)
+    # a hover car may have drifted over the canal
+    check(f"{kind}: both get out with the driver", set(now) <= {"target-stance", "target-swim-stance", "target-swim-walk"}, now)
 
 
 def garage(pads, late=False):

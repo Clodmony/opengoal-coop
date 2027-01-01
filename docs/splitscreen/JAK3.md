@@ -106,6 +106,8 @@ A car player 1 took before player 2 joined counts as taken (`coop-taken`), so on
 Death: a passenger comes back into the seat. When the driver dies, both stand beside each other. When a car explodes or sinks with both, both
 come back at the last dry ground, not at the checkpoint. Player 2 joins into the free seat of a car player 1 drives, or stands beside it.
 In the desert the players may be 400 m apart while one of them drives, else 150 m. Player 2's car stops when they are brought back.
+A car does not put out a passenger who is dead: a failed mission kills them in the same frame as the driver dies, and getting out would
+cancel that death and the restart with it.
 
 Tests: `cars`, `cars_city`, `cars_off`, `cars_join`, `cars_distance`, `cars_touch`, `garage`, `car_deaths`, `wrecks`, `turrets`.
 
