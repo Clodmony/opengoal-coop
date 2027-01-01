@@ -751,11 +751,11 @@ def race(g, move, who):
     else:
         raise Failed("the race does not end")
     g.goal("laps", first)
-    for _ in range(6):
-        press(g.pads[m.PLAYERS - 1], "cross")
+
+    def go_on(s):
+        press(g.pads[m.PLAYERS - 1], "triangle" if s["movie"] else "cross")
         time.sleep(1)
-        if g.log() and any("closed" in e for e in g.events[-5:]):
-            break
+    g.until("the last node closes", lambda s: g.closed(m.TASKS[g.task]["nodes"][-1][0]), 60, go_on)
     g.end()
 
 
@@ -770,15 +770,34 @@ def desert_course_race(g):
 
 
 def wascity_leaper_race(g):
-    """Player 1 rides the leaper along the line of the makers, player 2 waits. Player 2 says go on"""
-    race(g, lambda spots, aims: [put(n, [p[0], p[1] + 0.3, p[2]], aims[n]) for n, p in spots.items()], {1: 0})
+    """Player 1 rides the leaper, player 2 waits. Player 1 is put in front of the next ring and through it, they do not ride there"""
+    g.start()
+
+    def through(s):
+        if s["movie"]:
+            return press(g.pads[m.PLAYERS - 1], "triangle")
+        found = re.search(r"@R (\S+) (\S+) (\S+) (\S+) (\S+)", ev("""(iterate-process-tree *active-pool* (lambda ((p object))
+          (when (type-type? (-> (the-as basic p) type) wascity-race-ring) (let ((a (the-as wascity-race-ring p)) (v (new 'stack-no-clear 'vector)))
+            (when (and (-> a player-ring?) (= (send-event (handle->process (-> a taskman)) 'target-current-ring-ent) (-> a entity)))
+              (vector-z-quaternion! v (-> a root quat))
+              (format #t "@R ~M ~M ~M" (-> a root trans x) (-> a root trans y) (-> a root trans z)) (format #t " ~f ~f~%" (-> v x) (-> v z))))) #t)
+          *null-kernel-context*)"""))
+        if not found or "-grab" in s["players"][1]["state"]:
+            return
+        x, y, z, fx, fz = map(float, found.groups())
+        for d in (-3, -1, 1, 3, 1, -1, -3):  # either way
+            put(1, [x + fx * d, y - 1.5, z + fz * d])
+            time.sleep(0.05)
+        g.goal("ring", 1)
+    g.until("all rings", lambda s: g.closed("wascity-leaper-race-resolution"), 150, through)
+    g.end()
 
 
 def desert_final_boss(g):
     """The walker: both drive up to its legs in turns and shoot the targets off with the car's gun. On its back both fight, and shoot
     at the head whenever it swings its laser"""
     g.start()
-    turn, last, safe = [0], {}, [0]
+    turn, last, tries, safe = [0], {}, {}, [0]
 
     def step(s):
         if time.monotonic() > safe[0]:
@@ -792,20 +811,23 @@ def desert_final_boss(g):
             return
         n = 1 if m.PLAYERS == 1 or turn[0] % 3 == 2 else 2
         turn[0] += 1
-        spots = {}
         here = m.status()["players"]
-        pid, pos = min(targets.items(), key=lambda a: math.dist(a[1], here[n]["pos"]))
-        last[pid] = n
-        for p in range(1, m.PLAYERS + 1):  # from the side they are on, 30 m away; the other one 15 m further
-            d, (x, y, z) = math.hypot(here[p]["pos"][0] - pos[0], here[p]["pos"][2] - pos[2]) or 1, here[p]["pos"]
-            away = 30 if p == n else 45
-            spots[p] = [pos[0] + (x - pos[0]) / d * away, pos[1], pos[2] + (z - pos[2]) / d * away]
-        cars_on_ground(spots, pos)
+        # a foot on the ground first, and one that does not fall after some bursts later
+        pid, pos = min(targets.items(), key=lambda a: math.dist(a[1], here[n]["pos"]) + 3 * abs(a[1][1] - here[n]["pos"][1]) + 60 * tries.get(a[0], 0))
+        last[pid], tries[pid] = n, tries.get(pid, 0) + 1
+        side = math.atan2(here[n]["pos"][2] - pos[2], here[n]["pos"][0] - pos[0])
+        for k in (0, 1, -1, 2, -2, 3, -3, 4):  # from the side they are on, 30 m away; the other one 15 m further
+            turned = side + k * math.pi / 4
+            if cars_on_ground({p: [pos[0] + math.cos(turned) * d, here[p]["pos"][1], pos[2] + math.sin(turned) * d]
+                               for p, d in ((p, 30 if p == n else 45) for p in range(1, m.PLAYERS + 1))}, pos):
+                break
+        else:
+            return
         g.pads[n - 1].button("r1", True)
         time.sleep(1.2)
         g.pads[n - 1].button("r1", False)
         g.note(f"P{n} at {pos}: {len(targets)} targets, {describe_cars()}") if debug else None
-    g.until("the walker falls", lambda s: g.closed("desert-final-boss-walker"), 300, step)
+    g.until("the walker falls", lambda s: g.closed("desert-final-boss-walker"), 450, step)
     g.until("both are at the climb", lambda s: M.ready(s) and "desert-final-boss-climb" in m.running(s, g.task), 60,
             lambda s: press(g.pads[m.PLAYERS - 1], "triangle") if s["movie"] else None)
     top, turn[0] = [2456, 96.5, 590], 0
@@ -840,12 +862,13 @@ def desert_final_boss(g):
 
 
 def cars_on_ground(spots, aim):
-    """cars_to, each car on the ground below or above its point"""
-    ground = ev("(begin " + " ".join(f"""(let ((v (new 'stack-no-clear 'vector))) (format #t "@Y {n} ~M~%" (if (coop-ground-at (new 'static 'vector
-      :x (meters {p[0]:.3f}) :y (meters {p[1] + 10:.3f}) :z (meters {p[2]:.3f}) :w 1.0) (meters 60) v) (-> v y) (meters {p[1]:.3f}))))""" for n, p in spots.items()) + " 0)")
-    for n, y in re.findall(r"@Y (\d) " + t.F, ground):
-        spots[int(n)][1] = float(y) + 1.2
-    cars_to(spots, aim)
+    """cars_to, each car on the ground at its point. False, and nobody moves, if one of them has none there or it is the sea's"""
+    found = re.findall(r"@Y (\d) " + t.F, ev("(begin " + " ".join(f"""(let ((v (new 'stack-no-clear 'vector))) (if (coop-ground-at (new 'static 'vector
+      :x (meters {p[0]:.3f}) :y (meters {p[1] + 25:.3f}) :z (meters {p[2]:.3f}) :w 1.0) (meters 60) v) (format #t "@Y {n} ~M~%" (-> v y))))""" for n, p in spots.items()) + " 0)"))
+    if len(found) < len(spots) or any(float(y) < 12 for _, y in found):
+        return False
+    cars_to({int(n): [spots[int(n)][0], float(y) + 1.2, spots[int(n)][2]] for n, y in found}, aim)
+    return True
 
 
 def describe_cars():
