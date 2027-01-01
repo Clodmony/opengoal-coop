@@ -4223,6 +4223,125 @@ def test_ways_three(pads):
           and all(p["pos"][1] > 3 for p in now["players"].values()), (rides, len(pids), lift(), [p["pos"] for p in now["players"].values()]))
 
 
+def test_ways_four(pads):
+    """The last skipped ways and fights: what broke there with two players."""
+    import jak2_missions as m
+
+    def put(*places):
+        """(player, x, y, z), ...: in the same frame"""
+        ev("(begin " + "".join(f"""(let ((p (coop-player-target {n - 1}))) (if p (move-to-point! (-> p control)
+          (new 'static 'vector :x (meters {x}) :y (meters {y}) :z (meters {z}) :w 1.0))))""" for n, x, y, z in places) + " 0)")
+
+    # Vin has something to say, the warp gate 20 m from him is open; player 2 talks and player 1 warps in the same moment
+    m.start("drill-eggs")
+    ev("""(begin (start 'play (get-continue-by-name *game-info* "vinroom-start")) 0)""")
+    time.sleep(3)
+    standing(30, 1, 2)
+    m.protect()
+    put((2, 1113.7, 25.7, 1130.1), (1, 1118.4, 25.7, 1149.4))
+    time.sleep(1.5)
+    for down in (True, False):
+        for p in pads:
+            p.button("triangle", down)
+        time.sleep(0.08)
+    time.sleep(0.5)
+    began = m.describe(m.status())
+    now, _ = m.watch(14)  # a scene is skipped
+    check("vinroom: one player talks and the other one warps in the same moment, both are free again", "stance, P2 target-stance" not in began and m.ready(now),
+          (began, m.describe(now)))
+
+    # the kid's car has no seat for the partner. Player 2 drives it more than 150 m away from player 1
+    ev("(begin (send-event *traffic-manager* 'set-alert-level 0) 0)")
+    m.start("city-escort-kid")
+    m.protect()
+    hal = '(the-as hal-escort (process-by-ename "hal-escort-1"))'
+    car = f"(the-as vehicle (let ((h {hal})) (if h (handle->process (-> h vehicle-handle)) #f)))"
+    put((1, 1133, 8.4, 179), (2, 1131, 8.4, 179))
+    ev('(let ((h (process-by-ename "hal-escort-1"))) (if h (send-event h (quote skip))) 0)')  # the kid and the dog come to the car
+    end = time.monotonic() + 30
+    while (aboard := "@ride-vehicle" in ev("""(let ((k (the-as bot (process-by-ename "kid-escort-1")))) (format #t "@~A~%" (if (and k (-> k next-state)) (-> k next-state name) 'gone)))""")) is False \
+            and time.monotonic() < end:
+        m.kill_enemies("crimson-guard", 60)  # nobody fights for them here; the kid is an enemy by type
+        ev("(begin (send-event *traffic-manager* 'set-alert-level 0) 0)")
+        time.sleep(0.5)
+    ev(f"(begin (let ((c {car})) (when c (set! (-> c damage-factor) 0.0) (send-event (coop-player-target 1) 'change-mode 'pilot c 0 #f))) 0)")
+    time.sleep(2)
+    m.protect()
+    put((1, 1147, 8.4, 50))
+    before = m.status()["players"]
+    ev(f"""(begin (let ((c {car})) (when c (set-vector! (-> c rbody state position) (meters 1142) (meters 17.5) (meters 250) 1.0)
+      (vector-reset! (-> c rbody state lin-momentum)))) 0)""")
+    end = time.monotonic() + 12
+    while (now := m.status())["players"].get(1, {"pid": before[1]["pid"]})["pid"] == before[1]["pid"] and time.monotonic() < end:
+        time.sleep(0.3)
+    time.sleep(2.5)
+    now = m.status()
+    p = now["players"]
+    gap = ((p[1]["pos"][0] - p[2]["pos"][0]) ** 2 + (p[1]["pos"][2] - p[2]["pos"][2]) ** 2) ** 0.5 if len(p) == 2 else -1
+    check("city-escort-kid: player 2 drives the kid far away and keeps the wheel, player 1 is brought along", aboard and "pilot" in before[2]["state"]
+          and "pilot" in p[2]["state"] and p[2]["pid"] == before[2]["pid"] and 0 <= gap < 40 and not now["fail"],
+          (aboard, before[2]["state"], m.describe(now), f"{gap:.0f} m apart", now["fail"]))
+
+    # the port run: two drivers share the harbour, more than 150 m apart
+    m.start("city-port-run")
+    m.protect()
+
+    def bike(player, x, y, z):
+        """Their bike to this place"""
+        ev(f"""(let* ((p (coop-player-target {player - 1})) (v (the-as vehicle (if (and p (nonzero? (-> p pilot))) (handle->process (-> p pilot vehicle)) #f))))
+          (when v (set-vector! (-> v rbody state position) (meters {x}) (meters {y}) (meters {z}) 1.0) (vector-reset! (-> v rbody state lin-momentum))) 0)""")
+
+    def apart(players):
+        return round(sum((players[1]["pos"][i] - players[2]["pos"][i]) ** 2 for i in (0, 2)) ** 0.5) if len(players) == 2 else -1
+
+    for n in (1, 2):
+        put((n, -64.3 + 4 * (n - 1), 8, 1337.6))
+        time.sleep(0.4)
+        ev(f"(begin (send-event (coop-player-target {n - 1}) 'change-mode 'pilot #f (vehicle-type bikea)) 0)")
+        time.sleep(1.6)
+    before = m.status()["players"]
+    bike(2, 445, 2.5, 1540)  # player 1 stays over the quay: there is a place beside them
+    time.sleep(3)
+    p = m.status()["players"]
+    check("city-port-run: both drive 500 m apart and stay there", all("pilot" in before[n]["state"] and "pilot" in p[n]["state"]
+          and p[n]["pid"] == before[n]["pid"] for n in (1, 2)) and apart(p) > 400, (apart(p), [q["state"] for q in p.values()]))
+    bike(1, 5, 2.5, 1440)  # over open water
+    time.sleep(1)
+    ev("(begin (dotimes (i 2) (target-timed-invulnerable-off (coop-player-target i) 1)) 0)")
+    kill(2, "generic")
+    time.sleep(6)
+    now = m.status()
+    p = now["players"]
+    check("city-port-run: player 2 dies while player 1 drives over open water and comes back beside them, swimming", p[1]["pid"] == before[1]["pid"]
+          and p[2]["pid"] != before[2]["pid"] and "swim" in p[2]["state"] and 0 <= apart(p) < 40 and not now["fail"], (apart(p), m.describe(now)))
+
+    # player 2 hangs on a swing pole when a line of player 1's drops the pole's level: the game crashed
+    m.start("tomb-poles")
+    ev("""(begin (start 'play (get-continue-by-name *game-info* "tomb-poles-start")) 0)""")
+    time.sleep(3)
+    standing(30, 1, 2)
+    m.protect()
+    on_pole = lambda: "pole-cycle" in m.status()["players"][2]["state"]  # noqa: E731
+    for dx, dz in ((1, 0), (-1, 0), (0, 1), (0, -1)):  # beside swingpole-85, as at the top of a jump
+        put((2, 380.6 - dx * 1.6, -41.2, 1231.0 - dz * 1.6))
+        ev(f"""(let ((c (-> (coop-player-target 1) control))) (set-vector! (-> c transv) (meters {dx * 4}) 0.0 (meters {dz * 4}) 1.0) 0)""")
+        if hangs := any(on_pole() or time.sleep(0.1) for _ in range(8)):
+            break
+    first = m.status()["players"][2]["pid"]
+    ev("(begin (script-eval '(want-load 'tomba)) 0)")
+    time.sleep(2)
+    alive = lambda: "@UP" in ev('(format #t "@UP~%")', 5)  # noqa: E731
+    now = m.status() if alive() else None
+    if now:
+        standing(10, 1, 2)
+        now = m.status()
+    if not now:
+        check("tomb-poles: player 2 hangs on a pole whose level goes", False, "the game is gone")
+        sys.exit(1)  # no other test can run
+    check("tomb-poles: player 2 hangs on a pole whose level goes, they fall and come back beside player 1", hangs and m.ready(now)
+          and now["players"][2]["pid"] != first, (hangs, m.describe(now)))
+
+
 TESTS = {k[5:]: v for k, v in list(globals().items()) if k.startswith("test_")}
 
 
