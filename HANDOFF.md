@@ -96,7 +96,8 @@ row (56-67). Tools README's campaign list names them all.
 
 ## Open pull requests
 
-- None open. #287 (after a zoomer death near a pad the rider comes back on the pad, merged 2026-12-31): in v0.2.2.
+- None open. #310 (docs after v0.2.2, merged 2027-01-01).
+- #287 (after a zoomer death near a pad the rider comes back on the pad, merged 2026-12-31): in v0.2.2.
 - #284 (docs after v0.2.1, merged 2026-12-31).
 - #269 (`coop/p2-camera-below-sea`, merged 2026-12-31): player 2's camera started 40 m overhead below sea level (Lost Precursor City), and the docs of
   three new autopilot walks (#180). **Changes game code** (two lines in `splitscreen.gc`): in v0.2.1.
