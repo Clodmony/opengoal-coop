@@ -204,6 +204,11 @@ Test: `use`.
   guns stayed with player 2 after Dark Jak: no gun in the lesson after the arena's first fight.
 - **Minigames.** A restarted mission begins its game before its player has arrived; only who has been there can leave it (`there?`).
 
+## Speech
+
+- A line that cannot start yet no longer holds back the lines behind it (`CheckPlayList` in `game/overlord/jak3/streamlist.cpp`, the fault and the
+  fix are Jak 2's). It happened with one player, too; two ask for more lines at once. Test: `speech`.
+
 ## Left out so far
 
 - Mech, tube and leaper sections follow the rule for one player, but only Daxter, the glider and the bomb robot were tried.
