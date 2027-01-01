@@ -334,7 +334,13 @@
                          (= (-> *coop-hold* solo) i)
                          (or (focus-test? tgt mech indax tube)
                              (and (-> tgt state) (= (-> tgt state name) 'target-turret-stance))
-                             (coop-racing? tgt)
+                             ;; not when a failed mission has just killed the partner (after a won race, the answer no): the
+                             ;; restart would be told to this player, and the dead one would never come back
+                             (and (coop-racing? tgt)
+                                  (let ((other (coop-player-target (- 1 i))))
+                                    (not (and other (focus-test? other dead) (= (-> other attack-info mode) 'bot)))
+                                    )
+                                  )
                              )
                          )
                  )

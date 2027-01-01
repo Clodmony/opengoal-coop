@@ -9,7 +9,45 @@
 
 ;; DECOMP BEGINS
 
+;; og:preserve-this coop: one call with few arguments. The processes that prompt keep a few hundred bytes of stack at
+;; suspend, and the view switch written out in their loops did not fit (the mech: 272 of 256, a crash).
+(defun coop-print-prompt ((arg0 string) (arg1 font-context))
+  "Write a prompt (triangle to use, to talk) into the view of the player this runs for."
+  (if (zero? *coop-player*)
+      (print-game-text arg0 arg1 #f 44 (bucket-id progress))
+      (when (= (-> *coop* views) 2)
+        (let ((frame (-> *display* frames (-> *display* on-screen))))
+          (with-coop-player2-group frame (print-game-text arg0 arg1 #f 44 (bucket-id progress)))
+          )
+        )
+      )
+  (none)
+  )
+
+;; og:preserve-this coop: the gui's query channel has one owner, player 1's. With it alone, a player standing at a prompt
+;; kept the other one from theirs, however far away. Player 2's prompts have their own owner here.
+(define *coop-query-handle* (the-as handle #f))
+
+(define *coop-query-time* (the-as time-frame 0))
+
+(defun coop-can-display-query? ((arg0 process))
+  "can-display-query? for player 2, as the query channel decides it for player 1."
+  (let ((holder (handle->process *coop-query-handle*)))
+    (when (and (or (not holder) (= holder arg0) (time-elapsed? *coop-query-time* (seconds 0.1)))
+               (= *master-mode* 'game)
+               *target*
+               ;; grabbed: held by the other player's talk or scene
+               (not (focus-test? *target* dead hit grabbed))
+               )
+      (set! *coop-query-handle* (process->handle arg0))
+      (set! *coop-query-time* (current-time))
+      #t
+      )
+    )
+  )
+
 (defun can-display-query? ((arg0 process) (arg1 string) (arg2 float))
+  (if (nonzero? *coop-player*) (return (the-as symbol (coop-can-display-query? arg0)))) ;; og:preserve-this coop
   (let ((a1-3 (gui-control-method-12
                 *gui-control*
                 arg0

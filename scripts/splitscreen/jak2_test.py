@@ -423,6 +423,8 @@ def test_rumble(pads):
     pads[1].button("cross", True)
     time.sleep(0.25)
     pads[1].button("cross", False)
+    # the game takes a pound only once the jump rises slower than 6.5 m/s, about 0.22 s after it starts; it lands at 0.65 s
+    time.sleep(0.15)
     pads[1].button("square", True)
     time.sleep(0.2)
     pads[1].button("square", False)
@@ -597,6 +599,127 @@ def test_passenger(pads):
         check(f"{car}: both are out after the driver leaves", not any("pilot" in x or x == "gone" for x in names()), names())
 
 
+def test_prompts(pads):
+    """A player at a prompt does not keep the other one from theirs: a burning bush's talk and a car, both ways round."""
+    def at_bush(player):  # 2.5 m in front of it
+        ev(f"""(let ((b (the-as process-drawable (process-by-ename "burning-bush-9"))) (c (-> (coop-player-target {player - 1}) control))
+          (v (new 'stack 'vector))) (vector-z-quaternion! v (-> b root quat)) (vector-normalize! v (meters 2.5))
+          (vector+! v v (-> b root trans)) (+! (-> v y) (meters 0.2)) (move-to-point! c v) (vector-reset! (-> c transv)) 0)""")
+        time.sleep(3)
+
+    def park_car():
+        place(1, 830, 8.4, 262)
+        time.sleep(1)
+        park("carb")
+
+    def offered():
+        """Is the prompt on the query channel, player 1's, the parked car's? It drifts: not at every place beside it"""
+        beside_car(1, -2, 0, 0)
+        time.sleep(1.5)
+        return "@#t" in ev(f"""(let ((v {PARKED}) (id (-> *gui-control* ids (gui-channel query))) (found #f))
+          (countdown (i 32) (let ((c (-> *gui-control* connections i)))
+            (if (and (nonzero? id) (= (-> c id) id) (= (handle->process (-> c handle)) v)) (set! found #t))))
+          (format #t "@~A~%" found))""")
+
+    def start():
+        go("ctysluma-start")
+        ev("""(begin (send-event *traffic-manager* 'set-alert-level 0)
+          (task-node-open! (game-task-node city-burning-bush-get-to-1-introduction)) 0)""")
+        place(1, 830, 8.4, 262)
+        place(2, 820, 8.4, 262)  # not beside the car: an empty one offers itself to the nearer player
+        time.sleep(5)  # the bush is not there from the start point
+
+    def bush():
+        m = re.search(r"@B (\S+)", ev("""(let ((p (process-by-ename "burning-bush-9")))
+          (format #t "@B ~A~%" (if p (-> p next-state name) #f)))"""))
+        return m and m[1]
+
+    def text_pixels():
+        """Near-white pixels in the first line of a talk prompt, in player 1's half and in player 2's. A car's prompt,
+        e.g. of one of the traffic beside a player, is written lower"""
+        from PIL import Image
+        time.sleep(0.3)
+        shot(f"{RUN}/prompt.png")
+        im = Image.open(f"{RUN}/prompt.png").convert("RGB")
+        w, h = im.size
+        return [sum(n for n, c in im.crop((v * w // 2 + w // 48, h * 67 // 100, v * w // 2 + w * 14 // 48, h * 75 // 100))
+                    .getcolors(1 << 20) if min(c) > 200) for v in (0, 1)]
+
+    start()
+    at_bush(2)
+    seen = text_pixels()
+    check("player 2's talk prompt is in player 2's view only", seen[0] < 1000 and seen[1] > 3000, seen)
+    park_car()
+    for _ in range(5):
+        offered()
+        press(pads[0], "triangle")
+        time.sleep(2.5)
+        p1 = state()[1][0]
+        if "pilot" in p1:
+            break
+    check("player 2 at a talk prompt: player 1 gets a car's", "pilot" in p1, p1)
+
+    start()
+    for _ in range(3):  # a car that has drifted off offers itself nowhere: then a fresh one
+        park_car()
+        if had := any(offered() for _ in range(4)):
+            break
+    at_bush(2)
+    before = bush()
+    press(pads[1], "triangle")
+    time.sleep(1.5)
+    check("player 1 at a car's prompt: player 2 gets a talk's", had and before == "idle" and bush() == "talking",
+          (had, before, bush()))
+    ev("(begin (coop-stop) 0)")
+
+
+def test_board_run(pads):
+    """A judged run on the jetboard after the training: its goal is in the runner's view, and a runner who dies does not
+    take the judge with them for good."""
+    import jak2_missions as m
+
+    def judge():
+        m_ = re.search(r"@J (\S+)", ev("""(format #t "@J ~A~%" (let ((j (process-by-name "judge" *active-pool*)))
+          (if j (-> j next-state name) #f)))"""))
+        return m_ and m_[1]
+
+    def goal_pixels():
+        """Orange pixels where the run's goal is written ("Bronze 50000"), in player 1's half and in player 2's"""
+        from PIL import Image
+        shot(f"{RUN}/board.png")
+        im = Image.open(f"{RUN}/board.png").convert("RGB")
+        w, h = im.size
+        return [sum(n for n, (r, g, b) in im.crop((v * w // 2, h * 6 // 100, v * w // 2 + w * 17 // 100, h * 20 // 100))
+                    .getcolors(1 << 20) if r > 180 and 40 < g < 150 and b < 80) for v in (0, 1)]
+
+    def touch(player):
+        """This player to the judge, the partner 5 m away: on the board, the run begins"""
+        place(3 - player, 52, -10.5, -524.5)
+        time.sleep(0.5)
+        place(player, 46.5, -10.9, -524.5)
+        end = time.monotonic() + 10
+        while judge() != "idle" and time.monotonic() < end:
+            time.sleep(0.3)
+        time.sleep(3)
+
+    m.start("stadium-burning-bush-race-board")  # its course is the one after the training
+    standing(30, 1, 2)
+    time.sleep(4)
+    touch(2)
+    seen = goal_pixels()
+    check("player 2's run: its goal is in their view", judge() == "idle" and seen[1] > 3000 and seen[0] < 2000, (judge(), seen))
+    kill(2, "endlessfall")
+    end = time.monotonic() + 20
+    while judge() != "wait" and time.monotonic() < end:
+        time.sleep(0.5)
+    check("player 2 dies in their run: the judge is back", judge() == "wait", judge())
+    standing(20, 1, 2)
+    touch(1)
+    seen = goal_pixels()
+    check("player 1 can run then, in their view", judge() == "idle" and seen[0] > 3000 and seen[1] < 2000, (judge(), seen))
+    ev("(begin (coop-stop) 0)")
+
+
 def test_own_cars(pads):
     """Two empty cars, one player at each: both get into their own (the carc outbids the cara for the prompt)."""
     # by handle: a car that is gone reads as #f, its ppointer would name another process
@@ -757,7 +880,9 @@ def test_air_aim(_pads):
         m = re.search(r"@M (\S+)", out)
         return m[1] if m else out[-300:]
 
-    r = found()
+    end = time.monotonic() + 20
+    while (r := found()) not in ("front", "back", "none") and time.monotonic() < end:
+        time.sleep(1)  # two guards must walk there first
     check("air aim: the guard in front, with one behind", r == "front", r)
     ev("(begin (coop-stop) 0)")
     time.sleep(0.5)
@@ -896,7 +1021,7 @@ def test_street_danger(pads):
         ev(f"""(begin (logior! (-> *game-info* features) (game-feature gun gun-red gun-yellow gun-blue gun-dark))
           (let ((prev (coop-switch-context {player - 1}))) (dotimes (j 4) (set! (-> *game-info* gun-ammo j) 50.0))
           (coop-switch-context prev))
-          (send-event (coop-player-target {player - 1}) 'change-mode 'gun #f (pickup-type gun-red)) 0)""")
+          (send-event (coop-player-target {player - 1}) 'change-mode 'gun #f (pickup-type eco-yellow)) 0)""")
 
     def stand(player, at):
         place(player, *at)
@@ -1566,6 +1691,17 @@ def test_races(pads):
     r = race_until(5, lambda r: r["state"] == "fail")
     check("city: the race fails with the second", r["state"] == "fail", f"({r['state']})")
 
+    missions.start("stadium-burning-bush-race-class3")
+    race_board(1)
+    race_until(20, both_race)
+    race_steer(1, 2)
+    time.sleep(3)
+    race_last_meters(1)
+    r = race_until(15, lambda r: r["state"] != "active")
+    time.sleep(2)
+    press(pads[1], "triangle")  # no: the mission ends by killing player 1, while both are still on their bikes
+    check("burning bush: after a win and the answer no, both stand", r["state"] == "win" and after(25)[0], f"({r['state']}, {after(1)[1]})")
+
     missions.start("stadium-race-class3")
     race_board(1)
     race_until(20, both_race)
@@ -2150,7 +2286,7 @@ def test_hud(pads):
     hidden(2)
     ev("(begin (logior! (-> *game-info* features) (game-feature gun gun-red gun-yellow gun-blue gun-dark)) 0)")
     for me in (2, 1):
-        ev(f"(begin (send-event (coop-player-target {me - 1}) 'change-mode 'gun #f (pickup-type gun-yellow)) 0)")
+        ev(f"(begin (send-event (coop-player-target {me - 1}) 'change-mode 'gun #f (pickup-type eco-yellow)) 0)")
         time.sleep(1)
         h = huds()
         check(f"player {me} takes a gun: ammo shows", "gun" in shown(h, me) and h[me]["gun"][1][1] > 0, h[me])
@@ -2209,7 +2345,7 @@ def test_ammo(pads):
     h, b = huds(), owned()
     for me in (2, 1):
         a = owned()
-        ev(f"(begin (send-event (coop-player-target {me - 1}) 'change-mode 'gun #f (pickup-type gun-yellow)) 0)")
+        ev(f"(begin (send-event (coop-player-target {me - 1}) 'change-mode 'gun #f (pickup-type eco-yellow)) 0)")
         time.sleep(1.5)
         press(pads[me - 1], "r1")
         time.sleep(1)
@@ -2325,9 +2461,51 @@ def skin(view, jak):
     colors = im.getcolors(1 << 20)
     green = sum(n for n, (r, g, b) in colors if g > 150 and r > 100 and g > 0.95 * r and b < 0.4 * g)
     white = sum(n for n, c in colors if min(c) > 170 and max(c) - min(c) < 40)  # trousers too, but far fewer
-    if green < 300 and white > 2000:
+    if white > 2000 and green * 5 < white:  # a yellow pickup in the grass may be in the picture (312 pixels)
         return "dark"
     return "normal" if green > 400 and white < 1500 else (green, white)
+
+
+def friendly_fire(on):
+    ev(f"(begin (set! (-> *pc-settings* coop-friendly-fire?) {on}) 0)")
+
+
+def mark_spot():
+    """Where player 1 stands now and which way: attack() starts from here"""
+    ev("""(begin (define *coop-test-pos* (new 'global 'vector)) (define *coop-test-quat* (new 'global 'quaternion))
+      (set! (-> *coop-test-pos* quad) (-> (coop-player-target 0) control trans quad))
+      (quaternion-copy! *coop-test-quat* (-> (coop-player-target 0) control quat-for-control)) 0)""")
+
+
+def attack(pads, me, metres, act, wait=1.0, turn=0):
+    """Both back at the spot, the partner this far in front of it, the one who acts turned this many degrees left of
+    them: (health the partner lost, metres they were moved, health the attacker lost)"""
+    standing(8, 3 - me)
+    ev(f"""(let ((a (-> (coop-player-target {me - 1}) control)) (v (-> (coop-player-target {2 - me}) control)) (d (new 'stack 'vector)))
+      (move-to-point! a *coop-test-pos*) (quaternion-rotate-local-y! (-> a quat-for-control) *coop-test-quat* (degrees {turn}.0)) (rot->dir-targ! a)
+      (vector-z-quaternion! d *coop-test-quat*) (vector-xz-normalize! d (meters {metres})) (vector+! d d *coop-test-pos*)
+      (move-to-point! v d) (vector-reset! (-> v transv)) (vector-reset! (-> a transv))
+      (dotimes (i 2) (let ((p (coop-player-target i))) (set! (-> p fact health) 8.0)
+        (logclear! (-> p state-flags) (state-flags tinvul1 tinvul2)))) 0)""")
+    time.sleep(0.4)
+    a = state()
+    act(pads[me - 1])
+    time.sleep(wait)
+    b, h = state(), [float(v) for v in re.findall("@H " + F, ev(
+        '(dotimes (i 2) (format #t "@H ~f~%" (-> (coop-player-target i) fact health)))'))]
+    x, z = (b[3 - me][1][k] - a[3 - me][1][k] for k in (0, 2))
+    return 8.0 - h[2 - me], round((x * x + z * z) ** 0.5, 2), 8.0 - h[me - 1]
+
+
+def give_gun(me, colour):
+    # the event takes the eco's type; any other leaves the yellow gun in the hand
+    ev(f"(begin (send-event (coop-player-target {me - 1}) 'change-mode 'gun #f (pickup-type eco-{colour})) 0)")
+    time.sleep(1.2)
+
+
+def no_gun(me):
+    ev(f"(begin (send-event (coop-player-target {me - 1}) 'end-mode) 0)")
+    time.sleep(0.8)
 
 
 def test_moves(pads):
@@ -2364,6 +2542,7 @@ def test_moves(pads):
     alone = lambda a, b, p: a[p][1:3] == b[p][1:3]  # no damage, no attack taken  # noqa: E731
     ev("(begin (set! (-> *pc-settings* coop-friendly-fire?) #f) 0)")  # test_friendly_fire has it on
     go("atoll-start")
+    mark_spot()
     ev("""(begin (coop-stop) (logior! (-> *game-info* features) (game-feature gun gun-red gun-yellow gun-blue gun-dark darkjak darkjak-bomb0))
       (dotimes (i 4) (set! (-> *game-info* gun-ammo i) 5.0)) (coop-start) 0)""")
     until(lambda p: all(v[0].startswith("target-stance") and v[3] for v in p.values()), 12)
@@ -2380,7 +2559,7 @@ def test_moves(pads):
             time.sleep(0.7)
             b, y = players(), owned()
             fired = [i for i in range(4) if y[me][i] < x[me][i]]
-            check(f"player {me} fires the {name} gun: its ammo goes, the partner in front is not hit",
+            check(f"player {me} fires the {name} gun: its ammo goes" + ("" if name == "dark" else ", the partner in front is not hit"),
                   fired == [gun] and y[other] == x[other] and a[other][3] and alone(a, b, other), f"{x[me]} -> {y[me]}, {b[other]}")
         press(pad, "down")
         drawn(me, 1)
@@ -2438,6 +2617,7 @@ def test_moves(pads):
             pad.button("cross", True)
             time.sleep(0.25)
             pad.button("cross", False)
+            time.sleep(0.15)  # as in test_rumble: earlier in the jump the game does not take it
             press(pad, "square")
             p = until(lambda p: p[me][0] == "target-darkjak-bomb0", 1.5)
             if p[me][0] == "target-darkjak-bomb0":
@@ -2449,6 +2629,20 @@ def test_moves(pads):
         speed = [float(v) for v in re.search(r"@S (\S+) (\S+) (\S+)", ev("""(format #t "@S ~f ~f ~f~%" (-> *dive-speed* 0) (-> *dive-speed* 1)
           (-> *dive-speed* 2))""")).groups()]
         check(f"player {me}'s dive goes into slow motion, the partner and the world do not", speed[me] < 0.5 and speed[0] == speed[other] == 1, speed)
+
+    # the dark shot passes over a partner 3 m ahead and flies on, so "not hit" could not fail there. In friendly_fire's
+    # line-up its blast reaches them: with friendly fire on to show that, then off
+    for me in (1, 2):
+        ev(f"(let ((prev (coop-switch-context {me - 1}))) (set! (-> *game-info* gun-ammo 3) 5.0) (coop-switch-context prev) 0)")
+        give_gun(me, "dark")
+        for on, cost in (("#t", 2), ("#f", 0)):
+            friendly_fire(on)
+            a = owned()[me][3]
+            lost, pushed, own = attack(pads, me, 3, lambda pad: press(pad, "r1"), 2.5, 90)
+            b = owned()[me][3]
+            check(f"player {me}'s dark shot at the partner, friendly fire {'on: it costs them a hit' if cost else 'off: nothing'}",
+                  b < a and lost == cost and own == 0 and (pushed > 1 if cost else pushed < 0.5), (a, b, lost, pushed, own))
+        no_gun(me)
 
     ev("(begin (coop-stop) (dotimes (i 4) (set! (-> *game-info* gun-ammo i) 50.0)) 0)")  # the tests after this one need some
     go("skatea-start")
@@ -2953,63 +3147,35 @@ def test_swap(pads):
 
 def test_friendly_fire(pads):
     """A player's attack or shot costs the other one a normal hit and pushes them away; nothing with the option off."""
-    def setting(on):
-        ev(f"(begin (set! (-> *pc-settings* coop-friendly-fire?) {on}) 0)")
-
-    def attack(me, metres, act, wait=1.0):
-        """Both back at the start, the partner this far in front of the one who acts: (health the partner lost, metres
-        they were moved, health the attacker lost)"""
-        standing(8, 3 - me)
-        ev(f"""(let ((a (-> (coop-player-target {me - 1}) control)) (v (-> (coop-player-target {2 - me}) control)) (d (new 'stack 'vector)))
-          (move-to-point! a *coop-test-pos*) (quaternion-copy! (-> a quat-for-control) *coop-test-quat*) (rot->dir-targ! a)
-          (vector-z-quaternion! d *coop-test-quat*) (vector-xz-normalize! d (meters {metres})) (vector+! d d *coop-test-pos*)
-          (move-to-point! v d) (vector-reset! (-> v transv)) (vector-reset! (-> a transv))
-          (dotimes (i 2) (let ((p (coop-player-target i))) (set! (-> p fact health) 8.0)
-            (logclear! (-> p state-flags) (state-flags tinvul1 tinvul2)))) 0)""")
-        time.sleep(0.4)
-        a = state()
-        act(pads[me - 1])
-        time.sleep(wait)
-        b, h = state(), [float(v) for v in re.findall("@H " + F, ev(
-            '(dotimes (i 2) (format #t "@H ~f~%" (-> (coop-player-target i) fact health)))'))]
-        x, z = (b[3 - me][1][k] - a[3 - me][1][k] for k in (0, 2))
-        return 8.0 - h[2 - me], round((x * x + z * z) ** 0.5, 2), 8.0 - h[me - 1]
-
-    def gun(me, colour):
-        ev(f"(begin (send-event (coop-player-target {me - 1}) 'change-mode 'gun #f (pickup-type gun-{colour})) 0)")
-        time.sleep(1.2)
-
-    def no_gun(me):
-        ev(f"(begin (send-event (coop-player-target {me - 1}) 'end-mode) 0)")
-        time.sleep(0.8)
-
     punch, spin, fire = (lambda pad, b=b: press(pad, b) for b in ("square", "circle", "r1"))
     go("atoll-start")
-    ev("""(begin (define *coop-test-pos* (new 'global 'vector)) (define *coop-test-quat* (new 'global 'quaternion))
-      (set! (-> *coop-test-pos* quad) (-> (coop-player-target 0) control trans quad))
-      (quaternion-copy! *coop-test-quat* (-> (coop-player-target 0) control quat-for-control))
-      (logior! (-> *game-info* features) (game-feature gun gun-red gun-yellow gun-blue gun-dark))
+    mark_spot()
+    ev("""(begin (logior! (-> *game-info* features) (game-feature gun gun-red gun-yellow gun-blue gun-dark))
       (dotimes (i 2) (let ((prev (coop-switch-context i))) (dotimes (j 4) (set! (-> *game-info* gun-ammo j) 50.0)) (coop-switch-context prev))) 0)""")
     kept = "#f" not in ev('(format #t "@F ~A~%" (-> *pc-settings* coop-friendly-fire?))')
     check("friendly fire: on by default", kept)
     try:
         for name, me, metres, act in (("punch", 1, 1.5, punch), ("punch", 2, 1.5, punch), ("spin", 1, 1.5, spin)):
-            lost, pushed, own = attack(me, metres, act)
+            lost, pushed, own = attack(pads, me, metres, act)
             check(f"friendly fire: player {me}'s {name}", (lost, own) == (2, 0) and pushed > 1, (lost, pushed, own))
-        for colour, metres in (("yellow", 6), ("red", 4), ("blue", 6), ("dark", 6)):
-            gun(1, colour)
-            lost, pushed, own = attack(1, metres, fire, 2.5 if colour == "dark" else 1)
-            check(f"friendly fire: the {colour} gun", (lost, own) == (2, 0) and pushed > 1, (lost, pushed, own))
-        setting("#f")
+        for ammo, (colour, metres) in enumerate((("yellow", 6), ("red", 4), ("blue", 6), ("dark", 3))):
+            give_gun(1, colour)
+            a = owned()[1]
+            # the dark shot leaves 2 m above the feet and climbs, and blasts only where it hits something: to the left of
+            # the spot that is 6 m away, with the partner in the blast's reach
+            lost, pushed, own = attack(pads, 1, metres, fire, 2.5, 90) if colour == "dark" else attack(pads, 1, metres, fire)
+            fired = [i for i in range(4) if owned()[1][i] < a[i]]
+            check(f"friendly fire: the {colour} gun", fired == [ammo] and (lost, own) == (2, 0) and pushed > 1, (fired, lost, pushed, own))
+        friendly_fire("#f")
         time.sleep(0.2)
-        gun(1, "yellow")
-        lost, pushed, own = attack(1, 6, fire)
+        give_gun(1, "yellow")
+        lost, pushed, own = attack(pads, 1, 6, fire)
         check("friendly fire off: a shot does nothing", lost == 0 and own == 0 and pushed < 0.5, (lost, pushed, own))
         no_gun(1)
-        lost, pushed, own = attack(1, 1.5, punch)
+        lost, pushed, own = attack(pads, 1, 1.5, punch)
         check("friendly fire off: a punch does nothing", lost == 0 and own == 0 and pushed < 0.5, (lost, pushed, own))
     finally:
-        setting("#t")
+        friendly_fire("#t")
 
 
 def test_title(pads):
@@ -3648,6 +3814,41 @@ def test_fourth_missions(pads):
     time.sleep(1)
     now = places()
     check("fortress-save-friends: the gate that unloads the level brings the other player through", loaded and shut and now[1][3] < 72 and now[2][3] < 72, (loaded, shut, now))
+
+    # the two doors between the fuel dump and the slums have the same data. The scene at the foot of the slums' one counts
+    # as seen, or it starts in the passage and removes the doors
+    m.start("fortress-dump")
+    ev("(begin " + "".join(f"(task-node-close! (game-task-node fortress-dump-{n}))" for n in ("deal", "missile", "resolution")) + " 0)")
+    hidden = """(let ((l (level-get *level* 'ctysluma))) (format #t "@~A~%" (and l (-> l display?))))"""
+    gone = """(format #t "@~A~%" (level-get *level* 'fordumpc))"""
+
+    def both(y, ok):
+        now = places()
+        return len(now) == 2 and all(abs(p[2] - y) < 2 and ok(p[1]) and "death" not in p[0] for p in now.values())
+
+    go_to("fordumpc-movie-end")
+    put((1, 731, 36.3, 348), (2, 731, 36.3, 350))
+    time.sleep(2)
+    way(2, (731, 36.3, 349), (741, 36.3, 349), (748, 36.3, 349), (753, 36.3, 349), (758, 36.3, 349))
+    time.sleep(3)
+    way(2, (759, 8.5, 349), (766, 8.5, 349), (772, 8.5, 349))
+    shut = until(lambda: state_of("fort-entry-gate-18") == "close" and "@#f" in ev(gone), 8)
+    time.sleep(1.5)
+    check("fortress-dump: the slums' gate brings the player up there down before it unloads the dump",
+          shut and both(8, lambda x: x > 755), (shut, places()))
+
+    go_to("fordumpc-movie-end")
+    put((1, 731, 36.3, 348), (2, 731, 36.3, 350))
+    time.sleep(2)
+    put((2, 750, 36.3, 349))
+    time.sleep(1)
+    way(1, (731, 36.3, 348), (741, 36.3, 348), (748, 36.3, 348))
+    time.sleep(0.5)
+    way(1, (748, 36.3, 348), (741, 36.3, 348), (731, 36.3, 348), (718, 36.3, 348), (704, 36.3, 348))
+    shut = until(lambda: state_of("fort-entry-gate-14") == "close" and "@#f" in ev(hidden), 8)
+    time.sleep(1.5)
+    check("fortress-dump: the dump's gate brings the player outside it in before it hides the city",
+          shut and both(36, lambda x: x < 741), (shut, places()))
 
     m.start("drill-mech")
     m.protect()

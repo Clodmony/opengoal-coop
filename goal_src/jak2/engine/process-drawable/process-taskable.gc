@@ -244,7 +244,7 @@
                  (set! (-> v1-86 scale) 0.9)
                  )
                (set! (-> s5-1 flags) (font-flags shadow kerning middle-vert large))
-               (print-game-text (lookup-text! *common-text* (-> self talk-message) #f) s5-1 #f 44 (bucket-id progress))
+               (coop-print-prompt (lookup-text! *common-text* (-> self talk-message) #f) s5-1) ;; og:preserve-this coop
                )
              (when (cpad-pressed? (coop-pad) triangle) ;; og:preserve-this coop
                (logclear! (-> (coop-player-cpad) button0-abs 0) (pad-buttons triangle)) ;; og:preserve-this coop
