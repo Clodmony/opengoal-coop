@@ -4049,6 +4049,20 @@ def test_ways_one(pads):
     died = until(shot_down, 12)
     check("atoll: the gun buoy shoots the player who fell into the sea, not the one on the way", died == [1], (died, m.describe(m.status())))
 
+    begin("fortress-dump", "fordumpa-midpoint")
+    loaded = lambda: "@#t" in ev("(format #t \"@~A~%\" (if (level-get *level* 'fordumpc) #t #f))")  # noqa: E731
+    put((1, 450, 24, 358), (2, 478.9, 25, 374.8))
+    time.sleep(0.5)
+    put((2, 484, 12, 374.8))  # below the trap door, past the line that loads the next level: that is player 1's to do
+    time.sleep(1)
+    early = loaded()
+    kill(1, "generic")
+    time.sleep(1)
+    standing(12, 1, 2)
+    now = m.status()["players"]
+    check("fortress-dump: player 1 dies above the trap door and comes back below, the next level loads", not early and now[1]["pos"][1] < 15
+          and until(loaded, 8), (early, [p["pos"] for p in now.values()]))
+
 
 TESTS = {k[5:]: v for k, v in list(globals().items()) if k.startswith("test_")}
 

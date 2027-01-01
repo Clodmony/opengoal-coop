@@ -194,6 +194,88 @@
       )
   )
 
+;; og:preserve-this coop: level loading follows player 1. What the regions would have loaded for player 2, who is ahead, is kept
+;; here in order, and is done when player 1 comes to player 2 without the way between them, e.g. after a death.
+(deftype coop-missed-load (structure)
+  ((script     pair)
+   (level-name symbol) ;; the script lies in this level
+   )
+  )
+
+(define *coop-missed-loads* (new 'static 'inline-array coop-missed-load 8))
+(define *coop-missed-count* 0)
+
+(defun coop-script-level ((script pair))
+  "The name of the active level a region's script lies in, or #f."
+  (dotimes (i (-> *level* length))
+    (let ((lev (-> *level* level i)))
+      (if (and (= (-> lev status) 'active)
+               (>= (the-as int script) (the-as int (-> lev heap base)))
+               (< (the-as int script) (the-as int (-> lev heap top-base)))
+               )
+          (return (-> lev name))
+          )
+      )
+    )
+  (the-as symbol #f)
+  )
+
+(defun coop-missed-index ((script pair))
+  (dotimes (i *coop-missed-count*)
+    (if (= (-> *coop-missed-loads* i script) script)
+        (return i)
+        )
+    )
+  -1
+  )
+
+(defun coop-drop-loads ((first int) (count int))
+  (set! *coop-missed-count* (- *coop-missed-count* count))
+  (let ((i first))
+    (while (< i *coop-missed-count*)
+      (set! (-> *coop-missed-loads* i script) (-> *coop-missed-loads* (+ i count) script))
+      (set! (-> *coop-missed-loads* i level-name) (-> *coop-missed-loads* (+ i count) level-name))
+      (+! i 1)
+      )
+    )
+  (none)
+  )
+
+(defun coop-note-load ((script pair))
+  "Player 2 is past this region: it becomes the last one of the list."
+  (let ((i (coop-missed-index script))
+        (name (coop-script-level script))
+        )
+    (if (and (< i 0) (= *coop-missed-count* 8))
+        (set! i 0)
+        )
+    (if (>= i 0)
+        (coop-drop-loads i 1)
+        )
+    (when name
+      (set! (-> *coop-missed-loads* *coop-missed-count* script) script)
+      (set! (-> *coop-missed-loads* *coop-missed-count* level-name) name)
+      (+! *coop-missed-count* 1)
+      )
+    )
+  (none)
+  )
+
+(defun coop-catch-up ()
+  "The current player was put beside the other one. Both are at the same place now, so the list is done with."
+  (if (zero? *coop-player*)
+      (dotimes (i *coop-missed-count*)
+        (let ((load (-> *coop-missed-loads* i)))
+          (if (= (coop-script-level (-> load script)) (-> load level-name))
+              (script-eval (-> load script) :vector (target-pos 0))
+              )
+          )
+        )
+      )
+  (set! *coop-missed-count* 0)
+  (none)
+  )
+
 ;; og:preserve-this coop
 (defun coop-move-player-to! ((idx int) (pos vector))
   "Bring a free player to the other's spot on a lift or at a level door. Neither player blocks the other."
@@ -203,6 +285,7 @@
     (send-event *target* 'reset-height)
     (set! (-> *target* control camera-pos quad) (-> pos quad))
     (send-event *camera* 'teleport)
+    (coop-catch-up)
     (coop-switch-context prev)
     )
   (none)
@@ -741,6 +824,7 @@
       (+! (-> pos y) (meters 0.1))
       (move-to-point! (-> self control) pos)
       )
+    (coop-catch-up) ;; og:preserve-this coop
     (rot->dir-targ! (-> self control))
     (set! (-> self control camera-pos quad) (-> self control trans quad))
     (cam-start #f)
@@ -990,8 +1074,19 @@
 (defun coop-region-script ((script pair) (exit-region region))
   "The script a region is to run in this pass, or #f: player 2 loads no levels, and a region is not left while the
    other player is in it (exit-region, #f for the other scripts)."
-  (let ((other (if (coop-active?) (coop-player-target (- 1 *coop-player*)))))
-    (if (or (and *coop-region-partner?* script (coop-script-loads? script))
+  (let ((other (if (coop-active?) (coop-player-target (- 1 *coop-player*))))
+        (skip? (and *coop-region-partner?* script (coop-script-loads? script)))
+        (missed (if script (coop-missed-index script) -1))
+        )
+    (cond
+      (skip?
+        (coop-note-load script)
+        )
+      ((and (>= missed 0) (not *coop-region-partner?*))
+       (coop-drop-loads 0 (+ missed 1)) ;; player 1 has come that far too
+       )
+      )
+    (if (or skip?
             (and exit-region
                  script
                  other
