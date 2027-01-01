@@ -968,15 +968,10 @@
        (set! (-> hold scene?) #f)
        (set! (-> hold moved?)
              (the-as symbol (and p2
+                                 (< (meters 10) (vector-vector-distance (-> hold start-pos) (-> p1 control trans)))
+                                 (< (meters 10) (vector-vector-distance (-> p2 control trans) (-> p1 control trans)))
                                  ;; cars that roll on through the scene of a won race: player 2 keeps theirs, the leash does the rest
                                  (not (and (focus-test? p1 pilot) (focus-test? p2 pilot)))
-                                 (let ((gap (vector-vector-distance (-> p2 control trans) (-> p1 control trans))))
-                                   (or (< gap (meters 0.3)) ;; they were carried in a section for one until the scene began
-                                       (and (< (meters 10) gap)
-                                            (< (meters 10) (vector-vector-distance (-> hold start-pos) (-> p1 control trans)))
-                                            )
-                                       )
-                                   )
                                  )
                      )
              )

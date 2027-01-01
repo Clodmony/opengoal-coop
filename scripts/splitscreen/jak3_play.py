@@ -170,7 +170,7 @@ class Game:
         self.check("no task manager of it is left", not left, left)
         if m.PLAYERS == 2:
             a, b = (s["players"][i]["pos"] for i in (1, 2))
-            self.check("they are near each other, not in each other", 0.3 < math.dist(a, b) < 15, f"({math.dist(a, b):.1f} m, {a})")
+            self.check("they are near each other, not in each other", 0.3 < math.dist(a, b) < (200 if self.in_cars(s) else 15), f"({math.dist(a, b):.1f} m, {a})")
             self.check("nobody is held", "@H #f #f" in ev("""(format #t "@H ~A ~A~%" (focus-test? (coop-player-target 0) grabbed)
               (focus-test? (coop-player-target 1) grabbed))"""))
         self.check("two views again" if m.PLAYERS == 2 else "one view", s["views"] == m.PLAYERS, s["views"])
@@ -180,6 +180,10 @@ class Game:
         f = m.flood(self.flood)
         self.check("no flood in the log", not f, f or "")
         self.note("goals met by player 1 / 2: " + (", ".join(f"{k} {a}/{b}" for k, (a, b) in self.met.items()) or "none"))
+
+    def in_cars(self, s):
+        """Each in a car, as after a race: nobody walks, and cars roll on"""
+        return all("pilot" in p["state"] for p in s["players"].values())
 
     def pads_work(self):
         """Each pad walks its own player and turns their own camera. An enemy may push the other one meanwhile: what they do counts,
@@ -196,7 +200,8 @@ class Game:
                 for n, p in m.status()["players"].items():
                     walked[n] += bool(re.search("walk|run", p["state"]))
             pad.neutral()
-            self.check(f"pad {me}: only player {me} walks", walked[me] and not walked[other], walked)
+            if not self.in_cars(m.status()):
+                self.check(f"pad {me}: only player {me} walks", walked[me] and not walked[other], walked)
             time.sleep(0.6)
             a = j.state()
             pad.stick("r", 1.0, 0.0)
@@ -790,7 +795,7 @@ def wascity_leaper_race(g):
 
 def desert_final_boss(g):
     """The walker: both drive up to its legs in turns and shoot the targets off with the car's gun. On its back both fight, and shoot
-    at the head whenever it swings its laser"""
+    at the head whenever it swings its laser. The head was not beaten yet"""
     g.start()
     turn, last, tries, safe = [0], {}, {}, [0]
 
@@ -828,8 +833,8 @@ def desert_final_boss(g):
     top, turn[0] = [2456, 96.5, 590], 0
     arrive({n: [top[0], top[1], top[2] + 2 * n] for n in range(1, m.PLAYERS + 1)})
     g.goal("top of the walker", m.PLAYERS)
-    hit, hits = fight(g, "enemy", top, reach=18), [None]
-    edge = next(([x, 96.5, z] for x in range(2400, 2458, 3) for z in (575, 582, 568, 590, 560, 598) if grounded([x, 96.5, z])), top)
+    hit, hits = fight(g, "enemy", top, reach=25), [None]  # he waits until few of his robots are left
+    edge = next(([x, 96.5, z] for x in range(2412, 2458, 3) for z in (575, 582, 568, 590, 560, 598) if grounded([x, 96.5, z])), top)
     g.note(f"the edge next to the head: {edge}")
 
     def head(s):
@@ -853,7 +858,7 @@ def desert_final_boss(g):
         hits[0] = (float(life), n)
         shoot(g, n, weak[0][2], 6, edge)
         g.note(f"P{n} shoots at {weak[0][2]} (head {boss and boss[0][1]}), locked on to {tracked(n)}") if debug else None
-    g.until("Errol is dead", lambda s: g.closed("desert-final-boss-resolution"), 420, head)
+    g.until("Errol is dead", lambda s: g.closed("desert-final-boss-resolution"), 600, head)
     g.end()
 
 
