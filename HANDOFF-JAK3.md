@@ -4,7 +4,7 @@ The session note for Jak 3 co-op, on `jak3-coop`. Read it first when you work on
 Findings, design and plan: `docs/splitscreen/JAK3.md`. Shared tools, builds and lessons: `HANDOFF.md` on `jak1-coop`; the design this one
 follows: `docs/splitscreen/JAK2.md` and `HANDOFF-JAK2.md`.
 
-Last updated 2027-01-01, evening (#306 merged: two players finish eight missions; eyes and the final boss are next).
+Last updated 2027-01-01, late evening (#308 eyes and #309 speech, shadows merged; the final boss and other kinds of missions are in work).
 
 ## State
 
@@ -35,7 +35,8 @@ The decisions for Jak 1 and 2 (`HANDOFF-JAK2.md`) are the default. For Jak 3, 20
 - 2027-01-01: #288 (races), #289 (bosses, minigames, actors near two players), #294 (the controller list is locked, the fix from #291 on
   `jak2-coop`), #293 (faults of single missions, borders of districts, what the joined test showed).
 - 2027-01-01, evening: #306 (`jak3_play.py` plays missions to their end, platforms, guns after Dark Jak, the car after a won race).
-- #282 and #294 change shared C++: build `gk` again. Jak 2 passes 136 checks with #282.
+- 2027-01-01, late: #308 (eyes in both views), #309 (speech lines that block each other, `Shadow2` from #297 on `jak2-coop`).
+- #282, #294 and #309 change C++: build `gk` again. Jak 2 passes 136 checks with #282.
 
 ## Sweep of all 61 missions, 2027-01-01
 
@@ -53,14 +54,14 @@ Two players: 47 pass every automatic step (46 in the sweep, `desert-artifact-rac
    `desert-artifact-race-1`, `desert-course-race` and `wascity-leaper-race` (moved along the track, not driven), `mine-boss`, `factory-boss`.
    Next: Errol's head in `desert-final-boss` (the walker falls, the climb closes), then `desert-hover`, `desert-rescue`, `wascity-gungame`,
    protecting someone, a glider, Daxter's section, a mech, a turret of the city.
-   Known: characters lose their eyes with two (`lookup eye failed`; a fix is written on `j3-eyes`, not tested). After the leaper race both
-   stand in one point until somebody walks.
-2. From Jak 2: #297 (`Shadow2`, a full shadow buffer no longer closes the game) once it is merged there; test it with Jak 3 first. With it, in one new `gk`: #303 (speech that cannot start). Then the
-   later Jak 2 work.
+   In work on `Clodmony/j3-play3`. After the leaper race both stand in one point until somebody walks, and beside a player on a car's roof, too.
+2. From Jak 2: the later work (crowds, boarding, prompts, races), file by file. Nothing of it is taken over yet but #291 and #297.
 3. Not tested yet: real controllers, guards that hunt both, talking to people, companions who get in with two around, the hoverboard challenge,
    faces in cutscenes, changing outfits, a weak graphics card.
 4. Before the shared renderer files go into `jak1-coop`: run Jak 1's tests on the new game program.
 5. Once the game hung between `mine-blow` and `wascity-gungame`. Not seen again in 10 changes, cause unknown.
+6. Once in about 70 deaths player 2 did not come back within 18 s at `desert-start`, player 1 alive beside. Not seen again, cause unknown; `long` prints
+   what decides it. Once a sprite texture was missing for a frame while `ctysluma` was loading.
 
 ## Working on it
 
