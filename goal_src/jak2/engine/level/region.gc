@@ -601,7 +601,7 @@
     (while (begin (label cfg-22) (nonzero? gp-2))
       (+! gp-2 -1)
       (let* ((a2-5 (-> (scratchpad-object region-prim-area) region-enter-list gp-2))
-             (s5-2 (coop-region-script (-> a2-5 on-enter) (the-as region #f))) ;; og:preserve-this coop
+             (s5-2 (coop-region-script (-> a2-5 on-enter) a2-5 #f)) ;; og:preserve-this coop
              )
         (when s5-2
           ;; og:preserve-this
@@ -625,7 +625,7 @@
     (while (begin (label cfg-31) (nonzero? gp-3))
       (+! gp-3 -1)
       (let* ((a2-6 (-> (scratchpad-object region-prim-area) region-exit-list gp-3))
-             (s5-3 (coop-region-script (-> a2-6 on-exit) a2-6)) ;; og:preserve-this coop
+             (s5-3 (coop-region-script (-> a2-6 on-exit) a2-6 #t)) ;; og:preserve-this coop
              )
         (when s5-3
           ;; og:preserve-this
@@ -647,7 +647,7 @@
   ;; og:preserve-this
   (countdown (gp-4 (-> (scratchpad-object region-prim-area) region-inside-count))
     (let* ((a2-7 (-> (scratchpad-object region-prim-area) region-inside-list gp-4))
-           (s5-4 (coop-region-script (-> a2-7 on-inside) (the-as region #f))) ;; og:preserve-this coop
+           (s5-4 (coop-region-script (-> a2-7 on-inside) (the-as region #f) #f)) ;; og:preserve-this coop
            )
       (if s5-4
           (script-eval

@@ -178,7 +178,7 @@
 (declare-type region structure)
 (define-extern region-tree-execute (function symbol vector vector none))
 (define-extern coop-region-player (function int))
-(define-extern coop-region-script (function pair region pair)) ;; a region's script, or #f if it must not run now
+(define-extern coop-region-script (function pair region symbol pair)) ;; a region's script, or #f if it must not run now
 (define-extern coop-region-partner (function none))
 (define *coop-full-car* 0) ;; pid of the vehicle whose passenger seats a mission needs for others, 0 without one
 (define *coop-region-pass?* #f) ;; the regions run, for the player whose context it is

@@ -257,7 +257,16 @@ enemies were played by script.
 - Level loads that player 2 passes while ahead are kept and done when player 1 is put beside them (`coop-missed-loads`).
 - The gun buoy hunts the player who crossed its line.
 - Enemies without a pose are not solid (`coop-sphere-valid?`): their spheres are NaN, and so was the position of a player who touched one.
-- Not played: `atoll-sig`, the drive of `city-power`, the way through the forest in `forest-scouts`, some platforms.
+- Not played: some platforms.
+
+**Skipped ways and fights, part 2** (test `ways_two`): the same for most missions of the third and fourth group, `atoll-sig`, the drive of
+`city-power` and the way through the forest in `forest-scouts`.
+- A region line that only shows a wanted level works for player 2 too; one that only hides levels waits for the second player
+  (`coop-display-script`, `coop-hide-now?`, list `*coop-hides*`). Lines that load a level or change the sound still run for player 1 only,
+  so player 2 far ahead can still reach a level that is not loaded.
+- A companion who falls faster than 100 m/s goes back to his spot (`common-post` of `bot`).
+- Not played: the swing poles and the second half of the chase in `tomb-poles`, `city-escort-kid`, `city-port-run`, `city-meet-brutter`,
+  `city-destroy-guard-vehicles`, `city-stop-bomb-bots`, a part of `atoll-sig`, and most blades, saws and traps.
 
 ## Known gaps
 
