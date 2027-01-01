@@ -4,7 +4,7 @@ The session note for Jak 2 co-op, on `jak2-coop`. Read it first when you work on
 every session. Jak 1, the release, the shared tools and the general lessons are in `HANDOFF.md` on `jak1-coop`; the
 copy of that file on this branch is old. Design, results and known gaps: `docs/splitscreen/JAK2.md`.
 
-Last updated 2026-12-31 (six fixes merged, harbor race crash among them; next: story missions step by step, final boss first).
+Last updated 2027-01-01 (all five groups of story missions and the controller crash merged, new package).
 
 ## State
 
@@ -20,7 +20,7 @@ Last updated 2026-12-31 (six fixes merged, harbor race crash among them; next: s
   mode, a whole race ridden by hand, Errol's challenge to its finish, friendly fire during missions, Windows.
 - Two crashes of test games on 2026-12-29 (09:51, 09:56) are unexplained; none in the full test after them.
 - Menus are placed in player 1's view (#231); their frame was off to the side when player 2 stood nearer to the camera.
-- The package in the tools checkout, `builds/jak2-coop.tar.gz`, is a static build of `2f55ca3da` and has everything here.
+- The package in the tools checkout, `builds/jak2-coop.tar.gz`, is a static build of `c3a3f52c0`: everything merged here.
   It was installed as the launcher does and started; a new co-op game began from its menu and both players walked. `builds/jak2-city-save/` is a save in the city, to skip the prologue.
 - The list of touching things holds two players' worth (#236, a precaution: no overflow was seen in Jak 2), and
   `all-types.gc` matches the co-op types again.
@@ -45,9 +45,22 @@ Last updated 2026-12-31 (six fixes merged, harbor race crash among them; next: s
   both players (#256), people walk around player 2 and jump shots lock on in crowds (#258). The whole list passed on the first
   five together (403 checks); the tests around #258 ran on all six.
 - Six test games crashed on 2026-12-31, all from test scripts: keep processes by handle, never by address or ppointer.
-- In work: the last three story missions, final boss first (branch `Clodmony/j2-finale`).
-- Coverage of the 64 story missions: all start with two players, 25 have a test of some part of them, none was played from start
-  to finish by two people. No test for the final boss (`nest-boss`) yet.
+- The last three story missions, the final boss and the ending were taken to the end by script with two players (#271; the
+  boss's health was lowered and other shortcuts used). Fixed: the boss's health bar shows in both views, the credits use the
+  whole screen, a player who was dead at the last hit gets the end camera. The whole list passed (415 checks). Not tested: the way
+  through the nest with its enemies, the whole credits again after the fix.
+- The first 14 story missions, `fortress-escape` to `forest-scouts`, were taken to their ends by script with two players and shortcuts
+  (#275, #281). The whole list passed (426 checks, in two parts because of a test tool bug, fixed in #281).
+- The other story missions, `city-escort-kid` to `consite-find-baron`, were taken to their ends the same way (#283, #285, #290).
+- A crash when the controller list is rebuilt (co-op turned off, a pad plugged in or out) while the game reads it is fixed (#291, C++
+  shared with Jak 1 and 3; Jak 1 has taken it over).
+- The whole list on the merged version: 441 of 446 checks. The five that failed were mistakes of three tests (`rumble` and `moves` press
+  too early in the jump, `air_aim` measures before two guards are there); corrected, they passed 8, 5 and 8 repeats. The corrections, and
+  one for the skin picture check in `moves`, go in with the branch `Clodmony/j2-gaps`.
+- In work on `Clodmony/j2-gaps`: unsteady tests, two more fortress gates (no bug), the other burning bush races (found: after a won stadium race, "no" to
+  another one could leave player 1 dead for good; fixed there). To check: does a player at a prompt block the other one's prompt?
+- Coverage of the 64 story missions: all start with two players and have a test of at least some part of them; none was played from
+  start to finish by two people.
 
 ## Owner decisions
 
@@ -62,7 +75,7 @@ Last updated 2026-12-31 (six fixes merged, harbor race crash among them; next: s
 ## Next
 
 1. The owner plays the package. Fix what that finds.
-2. The 39 story missions without a test of their own, step by step with two players, the final boss first.
+2. Review and merge `Clodmony/j2-gaps`; then the ways and fights of the missions that the scripts skipped.
 3. Starting `title-start` from the compiler while the title menu is already up ends the game, also in older versions. Not
    seen in play.
 4. Later, small: Dark Jak's lightning slows the world for both, a hint of who is player 1 and 2.
