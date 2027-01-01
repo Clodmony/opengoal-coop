@@ -929,13 +929,7 @@
             (set-height! gp-1 80)
             (set-scale! gp-1 0.9)
             (set! (-> gp-1 flags) (font-flags shadow kerning large))
-            (print-game-text
-              (lookup-text! *common-text* (text-id press-triangle-to-use) #f)
-              gp-1
-              #f
-              44
-              (bucket-id progress)
-              )
+            (coop-print-prompt (lookup-text! *common-text* (text-id press-triangle-to-use) #f) gp-1) ;; og:preserve-this coop
             )
           (when (and (cpad-pressed? (coop-pad) triangle) (send-event *target* 'change-mode 'turret self)) ;; og:preserve-this coop
             (set! (-> self rider) (process->handle *target*))

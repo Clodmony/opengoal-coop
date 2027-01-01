@@ -599,6 +599,80 @@ def test_passenger(pads):
         check(f"{car}: both are out after the driver leaves", not any("pilot" in x or x == "gone" for x in names()), names())
 
 
+def test_prompts(pads):
+    """A player at a prompt does not keep the other one from theirs: a burning bush's talk and a car, both ways round."""
+    def at_bush(player):  # 2.5 m in front of it
+        ev(f"""(let ((b (the-as process-drawable (process-by-ename "burning-bush-9"))) (c (-> (coop-player-target {player - 1}) control))
+          (v (new 'stack 'vector))) (vector-z-quaternion! v (-> b root quat)) (vector-normalize! v (meters 2.5))
+          (vector+! v v (-> b root trans)) (+! (-> v y) (meters 0.2)) (move-to-point! c v) (vector-reset! (-> c transv)) 0)""")
+        time.sleep(3)
+
+    def park_car():
+        place(1, 830, 8.4, 262)
+        time.sleep(1)
+        park("carb")
+
+    def offered():
+        """Is the prompt on the query channel, player 1's, the parked car's? It drifts: not at every place beside it"""
+        beside_car(1, -2, 0, 0)
+        time.sleep(1.5)
+        return "@#t" in ev(f"""(let ((v {PARKED}) (id (-> *gui-control* ids (gui-channel query))) (found #f))
+          (countdown (i 32) (let ((c (-> *gui-control* connections i)))
+            (if (and (nonzero? id) (= (-> c id) id) (= (handle->process (-> c handle)) v)) (set! found #t))))
+          (format #t "@~A~%" found))""")
+
+    def start():
+        go("ctysluma-start")
+        ev("""(begin (send-event *traffic-manager* 'set-alert-level 0)
+          (task-node-open! (game-task-node city-burning-bush-get-to-1-introduction)) 0)""")
+        place(1, 830, 8.4, 262)
+        place(2, 820, 8.4, 262)  # not beside the car: an empty one offers itself to the nearer player
+        time.sleep(5)  # the bush is not there from the start point
+
+    def bush():
+        m = re.search(r"@B (\S+)", ev("""(let ((p (process-by-ename "burning-bush-9")))
+          (format #t "@B ~A~%" (if p (-> p next-state name) #f)))"""))
+        return m and m[1]
+
+    def text_pixels():
+        """Near-white pixels in the first line of a talk prompt, in player 1's half and in player 2's. A car's prompt,
+        e.g. of one of the traffic beside a player, is written lower"""
+        from PIL import Image
+        time.sleep(0.3)
+        shot(f"{RUN}/prompt.png")
+        im = Image.open(f"{RUN}/prompt.png").convert("RGB")
+        w, h = im.size
+        return [sum(n for n, c in im.crop((v * w // 2 + w // 48, h * 67 // 100, v * w // 2 + w * 14 // 48, h * 75 // 100))
+                    .getcolors(1 << 20) if min(c) > 200) for v in (0, 1)]
+
+    start()
+    at_bush(2)
+    seen = text_pixels()
+    check("player 2's talk prompt is in player 2's view only", seen[0] < 1000 and seen[1] > 3000, seen)
+    park_car()
+    for _ in range(5):
+        offered()
+        press(pads[0], "triangle")
+        time.sleep(2.5)
+        p1 = state()[1][0]
+        if "pilot" in p1:
+            break
+    check("player 2 at a talk prompt: player 1 gets a car's", "pilot" in p1, p1)
+
+    start()
+    for _ in range(3):  # a car that has drifted off offers itself nowhere: then a fresh one
+        park_car()
+        if had := any(offered() for _ in range(4)):
+            break
+    at_bush(2)
+    before = bush()
+    press(pads[1], "triangle")
+    time.sleep(1.5)
+    check("player 1 at a car's prompt: player 2 gets a talk's", had and before == "idle" and bush() == "talking",
+          (had, before, bush()))
+    ev("(begin (coop-stop) 0)")
+
+
 def test_own_cars(pads):
     """Two empty cars, one player at each: both get into their own (the carc outbids the cara for the prompt)."""
     # by handle: a car that is gone reads as #f, its ppointer would name another process

@@ -2929,10 +2929,8 @@
           (set-width! s5-1 340)
           (set-height! s5-1 80)
           (set-scale! s5-1 0.9)
-          (let ((s4-1 print-game-text))
-            (format (clear *temp-string*) (lookup-text! *common-text* (text-id press-triangle-to-talk) #f))
-            (s4-1 *temp-string* s5-1 #f 44 (bucket-id progress))
-            )
+          (format (clear *temp-string*) (lookup-text! *common-text* (text-id press-triangle-to-talk) #f))
+          (coop-print-prompt *temp-string* s5-1) ;; og:preserve-this coop
           )
         (when (cpad-pressed? (coop-pad) triangle) ;; og:preserve-this coop
           (logclear! (-> (coop-player-cpad) button0-abs 0) (pad-buttons triangle)) ;; og:preserve-this coop

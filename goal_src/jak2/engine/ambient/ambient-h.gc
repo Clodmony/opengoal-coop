@@ -17,6 +17,7 @@
 (define-extern talker-displayed? (function symbol))
 (define-extern kill-current-talker (function symbol pair symbol none))
 (define-extern can-display-query? (function process string float symbol))
+(define-extern coop-print-prompt (function string font-context none)) ;; og:preserve-this coop
 
 ;; DECOMP BEGINS
 
