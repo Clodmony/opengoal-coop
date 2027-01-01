@@ -759,7 +759,9 @@ def test_air_aim(_pads):
         m = re.search(r"@M (\S+)", out)
         return m[1] if m else out[-300:]
 
-    r = found()
+    end = time.monotonic() + 20
+    while (r := found()) not in ("front", "back", "none") and time.monotonic() < end:
+        time.sleep(1)  # two guards must walk there first
     check("air aim: the guard in front, with one behind", r == "front", r)
     ev("(begin (coop-stop) 0)")
     time.sleep(0.5)
@@ -2338,7 +2340,7 @@ def skin(view, jak):
     colors = im.getcolors(1 << 20)
     green = sum(n for n, (r, g, b) in colors if g > 150 and r > 100 and g > 0.95 * r and b < 0.4 * g)
     white = sum(n for n, c in colors if min(c) > 170 and max(c) - min(c) < 40)  # trousers too, but far fewer
-    if green < 300 and white > 2000:
+    if white > 2000 and green * 5 < white:  # a yellow pickup in the grass may be in the picture (312 pixels)
         return "dark"
     return "normal" if green > 400 and white < 1500 else (green, white)
 
@@ -2451,6 +2453,7 @@ def test_moves(pads):
             pad.button("cross", True)
             time.sleep(0.25)
             pad.button("cross", False)
+            time.sleep(0.15)  # as in test_rumble: earlier in the jump the game does not take it
             press(pad, "square")
             p = until(lambda p: p[me][0] == "target-darkjak-bomb0", 1.5)
             if p[me][0] == "target-darkjak-bomb0":
