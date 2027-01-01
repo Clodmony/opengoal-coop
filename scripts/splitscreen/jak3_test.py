@@ -2077,7 +2077,7 @@ def test_borders(pads):
         """As if player 2 had come there on another way"""
         ev(f"(begin (set! *coop-ahead* #f) (want-display-level *load-state* '{level} #f) 0)")
 
-    # the street from the farms to the industrial district; the plane that shows it is at (1016, 344), its ground begins at z 385
+    # the street from slums A to industry B; the plane that shows it is at (1016, 344), its ground begins at z 385
     street = (1030, 345), (1060, 335), (1092, 345), (1095, 380), (1095, 425)
     both("ctysluma-bbush-2")
     put(1, 1000, 8, 330)
