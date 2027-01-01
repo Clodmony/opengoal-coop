@@ -4078,6 +4078,32 @@ def test_ways_one(pads):
     check("atoll-battle: player 2 goes into the arena alone, the monsters notice them", before[1] == 1 and until(lambda: juicer()[1] == 2 and juicer()[0] != "idle", 6),
           (before, juicer()))
 
+    begin("drill-eggs", "drill1-warp")
+    def lift():
+        """The height of the lift to the second turret in metres, 100 without one"""
+        got = re.search(r"@(\S+)", ev('''(let ((p (the-as process-drawable (process-by-ename "drill-elevator-25"))))
+          (if p (format #t "@~M~%" (-> p root trans y)) (format #t "@100.0~%")))'''))
+        return float(got[1])
+    put((1, -22, 33.5, 76), (2, -22, 33.5, 79))  # it comes up for them
+    up = until(lambda: lift() > 31.5, 16)
+    time.sleep(1)
+    put((1, -12, 32.3, 76))  # and takes player 1 down, where it stays as long as they stand on it
+    time.sleep(0.3)
+    put((2, -22, 8.5, 80))
+    down = up and until(lambda: lift() < 8.1, 10)
+    put((2, -12, 8.1, 77.5))  # they die on it too
+    time.sleep(0.6)
+    deaths = m.status()["deaths"]
+    kill(2, "generic")
+    time.sleep(3)
+    standing(6, 1, 2)
+    time.sleep(1)
+    now = m.status()
+    # the waiting blades and wasps have no pose yet: one who came back on the lift touched their broken spheres and lost their own place
+    check("drill-eggs: player 2 dies and comes back beside player 1 on the lift, both stand on it", down and m.ready(now) and now["deaths"] == deaths
+          and all(abs(p["pos"][0] + 12) < 4 and abs(p["pos"][2] - 76) < 4 for p in now["players"].values()),
+          (down, now["deaths"] - deaths, m.describe(now), [p["pos"] for p in now["players"].values()]))
+
 
 TESTS = {k[5:]: v for k, v in list(globals().items()) if k.startswith("test_")}
 
