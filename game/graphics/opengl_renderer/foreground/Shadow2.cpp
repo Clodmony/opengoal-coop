@@ -1,5 +1,7 @@
 #include "Shadow2.h"
 
+#include "common/log/log.h"
+
 #include "third-party/imgui/imgui.h"
 
 Shadow2::Shadow2(const std::string& name, int my_id) : BucketRenderer(name, my_id) {
@@ -79,6 +81,7 @@ void Shadow2::render(DmaFollower& dma, SharedRenderState* render_state, ScopedPr
   }
 
   reset_buffers();
+  m_drop_reason = nullptr;
 
   // shadow-vu1-constants
   ASSERT(maybe_constants.size_bytes >= sizeof(ShadowVu1Constants));
@@ -124,12 +127,11 @@ void Shadow2::render(DmaFollower& dma, SharedRenderState* render_state, ScopedPr
 
   // loop over uploads
   DmaTransfer top, bottom;
-  bool valid = true;
   bool have_color = false;
   while (dma.current_tag_offset() != render_state->next_bucket) {
     auto transfer = dma.read_and_advance();
     // Drain the bucket on failure. A partial volume would leave the stencil unbalanced.
-    if (!valid) {
+    if (m_drop_reason) {
       continue;
     }
     auto vif0 = transfer.vifcode0();
@@ -138,7 +140,7 @@ void Shadow2::render(DmaFollower& dma, SharedRenderState* render_state, ScopedPr
     if (vif1.kind == VifCode::Kind::UNPACK_V4_32) {
       if ((vif0.kind != VifCode::Kind::FLUSH && vif0.kind != VifCode::Kind::NOP) ||
           vif1.num * 16u != transfer.size_bytes) {
-        valid = false;
+        drop("bad vertex upload");
         continue;
       }
       int addr = vif1.immediate;
@@ -149,10 +151,12 @@ void Shadow2::render(DmaFollower& dma, SharedRenderState* render_state, ScopedPr
           break;
         case kBottomVertexDataAddr:
           bottom = transfer;
-          valid = top.data && top.size_bytes == bottom.size_bytes;
+          if (!top.data || top.size_bytes != bottom.size_bytes) {
+            drop("top and bottom vertex uploads differ");
+          }
           break;
         default:
-          valid = false;
+          drop("unknown vertex upload address");
       }
     } else if (vif1.kind == VifCode::Kind::UNPACK_V4_8) {
       auto up = VifCodeUnpack(vif1);
@@ -160,9 +164,14 @@ void Shadow2::render(DmaFollower& dma, SharedRenderState* render_state, ScopedPr
 
       u32 offset = 4 * vif1.num;
       if ((vif0.kind != VifCode::Kind::FLUSH && vif0.kind != VifCode::Kind::NOP) ||
-          up.use_tops_flag || !up.is_unsigned || !bottom.data || !vif1.num ||
-          offset + 16 != transfer.size_bytes || transfer.read_val<u32>(0) >= vif1.num) {
-        valid = false;
+          up.use_tops_flag || !up.is_unsigned || !vif1.num || offset + 16 != transfer.size_bytes ||
+          transfer.read_val<u32>(0) >= vif1.num) {
+        drop("bad index upload");
+        continue;
+      }
+
+      if (!bottom.data) {
+        drop("index upload without vertices");
         continue;
       }
 
@@ -170,24 +179,27 @@ void Shadow2::render(DmaFollower& dma, SharedRenderState* render_state, ScopedPr
       memcpy(&after, transfer.data + offset, 16);
       VifCode mscal(after[3]);
       if (after[0] || after[1] || after[2] || mscal.kind != VifCode::Kind::MSCALF) {
-        valid = false;
+        drop("index upload without its mscal");
         continue;
       }
 
+      bool ok = false;
       switch (mscal.immediate) {
         case 2:
-          valid = addr == kCapIndexDataAddr && add_cap_tris(transfer.data, top, false) &&
-                  add_cap_tris(transfer.data, bottom, true);
+          ok = addr == kCapIndexDataAddr && add_cap_tris(transfer.data, top, false) &&
+               add_cap_tris(transfer.data, bottom, true);
           break;
         case 4:
-          valid = addr == kWallIndexDataAddr && add_wall_quads(transfer.data, top, bottom);
+          ok = addr == kWallIndexDataAddr && add_wall_quads(transfer.data, top, bottom);
           break;
         case 6:
-          valid = addr == kCapIndexDataAddr && add_flippable_tris(transfer.data, top, false) &&
-                  add_flippable_tris(transfer.data, bottom, true);
+          ok = addr == kCapIndexDataAddr && add_flippable_tris(transfer.data, top, false) &&
+               add_flippable_tris(transfer.data, bottom, true);
           break;
-        default:
-          valid = false;
+      }
+      // the add_ functions give their own reason
+      if (!ok && !m_drop_reason) {
+        drop("unknown mscal or index upload address");
       }
     } else if (vif0.kind == VifCode::Kind::FLUSHA && vif1.kind == VifCode::Kind::DIRECT) {
       if (render_state->version == GameVersion::JakX) {
@@ -215,13 +227,42 @@ void Shadow2::render(DmaFollower& dma, SharedRenderState* render_state, ScopedPr
     }
   }
 
-  if (valid && have_color) {
+  if (!m_drop_reason && !have_color) {
+    drop("no color");
+  }
+  if (!m_drop_reason) {
     draw_buffers(render_state, prof, frame_constants);
   }
+  if (m_drop_reason) {
+    report_drop(render_state);
+  }
+}
+
+bool Shadow2::drop(const char* reason) {
+  m_drop_reason = reason;
+  return false;
+}
+
+// og:preserve-this coop: a dropped bucket only shows as missing shadows, so say so, every 300
+// frames at the most
+void Shadow2::report_drop(const SharedRenderState* render_state) {
+  m_unreported_drops++;
+  if (render_state->frame_idx < m_next_drop_report) {
+    return;
+  }
+  lg::warn(
+      "{}: no shadows for a view: {} (vertices {}/{}, front indices {}/{}, back indices {}/{}, {} "
+      "dropped since the last report)",
+      m_name, m_drop_reason, m_vertex_buffer_used, m_vertex_buffer.size(),
+      m_front_index_buffer_used, m_front_index_buffer.size(), m_back_index_buffer_used,
+      m_back_index_buffer.size(), m_unreported_drops);
+  m_unreported_drops = 0;
+  m_next_drop_report = render_state->frame_idx + 300;
 }
 
 Shadow2::ShadowVertex* Shadow2::alloc_verts(size_t n) {
   if (n > m_vertex_buffer.size() - m_vertex_buffer_used) {
+    drop("vertex buffer full");
     return nullptr;
   }
   auto* result = &m_vertex_buffer[m_vertex_buffer_used];
@@ -233,6 +274,7 @@ u32* Shadow2::alloc_inds(size_t n, bool back) {
   auto& buffer = back ? m_back_index_buffer : m_front_index_buffer;
   auto& used = back ? m_back_index_buffer_used : m_front_index_buffer_used;
   if (n > buffer.size() - used) {
+    drop(back ? "back index buffer full" : "front index buffer full");
     return nullptr;
   }
   auto* result = &buffer[used];
@@ -252,13 +294,13 @@ bool Shadow2::add_cap_tris(const u8* byte_data, const DmaTransfer& verts, bool f
     vertex_addrs[2] = *byte_data++;  // vi06
     const int bonus = *byte_data++;
     if (bonus != 1) {
-      return false;
+      return drop("cap triangle flag is not 1");
     }
 
     // due to unpackv4-8 alignment, they inserted up to 3 dummy tris at the end. let's just skip.
     if (!vertex_addrs[0] && !vertex_addrs[1] && !vertex_addrs[2]) {
       if (i + 4 < num_single_tris) {
-        return false;
+        return drop("empty triangle before the end of the list");
       }
       continue;
     }
@@ -266,9 +308,12 @@ bool Shadow2::add_cap_tris(const u8* byte_data, const DmaTransfer& verts, bool f
     // load vertices (to vf17, vf18, vf19)
     const int opengl_vertex_idx = m_vertex_buffer_used;
     auto* vertex_rt_camera = alloc_verts(3);
-    if (!vertex_rt_camera || vertex_addrs[0] >= num_verts || vertex_addrs[1] >= num_verts ||
-        vertex_addrs[2] >= num_verts) {
+    if (!vertex_rt_camera) {
       return false;
+    }
+    if (vertex_addrs[0] >= num_verts || vertex_addrs[1] >= num_verts ||
+        vertex_addrs[2] >= num_verts) {
+      return drop("triangle vertex out of range");
     }
     if (flip) {
       memcpy(vertex_rt_camera[0].pos.data(), vertex_data + 16 * vertex_addrs[0], 12);
@@ -311,7 +356,7 @@ bool Shadow2::add_flippable_tris(const u8* byte_data, const DmaTransfer& verts, 
     // due to unpackv4-8 alignment, they inserted up to 3 dummy tris at the end. let's just skip.
     if (!vertex_addrs[0] && !vertex_addrs[1] && !vertex_addrs[2]) {
       if (i + 4 < num_single_tris) {
-        return false;
+        return drop("empty triangle before the end of the list");
       }
       continue;
     }
@@ -319,9 +364,12 @@ bool Shadow2::add_flippable_tris(const u8* byte_data, const DmaTransfer& verts, 
     // load vertices (to vf17, vf18, vf19)
     const int opengl_vertex_idx = m_vertex_buffer_used;
     auto* vertex_rt_camera = alloc_verts(3);
-    if (!vertex_rt_camera || vertex_addrs[0] >= num_verts || vertex_addrs[1] >= num_verts ||
-        vertex_addrs[2] >= num_verts) {
+    if (!vertex_rt_camera) {
       return false;
+    }
+    if (vertex_addrs[0] >= num_verts || vertex_addrs[1] >= num_verts ||
+        vertex_addrs[2] >= num_verts) {
+      return drop("triangle vertex out of range");
     }
     if ((flip ^ flip_flag) == 0) {
       memcpy(vertex_rt_camera[0].pos.data(), vertex_data + 16 * vertex_addrs[0], 12);
@@ -371,15 +419,18 @@ bool Shadow2::add_wall_quads(const u8* byte_data,
     // due to unpackv4-8 alignment, they inserted up to 3 dummy tris at the end. let's just skip.
     if (!vertex_addrs[0] && !vertex_addrs[1]) {
       if (i + 4 < num_quads) {
-        return false;
+        return drop("empty quad before the end of the list");
       }
       continue;
     }
 
     const int opengl_vertex_idx = m_vertex_buffer_used;
     auto* vertex_rt_camera = alloc_verts(4);
-    if (!vertex_rt_camera || vertex_addrs[0] >= num_verts || vertex_addrs[1] >= num_verts) {
+    if (!vertex_rt_camera) {
       return false;
+    }
+    if (vertex_addrs[0] >= num_verts || vertex_addrs[1] >= num_verts) {
+      return drop("quad vertex out of range");
     }
 
     if (side_control == 0) {
@@ -426,6 +477,7 @@ void Shadow2::draw_buffers(SharedRenderState* render_state,
 
   if (m_vertex_buffer_used + 4 > m_vertex_buffer.size() ||
       m_front_index_buffer_used + 6 > m_front_index_buffer.size()) {
+    drop("no room for the screen quad");
     return;
   }
 

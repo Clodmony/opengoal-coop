@@ -71,8 +71,14 @@ class Shadow2 : public BucketRenderer {
   size_t m_front_index_buffer_used = 0;
   size_t m_back_index_buffer_used = 0;
   bool m_debug_draw_volume = false;
+  // why the current bucket is not drawn, nullptr if it is
+  const char* m_drop_reason = nullptr;
+  u64 m_next_drop_report = 0;
+  u32 m_unreported_drops = 0;
 
   void reset_buffers();
+  bool drop(const char* reason);
+  void report_drop(const SharedRenderState* render_state);
   bool add_cap_tris(const u8* byte_data, const DmaTransfer& verts, bool flip);
   bool add_wall_quads(const u8* byte_data, const DmaTransfer& top, const DmaTransfer& bottom);
   bool add_flippable_tris(const u8* byte_data, const DmaTransfer& verts, bool flip);
