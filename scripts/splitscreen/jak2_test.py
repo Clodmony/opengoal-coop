@@ -4342,6 +4342,75 @@ def test_ways_four(pads):
           and now["players"][2]["pid"] != first, (hangs, m.describe(now)))
 
 
+def test_story(_pads):
+    """The story's scenes played to their end, mission after mission: what broke there with two players."""
+    import jak2_missions as m
+
+    # the walkway at Vin's warp gate is too narrow for a place to the side
+    m.start("drill-eggs")
+    ev("""(begin (start 'play (get-continue-by-name *game-info* "vinroom-face-warp")) 0)""")
+    time.sleep(3)
+    a = standing(30, 1, 2)
+    gap = ((a[1][1][0] - a[2][1][0]) ** 2 + (a[1][1][2] - a[2][1][2]) ** 2) ** 0.5 if len(a) == 2 else -1
+    check("vinroom: player 2 comes beside player 1 on the narrow walkway, not into them", 1 < gap < 3, f"{gap:.1f} m apart")
+
+    # rocks fall in the mountain: a scene that shows the players where they stand
+    m.start("mountain-gear")
+    ev("""(begin (start 'play (get-continue-by-name *game-info* "mountain-start")) 0)""")
+    time.sleep(3)
+    standing(30, 1, 2)
+    ev("""(begin (dotimes (i 2) (target-timed-invulnerable-off (coop-player-target i) 1)) (iterate-process-tree *active-pool* (lambda ((o object))
+      (if (= (-> (the-as process o) type symbol) 'mtn-plat-buried-rocks) (send-event (the-as process o) 'trigger)) #t) *null-kernel-context*) 0)""")
+    seen, end = {1: 0, 2: 0}, time.monotonic() + 12
+    while time.monotonic() < end:
+        text = ev("""(begin (format #t "@S ~A" (if *scene-player* (-> *scene-player* 0 state name) #f)) (dotimes (i 2) (let ((p (coop-player-target i)))
+          (format #t " ~D" (if (and p (not (logtest? (-> p draw status) (draw-control-status no-draw)))) 1 0)))) (format #t "~%"))""")
+        now = re.search(r"@S (\S+) (\d) (\d)", text)
+        if now[1] == "play-anim":
+            seen = {n: seen[n] + int(now[n + 1]) for n in (1, 2)}
+        elif seen[1]:
+            break
+        time.sleep(0.1)
+    free = standing(10, 1, 2)
+    check("mountain: a scene with the players in the picture shows both, then both are free", seen[1] > 5 and seen[2] > 5
+          and [p[0] for p in free.values()] == ["target-stance"] * 2, (seen, [p[0] for p in free.values()]))
+
+    # the avalanche plays as long as player 1 is on its slope, and a scene waits for its end: it never began, and both were held for good
+    m.start("mountain-gear")
+    ev("""(begin (task-node-close! (game-task-node mountain-gear-find)) (start 'play (get-continue-by-name *game-info* "mountain-aval")) 0)""")
+    time.sleep(3)
+    standing(30, 1, 2)
+    m.protect()
+    place(1, -908, 48.5, 168)
+    place(2, -862, 134.8, 272)
+    time.sleep(1.5)
+    place(2, -850, 137.3, 258)  # the place of the gear
+    began = False
+    end = time.monotonic() + 8
+    while not began and time.monotonic() < end:
+        began = "@play-anim" in ev('(format #t "@~A~%" (if *scene-player* (-> *scene-player* 0 state name) #f))')
+        time.sleep(0.2)
+    now, _ = m.watch(12)
+    check("mountain: player 2 starts the scene at the gear while player 1 is in the avalanche", began and m.ready(now), (began, m.describe(now)))
+
+    # both come to the hideout and Torn begins to talk. Afterwards player 2's camera, moved to player 1's when they appeared, flew through the walls
+    m.start("ruins-enemy")
+    ev("""(begin (task-node-open! (game-task-node ruins-enemy-introduction)) (start 'play (get-continue-by-name *game-info* "hideout-start")) 0)""")
+    began, far, end = False, 0.0, time.monotonic() + 25
+    while time.monotonic() < end:
+        scene = re.search(r"@(\S+)", ev('(format #t "@~A~%" (if *scene-player* (-> *scene-player* 0 state name) #f))'))[1]
+        if scene == "play-anim" and not began:
+            began = True
+            time.sleep(1)
+            m.skip_scene()
+            end = time.monotonic() + 4
+        p = state() if began and scene == "#f" else {}
+        if 2 in p:
+            _, (x, _, z, cx, cz) = p[2]
+            far = max(far, ((x - cx) ** 2 + (z - cz) ** 2) ** 0.5)
+    check("hideout: player 2's camera stays near them after the scene", began and 0 < far < 15, (began, f"{far:.0f} m"))
+
+
 TESTS = {k[5:]: v for k, v in list(globals().items()) if k.startswith("test_")}
 
 

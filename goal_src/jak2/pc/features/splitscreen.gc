@@ -399,12 +399,13 @@
   ((player    handle)
    (scene?    symbol)
    (moved?    symbol) ;; player 1 was somewhere else after the scene: player 2 follows
+   (placed?   symbol) ;; the scene has put player 1 down at a place of its own, maybe near by, and has loaded its levels
    (start-pos vector :inline) ;; player 1's before the scene
    (solo      int32)  ;; the player in a section for one, or -1
    )
   )
 
-(define *coop-hold* (new 'static 'coop-hold-info :scene? #f :moved? #f :solo -1))
+(define *coop-hold* (new 'static 'coop-hold-info :scene? #f :moved? #f :placed? #f :solo -1))
 
 (defun coop-race-bike-state ((tgt target))
   "The state of the race's bike this player rides, #f without one. Its race manager has made it."
@@ -778,10 +779,15 @@
         (return #f)
         )
       )
-    ;; a step to the side, if the way is free and there is ground
+    ;; a step to the side, on a narrow bridge behind or in front, if the way is free and there is ground
     (set! (-> side y) 0.0)
     (vector-normalize! side (meters 1.5))
-    (dotimes (i 2)
+    (dotimes (i 4)
+      (if (= i 2)
+          (let ((x (-> side x)))
+            (set-vector! side (-> side z) 0.0 (- x) 1.0)
+            )
+          )
       (vector+! (-> query start-pos) result (new 'static 'vector :y (meters 1)))
       (set! (-> query move-dist quad) (-> side quad))
       (if (and (not (coop-probe query (meters 0.4)))
@@ -1035,6 +1041,13 @@
     )
   )
 
+(defun coop-scene-shows-players? ()
+  "Does the scene that plays show player 1 as they stand, instead of an actor of its own?"
+  (let ((scene (if *scene-player* (-> *scene-player* 0 scene) (the-as scene #f))))
+    (the-as symbol (and scene (nonzero? scene) (-> scene draw-target)))
+    )
+  )
+
 (defun coop-hold-update ()
   "Once per frame: a scene, which grabs only player 1, and a failed mission, which grabs or kills only the
    player it counts on, hold the partner too and give them back when they are over. The partner of a player in a section
@@ -1052,19 +1065,23 @@
        (set! (-> hold scene?) #f)
        (set! (-> hold moved?)
              (the-as symbol (and p2
-                                 (< (meters 10) (vector-vector-distance (-> hold start-pos) (-> p1 control trans)))
+                                 (or (-> hold placed?)
+                                     (< (meters 10) (vector-vector-distance (-> hold start-pos) (-> p1 control trans)))
+                                     )
                                  (< (meters 10) (vector-vector-distance (-> p2 control trans) (-> p1 control trans)))
                                  )
                      )
              )
-       ;; og:preserve-this coop: a door may have closed during the scene, between player 2 and their camera
-       (when p2
-         (let ((prev (coop-switch-context 1)))
-           (send-event *camera* 'teleport)
-           (coop-switch-context prev)
-           )
-         )
        )
+      )
+    (set! (-> hold placed?) (the-as symbol (and (-> hold scene?) (or (-> hold placed?) (and p1 (focus-test? p1 teleporting))))))
+    ;; og:preserve-this coop: a door may close during the scene, between player 2 and their camera. The jump is made while nobody sees it:
+    ;; when the scene is over, the next camera to take over would take it for speed and fly on through the walls
+    (when (and (-> hold scene?) p2)
+      (let ((prev (coop-switch-context 1)))
+        (send-event *camera* 'teleport)
+        (coop-switch-context prev)
+        )
       )
     (set! (-> hold solo) (coop-solo-player))
     (if (and free? (not (-> hold scene?)))
@@ -1093,7 +1110,8 @@
                (send-event partner 'change-mode 'grab #t)
                )
            (if (or (-> hold scene?) solo?)
-               (send-event partner 'draw #f)
+               ;; some short scenes of the mountain show the players where they stand
+               (send-event partner 'draw (and (not solo?) (coop-scene-shows-players?)))
                )
            (if solo?
                (coop-carry-partner partner (coop-player-target (-> hold solo)))
@@ -1876,6 +1894,7 @@
     (set! (-> *coop-hold* player) (the-as handle #f))
     (set! (-> *coop-hold* scene?) #f)
     (set! (-> *coop-hold* moved?) #f)
+    (set! (-> *coop-hold* placed?) #f)
     (set! (-> *coop-hold* solo) -1)
     (coop-spawn-player 1 (-> *target* control trans))
     ;; og:preserve-this coop: a stop and start in one tick leave the old loop asleep until the next tick.

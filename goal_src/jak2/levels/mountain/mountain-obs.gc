@@ -2044,6 +2044,8 @@
     (cond
       ((not *target*)
        )
+      ((and (coop-active?) *scene-player*) ;; og:preserve-this coop: see fall
+       )
       ((string= (-> *game-info* current-continue name) "mountain-aval")
        (go-virtual fall)
        )
@@ -2137,6 +2139,13 @@
       (set! (-> v1-10 params mask) (the-as uint 17))
       (-> v1-10 id)
       )
+    )
+  ;; og:preserve-this coop: a scene waits for the end of all streamed animations, and this one goes on for as long as a player is
+  ;; on the slope. The partner at the top starts one: both would be held for good
+  :trans (behavior ()
+    (if (and (coop-active?) *scene-player*)
+        (go-virtual idle)
+        )
     )
   :code (behavior ()
     (let ((gp-0 2)
