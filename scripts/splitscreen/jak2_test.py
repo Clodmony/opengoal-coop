@@ -4009,6 +4009,47 @@ def test_fifth_missions(pads):
     check("under-sig: the lift out of the underport is there for players at its bottom", lift, (lift, m.status()["players"]))
 
 
+def test_ways_one(pads):
+    """The ways and fights of the first two groups of missions that their scripts had skipped: what broke there with two players."""
+    import jak2_missions as m
+
+    def until(what, limit):
+        end = time.monotonic() + limit
+        while not (got := what()) and time.monotonic() < end:
+            time.sleep(0.2)
+        return got
+
+    def put(*places):
+        """(player, x, y, z), ...: in the same frame"""
+        ev("(begin " + "".join(f"""(move-to-point! (-> (coop-player-target {n - 1}) control)
+          (new 'static 'vector :x (meters {x}) :y (meters {y}) :z (meters {z}) :w 1.0))""" for n, x, y, z in places) + " 0)")
+
+    def begin(task, point):
+        m.start(task)
+        ev(f"""(begin (start 'play (get-continue-by-name *game-info* "{point}")) 0)""")
+        time.sleep(3)
+        standing(30, 1, 2)
+        m.protect()
+
+    begin("atoll-water", "atoll-start")
+    # player 1 is 110 m ahead on the upper way and falls into the sea; player 2 is nearer to the gun buoy's place,
+    # and the one it noticed last
+    put((1, 590, 37, -1200), (2, 592, 37, -1138))
+    time.sleep(0.5)
+    put((1, 546, 32, -1221))
+    time.sleep(0.5)
+    m.kill_enemies(radius=40)
+    m.kill_enemies(radius=40, player=2)
+    time.sleep(0.5)
+    ev("(begin (dotimes (i 2) (target-timed-invulnerable-off (coop-player-target i) 1)) 0)")  # its shots count
+    before = {i: p["pid"] for i, p in m.status()["players"].items()}
+    ev('''(let ((b (the-as gun-buoy (process-by-ename "gun-buoy-1")))) (if b (set! (-> b focus handle) (process->handle (coop-player-target 1)))) 0)''')
+    put((1, 530, 16, -1235))
+    shot_down = lambda: [i for i, p in m.status()["players"].items() if "death" in p["state"] or p["pid"] != before[i]]  # noqa: E731
+    died = until(shot_down, 12)
+    check("atoll: the gun buoy shoots the player who fell into the sea, not the one on the way", died == [1], (died, m.describe(m.status())))
+
+
 TESTS = {k[5:]: v for k, v in list(globals().items()) if k.startswith("test_")}
 
 
