@@ -4282,6 +4282,28 @@ def test_ways_four(pads):
           and "pilot" in p[2]["state"] and p[2]["pid"] == before[2]["pid"] and 0 <= gap < 40 and not now["fail"],
           (aboard, before[2]["state"], m.describe(now), f"{gap:.0f} m apart", now["fail"]))
 
+    # player 2 hangs on a swing pole when a line of player 1's drops the pole's level: the game crashed
+    m.start("tomb-poles")
+    ev("""(begin (start 'play (get-continue-by-name *game-info* "tomb-poles-start")) 0)""")
+    time.sleep(3)
+    standing(30, 1, 2)
+    m.protect()
+    on_pole = lambda: "pole-cycle" in m.status()["players"][2]["state"]  # noqa: E731
+    for dx, dz in ((1, 0), (-1, 0), (0, 1), (0, -1)):  # beside swingpole-85, as at the top of a jump
+        put((2, 380.6 - dx * 1.6, -41.2, 1231.0 - dz * 1.6))
+        ev(f"""(let ((c (-> (coop-player-target 1) control))) (set-vector! (-> c transv) (meters {dx * 4}) 0.0 (meters {dz * 4}) 1.0) 0)""")
+        if hangs := any(on_pole() or time.sleep(0.1) for _ in range(8)):
+            break
+    first = m.status()["players"][2]["pid"]
+    ev("(begin (script-eval '(want-load 'tomba)) 0)")
+    time.sleep(2)
+    now = m.status() if "@UP" in ev('(format #t "@UP~%")', 5) else None  # not even an answer: the game is gone
+    if now:
+        standing(10, 1, 2)
+        now = m.status()
+    check("tomb-poles: player 2 hangs on a pole whose level goes, they fall and come back beside player 1", hangs and now and m.ready(now)
+          and now["players"][2]["pid"] != first, (hangs, now and m.describe(now)))
+
 
 TESTS = {k[5:]: v for k, v in list(globals().items()) if k.startswith("test_")}
 
