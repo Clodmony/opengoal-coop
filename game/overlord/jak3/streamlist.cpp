@@ -305,6 +305,10 @@ joined_r0x0000ff80:
       iter = iter->next;
     }
     cmd = FindThisVagStream(iter->name, iter->id);
+    // og:preserve-this coop. Leave a missing command queued, but check the next request too.
+    if (!cmd) {
+      iter = iter->next;
+    }
   } while (cmd == (ISO_VAGCommand*)0x0);
   if (cmd->flags.running == 0)
     goto code_r0x0000ffc4;
@@ -315,6 +319,9 @@ code_r0x0000ffc4:
     IsoPlayVagStream(cmd);
   LAB_00010004:
     RemoveVagStreamFromList(iter, list);
+  } else {
+    // og:preserve-this coop. Skip commands still loading or held by nostart.
+    iter = iter->next;
   }
   goto joined_r0x0000ff80;
 }
