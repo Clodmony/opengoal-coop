@@ -29,6 +29,7 @@ class InputManager {
   enum class EEInputEventType {
     IGNORE_BACKGROUND_CONTROLLER_EVENTS,
     UPDATE_RUMBLE,
+    SET_CONTROLLER_FOR_PORT,  // og:preserve-this coop
     SET_CONTROLLER_LED,
     UPDATE_MOUSE_OPTIONS,
     SET_AUTO_HIDE_MOUSE,
@@ -43,7 +44,7 @@ class InputManager {
   struct EEInputEvent {
     EEInputEventType type;
     std::variant<bool, int> param1 = {};
-    std::variant<bool, u8, u16, dualsense_effects::TriggerEffectOption> param2 = {};
+    std::variant<bool, int, u8, u16, dualsense_effects::TriggerEffectOption> param2 = {};
     std::variant<bool, u8, u16> param3 = {};
     std::variant<u8, u32> param4 = {};
     std::variant<u8, u32> param5 = {};
@@ -111,7 +112,10 @@ class InputManager {
   // the InputManager, so it shouldn't hurt (they don't need to be enqueued)
   // Also these are generally waiting for a response and...OpenGOAL does not have an async/await
   // pattern!
-  int get_num_controllers() const { return m_available_controllers.size(); }
+  int get_num_controllers() const {
+    const std::lock_guard<std::mutex> lock(m_coop_mtx);  // og:preserve-this coop
+    return m_available_controllers.size();
+  }
   std::string get_controller_name(const int controller_id);
   std::string get_current_bind(const int port,
                                const InputDeviceType device_type,
@@ -203,10 +207,14 @@ class InputManager {
 
   /// Local co-op state. m_coop_slots and m_coop_controllers are guarded by m_coop_mtx because
   /// the EE thread changes assignments while the graphics thread reads SDL events.
+  /// With co-op on or off, m_coop_mtx also guards the entries of m_available_controllers,
+  /// m_controller_port_mapping, m_data, and m_settings' controller_port_mapping and
+  /// controller_binds. Only the graphics thread adds or removes entries, holding the lock; it reads
+  /// without the lock, every other thread locks to read. The lock is not recursive.
   std::atomic<bool> m_coop_enabled = false;
   std::atomic<bool> m_coop_mapping_dirty = false;
   std::atomic<bool> m_coop_restore_legacy = false;
-  std::mutex m_coop_mtx;
+  mutable std::mutex m_coop_mtx;
   coop::SlotAssigner m_coop_slots;
   /// Connected controllers, in the same order as m_available_controllers.
   std::vector<coop::ConnectedController> m_coop_controllers;
@@ -228,6 +236,7 @@ class InputManager {
 
   void refresh_device_list();
   void clear_inputs();
+  void apply_controller_for_port(const int controller_id, const int port);
 
   void ignore_background_controller_events(const bool ignore);
   void set_controller_led(const int port, const u8 red, const u8 green, const u8 blue);

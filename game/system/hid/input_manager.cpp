@@ -84,9 +84,10 @@ void InputManager::refresh_device_list() {
   prof().instant_event("ROOT");
   {
     auto p = scoped_prof("input_manager::refresh_device_list");
-    // Local co-op: the game thread reads the controller list and the port mapping in the pc-coop-*
-    // calls (join screen names, player 1's pad, auto-assign) under m_coop_mtx, while this rebuild
-    // runs on the graphics thread (hotplug, co-op turned off). Hold the lock for the whole rebuild.
+    // Local co-op: the game thread reads the controller list and the port mapping (rumble check of
+    // every pad read, menus, pc-coop-* calls) under m_coop_mtx, while this rebuild runs on the
+    // graphics thread (hotplug, co-op turned off). Hold the lock for the whole rebuild: the game
+    // thread must not see a half-built list, and it waits for this thread's frame anyway.
     const std::lock_guard<std::mutex> coop_lock(m_coop_mtx);
     m_available_controllers.clear();
     m_controller_port_mapping.clear();
@@ -344,6 +345,9 @@ void InputManager::process_ee_events() {
         set_controller_led(std::get<int>(evt.param1), std::get<u8>(evt.param2),
                            std::get<u8>(evt.param3), std::get<u8>(evt.param4));
         break;
+      case EEInputEventType::SET_CONTROLLER_FOR_PORT:  // og:preserve-this coop
+        apply_controller_for_port(std::get<int>(evt.param1), std::get<int>(evt.param2));
+        break;
       case EEInputEventType::UPDATE_MOUSE_OPTIONS:
         update_mouse_options(std::get<bool>(evt.param1), std::get<bool>(evt.param2),
                              std::get<bool>(evt.param3));
@@ -410,6 +414,7 @@ void InputManager::register_command(const CommandBinding::Source source,
 }
 
 std::optional<std::shared_ptr<PadData>> InputManager::get_current_data(const int port) const {
+  const std::lock_guard<std::mutex> lock(m_coop_mtx);  // og:preserve-this coop
   if (m_data.find(port) == m_data.end()) {
     return {};
   }
@@ -417,6 +422,7 @@ std::optional<std::shared_ptr<PadData>> InputManager::get_current_data(const int
 }
 
 std::string InputManager::get_controller_name(const int controller_id) {
+  const std::lock_guard<std::mutex> lock(m_coop_mtx);  // og:preserve-this coop
   if ((size_t)controller_id >= m_available_controllers.size()) {
     return "";
   }
@@ -428,6 +434,7 @@ std::string InputManager::get_current_bind(const int port,
                                            const bool buttons,
                                            const int input_idx,
                                            const bool analog_for_minimum) {
+  const std::lock_guard<std::mutex> lock(m_coop_mtx);  // og:preserve-this coop
   std::vector<InputBindingInfo> binding_info;
   switch (device_type) {
     case InputDeviceType::CONTROLLER:
@@ -462,18 +469,26 @@ std::string InputManager::get_current_bind(const int port,
 }
 
 int InputManager::get_controller_index(const int port) {
+  const std::lock_guard<std::mutex> lock(m_coop_mtx);  // og:preserve-this coop
   if (m_controller_port_mapping.find(port) == m_controller_port_mapping.end()) {
     return 0;
   }
   return m_controller_port_mapping.at(port);
 }
 
+// og:preserve-this coop: only the graphics thread changes the port mapping, see m_coop_mtx
 void InputManager::set_controller_for_port(const int controller_id, const int port) {
+  const std::lock_guard<std::mutex> lock(m_event_queue_mtx);
+  ee_event_queue.push({EEInputEventType::SET_CONTROLLER_FOR_PORT, controller_id, port, {}, {}});
+}
+
+void InputManager::apply_controller_for_port(const int controller_id, const int port) {
   if (m_coop_enabled) {
     // co-op owns the port mapping while enabled, don't touch the saved single-player mapping
     coop_assign_controller(port, controller_id);
     return;
   }
+  const std::lock_guard<std::mutex> lock(m_coop_mtx);  // og:preserve-this coop
   if (controller_id < (int)m_available_controllers.size()) {
     // Reset inputs as this device won't be able to be read from again!
     clear_inputs();
@@ -489,6 +504,7 @@ void InputManager::set_controller_for_port(const int controller_id, const int po
 }
 
 bool InputManager::controller_has_led(const int port) {
+  const std::lock_guard<std::mutex> lock(m_coop_mtx);  // og:preserve-this coop
   if (m_controller_port_mapping.find(port) == m_controller_port_mapping.end()) {
     return false;
   }
@@ -500,6 +516,7 @@ bool InputManager::controller_has_led(const int port) {
 }
 
 bool InputManager::controller_has_rumble(const int port) {
+  const std::lock_guard<std::mutex> lock(m_coop_mtx);  // og:preserve-this coop
   if (m_controller_port_mapping.find(port) == m_controller_port_mapping.end()) {
     return false;
   }
@@ -511,6 +528,7 @@ bool InputManager::controller_has_rumble(const int port) {
 }
 
 bool InputManager::controller_has_pressure_sensitivity_support(const int port) {
+  const std::lock_guard<std::mutex> lock(m_coop_mtx);  // og:preserve-this coop
   if (m_controller_port_mapping.find(port) == m_controller_port_mapping.end()) {
     return false;
   }
@@ -522,6 +540,7 @@ bool InputManager::controller_has_pressure_sensitivity_support(const int port) {
 }
 
 bool InputManager::controller_has_trigger_effect_support(const int port) {
+  const std::lock_guard<std::mutex> lock(m_coop_mtx);  // og:preserve-this coop
   if (m_controller_port_mapping.find(port) == m_controller_port_mapping.end()) {
     return false;
   }
@@ -536,8 +555,12 @@ int InputManager::controller_send_rumble(int port, u8 low_intensity, u8 high_int
   if (m_controller_port_mapping.find(port) == m_controller_port_mapping.end()) {
     return 0;
   }
-  return m_available_controllers.at(m_controller_port_mapping.at(port))
-      ->send_rumble(low_intensity, high_intensity);
+  // og:preserve-this coop: the list can be rebuilt between the game's check and this event
+  const auto id = m_controller_port_mapping.at(port);
+  if (id >= (int)m_available_controllers.size()) {
+    return 0;
+  }
+  return m_available_controllers.at(id)->send_rumble(low_intensity, high_intensity);
 }
 
 void InputManager::controller_send_trigger_rumble(const int port,
@@ -547,8 +570,12 @@ void InputManager::controller_send_trigger_rumble(const int port,
   if (m_controller_port_mapping.find(port) == m_controller_port_mapping.end()) {
     return;
   }
-  m_available_controllers.at(m_controller_port_mapping.at(port))
-      ->send_trigger_rumble(left_rumble, right_rumble, duration_ms);
+  // og:preserve-this coop: as in controller_send_rumble
+  const auto id = m_controller_port_mapping.at(port);
+  if (id >= (int)m_available_controllers.size()) {
+    return;
+  }
+  m_available_controllers.at(id)->send_trigger_rumble(left_rumble, right_rumble, duration_ms);
 }
 
 void InputManager::controller_clear_trigger_effect(const int port,
@@ -647,6 +674,7 @@ void InputManager::enable_keyboard(const bool enabled) {
   m_settings->keyboard_enabled = enabled;
   if (!m_settings->keyboard_enabled) {
     // Reset inputs as this device won't be able to be read from again!
+    const std::lock_guard<std::mutex> lock(m_coop_mtx);  // og:preserve-this coop
     clear_inputs();
   }
 }
@@ -676,6 +704,7 @@ void InputManager::set_wait_for_bind(const InputDeviceType device_type,
                                      const bool for_analog,
                                      const bool for_minimum_analog,
                                      const int input_idx) {
+  const std::lock_guard<std::mutex> lock(m_coop_mtx);  // og:preserve-this coop
   m_waiting_for_bind = InputBindAssignmentMeta();
   m_waiting_for_bind->device_type = device_type;
   m_waiting_for_bind->pad_idx = input_idx;
@@ -722,6 +751,7 @@ void InputManager::set_camera_sens(const float xsens, const float ysens) {
 
 void InputManager::reset_input_bindings_to_defaults(const int port,
                                                     const InputDeviceType device_type) {
+  const std::lock_guard<std::mutex> lock(m_coop_mtx);  // og:preserve-this coop
   switch (device_type) {
     case InputDeviceType::CONTROLLER:
       if (m_controller_port_mapping.find(port) != m_controller_port_mapping.end() &&
@@ -878,8 +908,7 @@ void InputManager::coop_cancel_join() {
 }
 
 /// SDL instance id of the controller that currently feeds port 0 (player 1), -1 if none.
-/// Like get_controller_index, this reads the port mapping from the EE thread; it only changes on
-/// hotplug or when the co-op mapping is applied.
+/// Caller holds m_coop_mtx.
 int InputManager::coop_port0_controller_instance_id() const {
   const auto it = m_controller_port_mapping.find(0);
   if (it == m_controller_port_mapping.end() || it->second < 0 ||
