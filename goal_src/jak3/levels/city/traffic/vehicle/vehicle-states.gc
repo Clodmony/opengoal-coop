@@ -149,7 +149,10 @@
         )
     ;; og:preserve-this coop: without a driver the passenger gets out too. The cars whose riders die with them keep both.
     (let ((passenger (coop-passenger self)))
-      (if (and passenger (or (not (logtest? (-> self info flags) 9216)) (= (-> self next-state name) 'waiting)))
+      (if (and passenger
+               (not (focus-test? passenger dead)) ;; a failed mission just killed them: getting out would cancel the death and the restart
+               (or (not (logtest? (-> self info flags) 9216)) (= (-> self next-state name) 'waiting))
+               )
           (send-event passenger 'end-mode 'pilot)
           )
       )

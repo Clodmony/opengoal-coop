@@ -341,7 +341,9 @@
         (dotimes (s4-4 (-> s5-2 length))
           (when (nonzero? s4-4)
             (let ((s3-1 (-> s5-2 s4-4)))
-              (if (and (-> s3-1 manager) (or (and (logtest? (-> s3-1 flags) (game-task-node-flag closed))
+              (if (and (-> s3-1 manager)
+                       (not (and (or (= arg0 'event) (= arg0 'level)) (coop-restart-coming?))) ;; og:preserve-this coop
+                       (or (and (logtest? (-> s3-1 flags) (game-task-node-flag closed))
                                                   (not (task-node-closed? (-> s3-1 manager final-node)))
                                                   )
                                              (game-task-node-info-method-12 s3-1)

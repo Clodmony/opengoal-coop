@@ -106,6 +106,8 @@ A car player 1 took before player 2 joined counts as taken (`coop-taken`), so on
 Death: a passenger comes back into the seat. When the driver dies, both stand beside each other. When a car explodes or sinks with both, both
 come back at the last dry ground, not at the checkpoint. Player 2 joins into the free seat of a car player 1 drives, or stands beside it.
 In the desert the players may be 400 m apart while one of them drives, else 150 m. Player 2's car stops when they are brought back.
+A car does not put out a passenger who is dead: a failed mission kills them in the same frame as the driver dies, and getting out would
+cancel that death and the restart with it.
 
 Tests: `cars`, `cars_city`, `cars_off`, `cars_join`, `cars_distance`, `cars_touch`, `garage`, `car_deaths`, `wrecks`, `turrets`.
 
@@ -178,13 +180,31 @@ Test: `use`.
 - **Darkening** while turning dark or charging is drawn per view (`coop-darkjak-fade`), not with the background colour both share.
 - Test: `looks`, all mixes of normal, dark and light, each Jak seen from both views.
 
+## Missions for two
+
+- **Who a mission counts on** (`coop-mission-player`): the player in a section for one, else player 1, or player 2 while player 1 is
+  dead alone. The task manager and the failure (`resetter`) run with that player's globals.
+- **Death.** One dead: the mission goes on, its timer and distance display live on (they hang on the task manager in co-op). Both dead,
+  or a failure for another reason: it starts again once, with both. The pilot of the ship above the factory (`h-warf`) never dies alone.
+- **Failure and scenes** (`coop-hold-update`, every frame in `coop-leash-loop`): the partner is held and given back afterwards. If a scene
+  has moved player 1 by more than 10 m, player 2 follows. `coop-left-held?` stays for the train.
+- **Pads** (`coop-cpad-take?`): "Try again?", giving up and skipping a scene take either pad and clear only the one that pressed.
+  Subtitles in a scene (Square) and the debug speed keys still read pad 1.
+- **Sections for one** (`coop-in-solo?`): mech, tube, Daxter, glider, sled, torpedo, a leaper that may not be left, the ride on a bomb robot.
+  The partner is hidden at the player's side, without collision, and beside them at the end. Dying there starts both again.
+- **Regions** run in the context of the player who counts (`coop-region-player`).
+- Tests: `mission_rules`, `scene_skip`, `one_player`, `mission_goals`, `mission_pickups`; every mission with the starter, see Testing.
+- **No early start.** A change of levels or settings starts the managers of open missions. While the restart after a failure is on its way
+  it does not (`coop-restart-coming?`): the held partner keeps the game running, and the mission would fail a second time.
+- **Minigames.** A restarted mission begins its game before its player has arrived; only who has been there can leave it (`there?`).
+
 ## Left out so far
 
-- Tube, mech and indax sections restart as for one player.
-- When player 1 dies alone in a mission, displays and timers tied to their old target do not move to the new one.
+- Mech, tube and leaper sections follow the rule for one player, but only Daxter, the glider and the bomb robot were tried.
 - Sounds are heard from player 1. Scripted, sniper and minigame cameras have no owner.
 - Marauders' cars and the catapult have not been looked at. There is one channel for prompts: two at once take turns.
-- Retry after a failed mission, skipping scenes, races and minigames read pad 0.
+- The leaper race is for one. Not tried: a whole race of three laps, a boss fought to the end, the arcade machine in Spargus, the hoverboard challenge.
+- No mission was played from start to end with two.
 
 ## Carries over from Jak 2
 
@@ -223,3 +243,11 @@ pads inside the hidden game, a HOME of its own in `build/jak3-test/<instance>/`.
 checks the proof of concept, `solo` first after a boot; `long` plays five minutes, `measure` prints the numbers. `same_picture` draws both
 views from one camera and compares them. It photographs the hidden display (`screen`): the game's own picture is drawn into new buffers
 and lacks the effects that mix in the last frame. Plug in both pads or none: a single pad goes to player 2.
+
+### Testing a mission
+
+`scripts/splitscreen/jak3_missions.py list | start <task> | check <task> | sweep [task ...] [--solo]`, on top of `jak3_test.py` (`serve` and
+`boot` first). It starts a mission as the debug menu does, kills one player, the other, both, closes the mission and looks for floods in the
+log. Where nobody can be killed (turret, cockpit) the task manager is told to fail. The table with the drawing buffer's peak goes into
+`build/jak3-test/<n>/missions.md` (`missions-solo.md`) after every mission; after a crash the game starts again by itself.
+Run `--solo` in a freshly booted game.

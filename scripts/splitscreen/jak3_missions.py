@@ -7,7 +7,7 @@
   jak3_missions.py check <task>       start it and try deaths and the end of it; exit code 1 on a failure
   jak3_missions.py sweep [task ...]   check several (none: all main story missions) into build/jak3-test/<instance>/missions.md
 
---solo: co-op is never started; player 1 dies once, one clean restart, close (sweep: into missions-solo.md). Use it in a
+--solo: co-op is never started; player 1 dies once, one clean restart, close (sweep: into missions-solo.md). It comes last. Use it in a
 freshly booted game, so that co-op was never on.
 
 The checks are those of jak2_missions.py; here is what differs in Jak 3. In a section for one player the partner is held: there
@@ -63,7 +63,8 @@ def solo():
 def ready(s):
     """All players in play; the partner of a player in a section for one is held"""
     states = [p["state"] for p in s["players"].values()]
-    alone = any(re.search(r"^target-(mech|indax|flut|pilot|tube|grab-ride)", p) for p in states)
+    alone = any(re.search(r"^target-(mech|indax|flut|pilot|tube|grab-ride|turret)", p) for p in states)
+    alone = alone or any(p.endswith("-grab") for p in states) and solo() > 0  # on the shooting course only the game knows
     return (len(s["players"]) == m.PLAYERS and s["views"] == m.PLAYERS and not s["movie"] and not s["fail"]
             and any(not p.endswith("-grab") for p in states)
             and all(re.search(r"-stance(-ambient|-fire)?$|^target-(tube|pilot-daxter-perch|grab-ride)$" + (r"|-grab$" if alone else ""), p) for p in states))
@@ -115,7 +116,13 @@ def settle():
     return watch(40, 3, m_pads)[1]["settled"]
 
 
+# who is out stays out until the run ends: the partner's death needs a new one
+RACES = "desert-course-race", "desert-artifact-race-1", "desert-artifact-race-2"
+
+
 def lone_death(n, task):
+    if n == 2 and task in RACES:
+        start(task)
     one = solo() or (1 if task == "factory-sky-battle" else 0)  # the passenger falls when the pilot of this ship dies
     if one == n:
         return restart(task, m_pads, [n])
@@ -126,6 +133,8 @@ def lone_death(n, task):
 
 
 def both_die(task, pads):
+    if m.PLAYERS == 2 and task in RACES:
+        start(task)
     one = (solo() or (1 if task == "factory-sky-battle" else 0)) if m.PLAYERS == 2 else 0
     return restart(task, pads, [one] if one else [1, 2][:m.PLAYERS])
 
@@ -148,11 +157,13 @@ def restart(task, pads, victims):
           (let ((p (the-as task-manager (-> c param1)))) (set! c (the-as connection (-> c next0)))
             (if (string= "{node}" (-> p node-info name)) (send-event p 'fail)))) 0)""")
         after, seen = watch(40, 8, pads)
-    restarts = len([p for p in seen["pids"][1] if p != before["players"][1]["pid"]])
+    # who dies first may come back beside the partner before the other one dies: only what follows the first fail screen counts
+    first = min(seen["fails"], default=0)
+    restarts = len([p for p in seen["pids"][1] if p != before["players"][1]["pid"] and p > first])
     both = len(after["players"]) == 2
     gap = t.dist({1: (0, after["players"][1]["pos"])}, {1: (0, after["players"][2]["pos"])}, 1) if both else 0
     problems = []
-    if restarts != 1 or len(seen["fails"]) > 1:
+    if restarts != 1 or len(seen["fails"]) > max(1, len(running(before, task))):  # each manager of the mission answers a death
         problems.append(f"{restarts} restarts, {len(seen['fails'])} fail screens")
     if not seen["settled"]:
         problems.append(f"not all back in play: {describe(after)}")
@@ -164,15 +175,29 @@ def restart(task, pads, victims):
     return not problems, text + how
 
 
+def leave_guns():
+    """The game takes a player out of a gun before the mission closes: the gun's level holds the code the player runs, without it
+    the game crashes. Some guns do not let go, their level stays."""
+    end = time.monotonic() + 4
+    while time.monotonic() < end and any("target-turret" in p["state"] for p in m.status()["players"].values()):
+        t.ev("""(begin (dotimes (i 2) (let ((p (if (or (zero? i) (coop-active?)) (coop-player-target i) (the-as target #f))))
+          (if p (send-event p 'end-mode 'turret)))) 0)""")
+        time.sleep(0.5)
+
+
 def close(task, pads):
     node = m.TASKS[task]["nodes"][-1][0]  # closes the ones before it too
+    leave_guns()
     m.protect()
     t.ev(f"(begin (task-node-close! (game-task-node {node}) 'event) 0)")
+    if task == "factory-sky-battle":  # its last scene puts the players onto the factory: the ship goes, and below it is nothing
+        t.ev("""(begin (start 'play (get-continue-by-name *game-info* "factoryc-start-lfacrm2")) 0)""")
     after, seen = watch(40, 5, pads)
     problems = []
     if "@C #t" not in t.ev(f'(format #t "@C ~A~%" (task-node-closed? (game-task-node {node})))'):
         problems.append(f"{node} did not close")
-    if left := running(after, task):
+    # a closed game goes on "for fun" while its player is there
+    if left := [name for name in running(after, task) if "for-fun" not in name]:
         problems.append(f"still a task manager: {', '.join(left)}")
     if not seen["settled"]:
         problems.append(f"not back in play: {describe(after)}")
