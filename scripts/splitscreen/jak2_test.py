@@ -432,6 +432,42 @@ def test_rumble(pads):
     check("rumble is on for pad 2", b[2] != "#f")
 
 
+def test_speech(_pads):
+    """A line that is asked for and never arrives does not hold back the lines behind it (the overlord's play list)."""
+    hold = '"zzhold" (the-as sound-id #x70000001)'  # nothing loads a stream of this name: it waits for ever
+    sig = "(lookup-gui-connection-id *gui-control* (the-as string #f) (gui-channel sig) (gui-action none))"
+
+    def waiting():
+        mark = len(log("gk"))
+        # only while the sound loader is free: the game waits for a busy one without drawing frames, and a music change
+        # needs frames to fade out, so sending into one hangs the game
+        for _ in range(20):
+            if "@BUSY" not in ev('(begin (if (check-busy *sound-loader-rpc*) (format #t "@BUSY~%") (list-sounds)) 0)'):
+                break
+            time.sleep(0.5)
+        time.sleep(0.5)
+        return bool(re.search(r"\[streams\] play .*zzhold#", log("gk")[mark:]))
+
+    def status():
+        m = re.search(r"@ST (\d+)", ev(f"""(let ((s {sig})) (format #t "@ST ~D~%"
+            (if (nonzero? (the-as int s)) (the-as int (get-status *gui-control* s)) 0)))"""))
+        return int(m[1]) if m else -1
+
+    go("ctysluma-start")
+    ev(f"(begin (str-play-async {hold}) 0)")
+    queued = waiting()
+    ev("""(begin (define *coop-test-line* (new 'global 'string 0 "sigt015"))
+      (add-process *gui-control* *target* (gui-channel sig) (gui-action play) *coop-test-line* -99.0 (the-as time-frame 0)) 0)""")
+    seen, end = [], time.monotonic() + 8
+    while 3 not in seen and time.monotonic() < end:  # gui-status: 2 ready, 3 active
+        seen.append(status())
+        time.sleep(0.2)
+    still = waiting()
+    ev(f"(begin (str-play-stop {hold}) (remove-process *gui-control* *target* (gui-channel sig)) 0)")
+    check("a line plays while one that never arrives waits", 3 in seen, f"(gui status {sorted(set(seen))})")
+    check("the one that never arrives is still asked for", queued and still, (queued, still))
+
+
 def test_marks(pads):
     """A character only one player sees counts as on screen; animated textures keep their speed with two views."""
     go("atoll-start")
