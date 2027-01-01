@@ -2461,15 +2461,35 @@ def test_one_gun(pads):
 
 
 def test_eyes(pads):
-    """Where a character shares Jak's pair of eye pictures, both find their eyes in the second view, too."""
+    """Check the full-screen cast as well as characters drawn in both views."""
     import jak3_missions
     jak3_missions.m_pads = pads
-    for task in ("factory-boss", "city-gun-course-1"):  # the boss has small eyes, Tess big ones
-        jak3_missions.start(task)
-        n = len(t.log("gk"))
+
+    def check_log(name, start):
         time.sleep(5)
-        lost = t.log("gk")[n:].count("lookup eye failed")
-        check(f"{task}: nobody's eyes are missing", not lost, f"({lost} messages in 5 s)")
+        # Kleever's rider has eyes without an animation: reported with one player, too
+        lost = len(re.findall(r"lookup eye failed for (?!17813371018628842126)", t.log("gk")[start:]))
+        check(f"{name}: nobody's eyes are missing", not lost, f"({lost} messages)")
+
+    # Mission starts skip the scenes. Play these with co-op already active.
+    watch_task("arena-training-1")  # defines the function used by mission()
+    for place, scene in (("waspala-intro-training", "arena-training-1-intro"),
+                         ("onintent-start", "city-find-catacomb-ent-intro")):
+        both(place)
+        n = len(t.log("gk"))
+        ev(f'(begin (process-spawn scene-player :init scene-player-init "{scene}" #t #f :name "scene-player") 0)')
+        m = until(25, lambda m: m["scene"] == "play-anim" and m["p2"] == "held" and m["views"] == "1")
+        playing = (m.get("scene"), m.get("p2"), m.get("views")) == ("play-anim", "held", "1")
+        check(f"{scene}: full screen with both players", playing, m)
+        if playing:
+            check_log(scene, n)
+            press(pads[0], "triangle")
+            m = until(15, lambda m: m["scene"] == "#f" and m["views"] == "2")
+            check(f"{scene}: back to two views", m.get("scene") == "#f" and m.get("views") == "2", m)
+
+    for task in ("factory-boss", "city-gun-course-1", "desert-course-race"):
+        jak3_missions.start(task)
+        check_log(task, len(t.log("gk")))
 
 
 def pin(p1, p2):

@@ -196,7 +196,8 @@
   (none)
   )
 
-(defun coop-end-view-buckets ()
+;; og:preserve-this coop
+(defun coop-end-current-view-buckets ()
   "Add the normal GS reset and the four special initial states to the current group."
   (let ((bucket 6))
     (while (<= bucket 583)
@@ -219,12 +220,19 @@
   (none)
   )
 
-(defun coop-finish-player2-view ()
-  "The pool tracks VRAM in draw order. Both groups upload textures, then update-eyes runs once."
-  (with-coop-player2-group
-    (upload-textures *texture-pool*)
-    (coop-end-view-buckets)
+;; og:preserve-this coop: update-eyes appends to both groups after their texture uploads.
+(defun coop-end-view-buckets ()
+  (when (= (-> *coop* views) 2)
+    (with-coop-player-view 1 (coop-end-current-view-buckets))
     )
+  (coop-end-current-view-buckets)
+  (none)
+  )
+
+;; og:preserve-this coop
+(defun coop-finish-player2-view ()
+  "The pool tracks VRAM in draw order. Leave the buckets open for update-eyes."
+  (with-coop-player2-group (upload-textures *texture-pool*))
   (none)
   )
 
