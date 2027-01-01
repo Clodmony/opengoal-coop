@@ -1251,6 +1251,17 @@
                (if (>= 1 v1-14)
                    (logclear! (-> gp-0 flags) (enemy-flag look-at-focus))
                    )
+               ;; og:preserve-this coop: an enemy keeps its first focus for good. A player out of its reach must not hide the one
+               ;; beside it, who is *target* here.
+               (if (and (>= 1 v1-14)
+                        (coop-active?)
+                        (type? a1-0 target)
+                        (!= a1-0 *target*)
+                        (coop-in-play? *coop-player*)
+                        (not (logtest? (enemy-flag lock-focus) (-> this enemy-flags)))
+                        )
+                   (try-update-focus gp-0 *target* this)
+                   )
                )
              (return #f)
              )

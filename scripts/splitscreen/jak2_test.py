@@ -4063,6 +4063,21 @@ def test_ways_one(pads):
     check("fortress-dump: player 1 dies above the trap door and comes back below, the next level loads", not early and now[1]["pos"][1] < 15
           and until(loaded, 8), (early, [p["pos"] for p in now.values()]))
 
+    begin("atoll-battle", "atoll-battle")
+    # player 1 is the nearer one while the monsters of Ashelin's arena appear, and then stays 110 m away
+    put((2, 436, 43, -1194), (1, 449, 43, -1186))
+    time.sleep(0.5)
+    def juicer():
+        """Its state and the player it looks at, 0 for nobody"""
+        got = re.search(r"@(\S+) (\d)", ev('''(let ((e (the-as enemy (process-by-ename "juicer-2")))) (if (and e (-> e next-state))
+          (let ((h (handle->process (-> e focus handle)))) (format #t "@~A ~D~%" (-> e next-state name) (cond ((not h) 0) ((= h (coop-player-target 0)) 1) (else 2))))))'''))
+        return (got[1], int(got[2])) if got else ("gone", 0)
+    until(lambda: juicer()[1] == 1, 5)
+    before = juicer()
+    put((2, 550, 55.5, -1122))
+    check("atoll-battle: player 2 goes into the arena alone, the monsters notice them", before[1] == 1 and until(lambda: juicer()[1] == 2 and juicer()[0] != "idle", 6),
+          (before, juicer()))
+
 
 TESTS = {k[5:]: v for k, v in list(globals().items()) if k.startswith("test_")}
 
