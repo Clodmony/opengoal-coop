@@ -2471,6 +2471,37 @@ def test_one_gun(pads):
         check(f"{task}, closed: both are free, together", (m["solo"], m["p1"], m["p2"]) == ("-1", "free", "free") and 0 <= gap(s) < 5, f"({gap(s):.1f} m apart, {m})")
 
 
+def test_speech(_pads):
+    """A line that is asked for and never arrives does not hold back the lines behind it (the overlord's play list)."""
+    hold = '"zzhold" (the-as sound-id #x70000001)'  # nothing loads a stream of this name: it waits for ever
+    line = "(lookup-gui-connection-id *gui-control* (the-as string #f) (gui-channel sig) (gui-action none))"
+
+    def status():
+        m = re.search(r"@ST (\d+)", ev(f"""(let ((s {line})) (format #t "@ST ~D~%"
+            (if (nonzero? (the-as int s)) (the-as int (get-status *gui-control* s)) 0)))"""))
+        return int(m[1]) if m else -1
+
+    def play(limit=8):
+        ev("""(begin (define *coop-test-line* (new 'global 'string 0 "bbotxplo"))
+          (add-process *gui-control* *target* (gui-channel sig) (gui-action play) *coop-test-line* -99.0 (the-as time-frame 0)) 0)""")
+        seen, end = set(), time.monotonic() + limit
+        while 3 not in seen and time.monotonic() < end:  # gui-status: 2 ready, 3 active
+            seen.add(status())
+            time.sleep(0.2)
+        ev("(begin (remove-process *gui-control* *target* (gui-channel sig)) 0)")
+        time.sleep(1)
+        return seen
+
+    go("ctyslumb-start")
+    seen = play()
+    check("a line plays", 3 in seen, f"(gui status {sorted(seen)})")
+    ev(f"(begin (str-play-async {hold} 1024 2) 0)")
+    time.sleep(0.5)
+    seen = play()
+    ev(f"(begin (str-play-stop {hold}) 0)")
+    check("a line plays while one that never arrives waits", 3 in seen, f"(gui status {sorted(seen)})")
+
+
 def test_eyes(pads):
     """Check the full-screen cast as well as characters drawn in both views."""
     import jak3_missions
