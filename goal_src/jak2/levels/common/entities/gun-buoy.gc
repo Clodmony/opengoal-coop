@@ -388,11 +388,22 @@
   (none)
   )
 
+;; og:preserve-this coop: 'kill-player is about the one who crossed the line. The buoy came up for the one nearer to its place and
+;; hunted the one it had noticed before, who may stand safely on the way.
+(defbehavior coop-buoy-hunt gun-buoy ()
+  (when (coop-active?)
+    (coop-pin-to self *coop-player*)
+    (set! (-> self focus handle) (process->handle *target*))
+    )
+  (none)
+  )
+
 (defstate dormant-aware (gun-buoy)
   :virtual #t
   :event (behavior ((proc process) (argc int) (message symbol) (block event-message-block))
     (case message
       (('kill-player)
+       (coop-buoy-hunt) ;; og:preserve-this coop
        (logior! (-> self flags) (gun-buoy-flags gubflags-2))
        (go-virtual ambush)
        )
@@ -526,6 +537,7 @@
   :virtual #t
   :enter (behavior ()
     (logclear! (-> self flags) (gun-buoy-flags gubflags-0))
+    (if (= self (handle->process (-> *coop-pin* proc))) (coop-unpin)) ;; og:preserve-this coop
     )
   :exit (behavior ()
     (nav-enemy-method-167 self)
@@ -646,6 +658,7 @@
   :event (behavior ((proc process) (argc int) (message symbol) (block event-message-block))
     (case message
       (('kill-player)
+       (coop-buoy-hunt) ;; og:preserve-this coop
        (logior! (-> self flags) (gun-buoy-flags gubflags-2))
        (go-virtual attack)
        )

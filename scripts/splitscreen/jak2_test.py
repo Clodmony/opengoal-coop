@@ -4009,6 +4009,102 @@ def test_fifth_missions(pads):
     check("under-sig: the lift out of the underport is there for players at its bottom", lift, (lift, m.status()["players"]))
 
 
+def test_ways_one(pads):
+    """The ways and fights of the first two groups of missions that their scripts had skipped: what broke there with two players."""
+    import jak2_missions as m
+
+    def until(what, limit):
+        end = time.monotonic() + limit
+        while not (got := what()) and time.monotonic() < end:
+            time.sleep(0.2)
+        return got
+
+    def put(*places):
+        """(player, x, y, z), ...: in the same frame"""
+        ev("(begin " + "".join(f"""(move-to-point! (-> (coop-player-target {n - 1}) control)
+          (new 'static 'vector :x (meters {x}) :y (meters {y}) :z (meters {z}) :w 1.0))""" for n, x, y, z in places) + " 0)")
+
+    def begin(task, point):
+        m.start(task)
+        ev(f"""(begin (start 'play (get-continue-by-name *game-info* "{point}")) 0)""")
+        time.sleep(3)
+        standing(30, 1, 2)
+        m.protect()
+
+    begin("atoll-water", "atoll-start")
+    # player 1 is 110 m ahead on the upper way and falls into the sea; player 2 is nearer to the gun buoy's place,
+    # and the one it noticed last
+    put((1, 590, 37, -1200), (2, 592, 37, -1138))
+    time.sleep(0.5)
+    put((1, 546, 32, -1221))
+    time.sleep(0.5)
+    m.kill_enemies(radius=40)
+    m.kill_enemies(radius=40, player=2)
+    time.sleep(0.5)
+    ev("(begin (dotimes (i 2) (target-timed-invulnerable-off (coop-player-target i) 1)) 0)")  # its shots count
+    before = {i: p["pid"] for i, p in m.status()["players"].items()}
+    ev('''(let ((b (the-as gun-buoy (process-by-ename "gun-buoy-1")))) (if b (set! (-> b focus handle) (process->handle (coop-player-target 1)))) 0)''')
+    put((1, 530, 16, -1235))
+    shot_down = lambda: [i for i, p in m.status()["players"].items() if "death" in p["state"] or p["pid"] != before[i]]  # noqa: E731
+    died = until(shot_down, 12)
+    check("atoll: the gun buoy shoots the player who fell into the sea, not the one on the way", died == [1], (died, m.describe(m.status())))
+
+    begin("fortress-dump", "fordumpa-midpoint")
+    loaded = lambda: "@#t" in ev("(format #t \"@~A~%\" (if (level-get *level* 'fordumpc) #t #f))")  # noqa: E731
+    put((1, 450, 24, 358), (2, 478.9, 25, 374.8))
+    time.sleep(0.5)
+    put((2, 484, 12, 374.8))  # below the trap door, past the line that loads the next level: that is player 1's to do
+    time.sleep(1)
+    early = loaded()
+    kill(1, "generic")
+    time.sleep(1)
+    standing(12, 1, 2)
+    now = m.status()["players"]
+    check("fortress-dump: player 1 dies above the trap door and comes back below, the next level loads", not early and now[1]["pos"][1] < 15
+          and until(loaded, 8), (early, [p["pos"] for p in now.values()]))
+
+    begin("atoll-battle", "atoll-battle")
+    # player 1 is the nearer one while the monsters of Ashelin's arena appear, and then stays 110 m away
+    put((2, 436, 43, -1194), (1, 449, 43, -1186))
+    time.sleep(0.5)
+    def juicer():
+        """Its state and the player it looks at, 0 for nobody"""
+        got = re.search(r"@(\S+) (\d)", ev('''(let ((e (the-as enemy (process-by-ename "juicer-2")))) (if (and e (-> e next-state))
+          (let ((h (handle->process (-> e focus handle)))) (format #t "@~A ~D~%" (-> e next-state name) (cond ((not h) 0) ((= h (coop-player-target 0)) 1) (else 2))))))'''))
+        return (got[1], int(got[2])) if got else ("gone", 0)
+    until(lambda: juicer()[1] == 1, 5)
+    before = juicer()
+    put((2, 550, 55.5, -1122))
+    check("atoll-battle: player 2 goes into the arena alone, the monsters notice them", before[1] == 1 and until(lambda: juicer()[1] == 2 and juicer()[0] != "idle", 6),
+          (before, juicer()))
+
+    begin("drill-eggs", "drill1-warp")
+    def lift():
+        """The height of the lift to the second turret in metres, 100 without one"""
+        got = re.search(r"@(\S+)", ev('''(let ((p (the-as process-drawable (process-by-ename "drill-elevator-25"))))
+          (if p (format #t "@~M~%" (-> p root trans y)) (format #t "@100.0~%")))'''))
+        return float(got[1])
+    put((1, -22, 33.5, 76), (2, -22, 33.5, 79))  # it comes up for them
+    up = until(lambda: lift() > 31.5, 16)
+    time.sleep(1)
+    put((1, -12, 32.3, 76))  # and takes player 1 down, where it stays as long as they stand on it
+    time.sleep(0.3)
+    put((2, -22, 8.5, 80))
+    down = up and until(lambda: lift() < 8.1, 10)
+    put((2, -12, 8.1, 77.5))  # they die on it too
+    time.sleep(0.6)
+    deaths = m.status()["deaths"]
+    kill(2, "generic")
+    time.sleep(3)
+    standing(6, 1, 2)
+    time.sleep(1)
+    now = m.status()
+    # the waiting blades and wasps have no pose yet: one who came back on the lift touched their broken spheres and lost their own place
+    check("drill-eggs: player 2 dies and comes back beside player 1 on the lift, both stand on it", down and m.ready(now) and now["deaths"] == deaths
+          and all(abs(p["pos"][0] + 12) < 4 and abs(p["pos"][2] - 76) < 4 for p in now["players"].values()),
+          (down, now["deaths"] - deaths, m.describe(now), [p["pos"] for p in now["players"].values()]))
+
+
 TESTS = {k[5:]: v for k, v in list(globals().items()) if k.startswith("test_")}
 
 

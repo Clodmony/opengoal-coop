@@ -251,6 +251,14 @@ bush; turret, mech, warp gate and talking to a person were not played).
 **Quitting a won race** (answer no) restarts both players; `coop-solo-player` does not count the partner of a just killed player as
 racing alone. Test `races`.
 
+**Skipped ways and fights, part 1** (test `ways_one`): in the first two groups of missions lifts, platforms, trap doors and fights with live
+enemies were played by script.
+- An enemy that does not notice its target looks at the nearer player (`enemy-method-129`).
+- Level loads that player 2 passes while ahead are kept and done when player 1 is put beside them (`coop-missed-loads`).
+- The gun buoy hunts the player who crossed its line.
+- Enemies without a pose are not solid (`coop-sphere-valid?`): their spheres are NaN, and so was the position of a player who touched one.
+- Not played: `atoll-sig`, the drive of `city-power`, the way through the forest in `forest-scouts`, some platforms.
+
 ## Known gaps
 
 - Other grabs than scenes (doors, lifts, talks) hold only the player they grab.
