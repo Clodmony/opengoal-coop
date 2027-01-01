@@ -292,6 +292,16 @@ second battle, belts, poles and plates were played by pad.
   14 of 16 before this change, 12 with the work split.
 - Not managed: the second half of the chase in `tomb-poles`, standing on a castle bridge while it turns.
 
+**Speech stalls (sound overlord).** A line that cannot start yet no longer holds back the lines behind it: before, one
+request whose stream never arrived, or could not start, used up every check of the play list. Such a request stays queued
+until the game stops it; there is no expiry. Volume and pitch messages give their control slot back (before, up to 30 of
+31 stayed taken; speech still played). Both also happened without co-op. That this caused the stall at Sig's waypoint 17
+after a long session is likely, not proven.
+To diagnose: `(list-sounds)` (debug menu: List Sounds) writes `[streams]` lines to the game log: the stream lists, the four
+voices, control slots, buffers and pages. A voice with ready=1 running=0 paused=1 whose name is in `play` waits for its
+start; look at the entries before it. **Not while the music changes: the game hangs** (older than co-op, debug menu only).
+In scripts: `(if (not (check-busy *sound-loader-rpc*)) (list-sounds))`. Check: `jak2_test.py test speech`.
+
 ## Known gaps
 
 - Other grabs than scenes (doors, lifts, talks) hold only the player they grab.

@@ -1,14 +1,15 @@
 #include "iso_queue.h"
 
+#include <cstdio>  // og:preserve-this coop
 #include <cstring>
 
-#include "common/log/log.h"
 #include "common/util/Assert.h"
 
 #include "game/overlord/common/iso.h"
 #include "game/overlord/jak2/dma.h"
 #include "game/overlord/jak2/iso.h"
 #include "game/overlord/jak2/spustreams.h"
+#include "game/overlord/jak2/streamlist.h"  // og:preserve-this coop
 #include "game/overlord/jak2/vag.h"
 #include "game/sce/iop.h"
 #include "game/sound/sndshim.h"
@@ -376,13 +377,63 @@ void ReleaseMessage(CmdHeader* cmd, int suspend_irq) {
   UnqueueMessage(cmd, suspend_irq);
 }
 
+// og:preserve-this coop. Snapshot on (list-sounds) only, on the IOP thread.
 void DisplayQueue() {
-  for (int pri = 0; pri < N_PRIORITIES; pri++) {
-    for (int cmd = 0; cmd < (int)gPriStack[pri].count; cmd++) {
-      lg::debug("  PRI {} elt {} {} @ #x{:X}", pri, cmd, gPriEntryNames[pri][cmd],
-                (u64)gPriStack[pri].entries[cmd]);
+  printf(
+      "[streams] tick=%u mbx=%d control=%u/31 mask=%08x peak=%u vag=%d/%d "
+      "buffers=%u/%d mask=%02x other=%u/%d pages-free=%u/%u iso=%d,%d,%d,%d pending=%d\n",
+      IsoThreadCounter, MbxSize(iso_mbx), vag_cmd_cnt, vag_cmd_used, max_vag_cmd_cnt,
+      ActiveVagStreams, N_VAG_CMDS, AllocdStrBuffersCount, N_STR_BUFFERS, StrBuffersAlloc,
+      AllocdBuffersCount, N_BUFFERS, SpMemoryBuffers->free_pages, SpMemoryBuffers->page_count,
+      gPriStack[0].count, gPriStack[1].count, gPriStack[2].count, gPriStack[3].count,
+      RequestedStreamsList.unk2_init0);
+  for (int i = 0; i < 31; ++i) {
+    if (vag_cmd_used & (1u << i)) {
+      const auto& cmd = vag_cmds[i];
+      printf("[streams] control[%d] kind=%#x id=%d\n", i, (u32)cmd.header.cmd_kind,
+             cmd.header.cmd_kind == 0x406 ? cmd.id : 0);
     }
   }
+  for (auto* list :
+       {&EEStreamsList, &PluginStreamsList, &EEPlayList, &RequestedStreamsList, &NewStreamsList}) {
+    printf("[streams] %.8s", list->name);
+    int used = 0;
+    auto* node = list->next;
+    for (int i = 0; i < list->elt_count; ++i, node = node->next) {
+      const auto* entry = reinterpret_cast<const VagStrListNode*>(node);
+      if (entry->id) {
+        ++used;
+        printf(" %.48s#%d@%d", entry->name, entry->id, entry->prio);
+      }
+    }
+    printf(" (%d/%d)\n", used, list->elt_count);
+  }
+  for (const auto& cmd : VagCmds) {
+    if (cmd.id) {
+      printf(
+          "[streams] vag[%d] %.48s#%d@%d owner=%d chunks=%d ready=%d running=%d paused=%d "
+          "nostart=%d stop=%d missing=%d bad=%d dma=%d pos=%d\n",
+          cmd.idx_in_cmd_arr, cmd.name, cmd.id, cmd.priority, cmd.sound_handler,
+          cmd.num_processed_chunks, cmd.sb_playing || cmd.byte6, cmd.byte4, cmd.sb_paused,
+          cmd.byte23, cmd.byte9, cmd.byte6, cmd.unk_260, !cmd.safe_to_change_dma_fields,
+          cmd.unk_200);
+    }
+  }
+  for (int pri = 0; pri < N_PRIORITIES; pri++) {
+    for (int cmd = 0; cmd < (int)gPriStack[pri].count; cmd++) {
+      const auto* msg = gPriStack[pri].entries[cmd];
+      printf("[streams] iso[%d] %s id=%d status=%d want-data=%d buffers", pri,
+             gPriEntryNames[pri][cmd].c_str(),
+             pri == 3 ? reinterpret_cast<const VagCmd*>(msg)->id : 0, msg->status,
+             msg->ready_for_data);
+      auto* buf = msg->callback_buffer;
+      for (int i = 0; buf && i < N_STR_BUFFERS; ++i, buf = buf->next) {
+        printf(" %d", buf->data_buffer_idx);
+      }
+      printf("\n");
+    }
+  }
+  fflush(stdout);
 }
 
 int QueueMessage(CmdHeader* param_1, int param_2, const char* param_3, int param_4) {
@@ -555,10 +606,8 @@ VagCmd* GetVAGCommand() {
 }
 
 void FreeVAGCommand(VagCmd* cmd) {
-  u32 vag_idx;
-
-  // get array index
-  vag_idx = (cmd - vag_cmds) / sizeof(VagCmd);
+  // og:preserve-this coop. Pointer subtraction already counts VagCmd slots.
+  u32 vag_idx = cmd - vag_cmds;
 
   if ((vag_idx < 0x1f) && ((vag_cmd_used >> vag_idx) & 1U) != 0) {
     while (WaitSema(sSema))

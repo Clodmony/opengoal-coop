@@ -223,6 +223,10 @@ joined_r0x0000f00c:
       pLVar7 = (VagStrListNode*)(pLVar7->list).next;
     }
     pRVar1 = FindThisVagStream(pLVar7->name, pLVar7->id);
+    // og:preserve-this coop. Leave a missing command queued, but check the next request too.
+    if (!pRVar1) {
+      pLVar7 = (VagStrListNode*)pLVar7->list.next;
+    }
   } while (pRVar1 == 0x0);
   uVar5 = 0;
   if (pRVar1->byte4 == '\0')
@@ -275,6 +279,9 @@ code_r0x0000f058:
       pVVar4->unk_100 = 0;
       param_1->maybe_any_in_use = 1;
     }
+  } else {
+    // og:preserve-this coop. Skip commands still loading or inhibited by BYTE23_NOSTART.
+    pLVar7 = (VagStrListNode*)pLVar7->list.next;
   }
   goto joined_r0x0000f00c;
 }

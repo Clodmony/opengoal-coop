@@ -9,6 +9,7 @@
 #include "game/overlord/common/srpc.h"
 #include "game/overlord/common/ssound.h"
 #include "game/overlord/jak2/iso_api.h"
+#include "game/overlord/jak2/iso_queue.h"  // og:preserve-this coop
 #include "game/overlord/jak2/spustreams.h"
 #include "game/overlord/jak2/ssound.h"
 #include "game/overlord/jak2/vag.h"
@@ -441,6 +442,7 @@ void* RPC_Loader(unsigned int /*fno*/, void* data, int size) {
       case Jak2SoundCommand::list_sounds: {
         // Not present in real jak2 overlord
         PrintActiveSounds();
+        DisplayQueue();  // og:preserve-this coop
       } break;
       case Jak2SoundCommand::unload_music: {
         while (WaitSema(gSema))
