@@ -227,6 +227,11 @@ was dead at the last hit). Not walked: the way through the nest with its enemies
 minigame's stays in its player's view. The picture is not split while a scene's animation is on (`coop-scene-plays?`): the credits take
 the `movie` setting away while the last scene goes on, so `(movie?)` alone is not enough.
 
+**Shadows** (`Shadow2.cpp`): each view builds its own shadows and spotlight, with room for 49152 vertices and 49152 indices a buffer. A
+bucket that does not fit, or fails a check, is not drawn for that view and frame, and the game's log says why (`no shadows for a view: ...`,
+at most every 300 frames). Before, the game closed. Highest seen with two players: 25256 vertices. The one crash, while the ammo dump
+loaded, was not reproduced and its cause is unknown.
+
 **Collision contacts:** both players share one touching list. It holds 64 pairs of shapes and 128 primitive contacts, up from 32 and
 64 (in Jak 1 the old size overflowed with two players and dropped attacks; not seen in Jak 2). When full it logs
 `touching-list::get-shapes-entry() failed!` and drops the new touch.
