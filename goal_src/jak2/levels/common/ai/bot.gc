@@ -1101,6 +1101,15 @@
           )
       )
     )
+  ;; og:preserve-this coop: an enemy that runs to a player far behind leads a companion away from the way and under a floor. Nothing ends
+  ;; that fall: back to the spot they were on the way to.
+  (when (and (coop-active?)
+             (< (-> this root transv y) (meters -100))
+             (not (logtest? (-> this bot-flags) (bot-flags failed bf09)))
+             )
+    (vector-reset! (-> this root transv))
+    (move-to-point! (-> this root) (-> this spot center))
+    )
   (if (and (bot-check-too-far this) (not (logtest? (-> this bot-flags) (bot-flags bf09))))
       (go (method-of-object this failed))
       )
