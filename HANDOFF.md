@@ -13,9 +13,12 @@ game you worked on.
 
 Last updated 2027-01-01 (the whole story played in one save; two bugs from it fixed).
 
-**In the next release, not in v0.2.1:** zoomer respawn on the pad (#287); the game thread locks to read the
-controller list (#292, **changes C++**: `tip/` has the new binaries, the next package needs them too); a prompt per
-player and each view's own vis file (#295).
+**v0.2.2 beta is public** (2027-01-01, from `02f45f2c3`). New since v0.2.1: zoomer respawn on the pad (#287); the game thread
+locks to read the controller list (#292, C++); a prompt per player and each view's own vis file (#295); the oracle (#299, #304).
+
+**Test notes:** `foliage-wind` needs an idle computer: skipped frames break its comparison; run it, and the frame times,
+with no other game running (`pgrep -x gk`). Never start two verify runs in one worktree at once: both compile into `out/`.
+The beach cannon takes the button only after it has slid the HUD away (`beach-cannon` is the short scenario for it).
 
 The oracle answers player 2 with Mountain Pass loaded (#299). Half of #299 was wrong and is out again
 (#304): the continue point's level must not win over player 2's own position, they stayed listed in
@@ -23,7 +26,7 @@ Sandover on the way to the beach (`autopilot-beach`, `-fights`, `-apart` check i
 
 **Whole story:** `campaign-chain` carried one co-op save from the title screen to the credits, nothing blocked it; repeated
 with the fixes in two halves (see `TESTING.md`). Open: Sandover's orb cache sometimes gives one orb in time instead of 10
-or more. Next: a v0.2.2 beta (new binaries, whole scenario set first), if the owner says so.
+or more.
 
 ## Upstream sync (2026-12-28, #184)
 
@@ -60,7 +63,7 @@ Owner decisions:
 - Players extracting their level data again and shipping the ffmpeg libraries are fine (#184).
 - #8: one controller worked as far as the owner remembers; the second controller is still open.
 - 2026-12-30: v0.2.0 published as a public **beta** (Linux, Windows marked untested), without waiting for the playtest. Every
-  release needs its own final OK (v0.2.1 had it on 2026-12-31). The mod was proposed to the
+  release needs its own final OK (v0.2.2 had it on 2027-01-01). The mod was proposed to the
   Co-op Anything directory with the owner's OK: https://github.com/cranebeaker/coop-anything/issues/534. Jak 2 is worked on before the release, on
   `jak2-coop`; a Jak 1 problem found later goes first.
 - Jak 2: in this repository on its own branch; its decisions are in its note.
@@ -93,8 +96,7 @@ row (56-67). Tools README's campaign list names them all.
 
 ## Open pull requests
 
-- None open. #287 (after a zoomer death near a pad the rider comes back on the pad, merged 2026-12-31): **changes game code**,
-  not in v0.2.1 nor in a package yet.
+- None open. #287 (after a zoomer death near a pad the rider comes back on the pad, merged 2026-12-31): in v0.2.2.
 - #284 (docs after v0.2.1, merged 2026-12-31).
 - #269 (`coop/p2-camera-below-sea`, merged 2026-12-31): player 2's camera started 40 m overhead below sea level (Lost Precursor City), and the docs of
   three new autopilot walks (#180). **Changes game code** (two lines in `splitscreen.gc`): in v0.2.1.
@@ -190,14 +192,13 @@ on a detached HEAD at `origin/jak1-coop`, then
 
 ## Next
 
-1. **Reports on the v0.2.1 beta** (published 2026-12-31 from `0d8ff9b38`): look at new issues first, Windows above all (#3).
-   New since v0.2.0: player 2's camera overhead below sea level (#269), the crash when both die next to a closed eco
-   door, and player 2 on foot when co-op starts while player 1 rides (#278; TESTING 75, 77, 78). Changed since, not in a release or package yet: after a
-   zoomer death near a pad the rider comes back on the pad, the camera with them (TESTING 78).
+1. **Reports on the v0.2.2 beta** (published 2027-01-01 from `02f45f2c3`): look at new issues first, Windows above all (#3).
+   New in v0.2.1: player 2's camera overhead below sea level (#269), the crash when both die next to a closed eco
+   door, and player 2 on foot when co-op starts while player 1 rides (#278; TESTING 75, 77, 78). New in v0.2.2: see the top of this note.
    The README's download badge counts all releases, which are Jak 1 only so far:
    split it per game when Jak 2 gets its first release.
-2. **The owner plays the package** (no date) (`builds/jak1-coop.tar.gz` in the tools checkout, from `0d8ff9b38`, the code of
-   v0.2.1; its predecessor was played in a normal start on 2026-12-30, not through the launcher's own window; older
+2. **The owner plays the package** (no date) (`builds/jak1-coop.tar.gz` in the tools checkout, from `02f45f2c3`, the code of
+   v0.2.2; its predecessor was played in a normal start on 2026-12-30, not through the launcher's own window; older
    packages in dated folders). One session can cover #163 (sky black? which view, time of day), #11 (non-debug
    build), #8 (two controllers: rumble, light, triggers), a player who gets stuck (place and time) and
    the #180 recording: Misc Options > "Co-op: record route" on, play Sentinel Beach from Sandover,
