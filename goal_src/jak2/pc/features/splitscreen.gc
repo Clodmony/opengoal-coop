@@ -1071,11 +1071,49 @@
   #f
   )
 
+;; og:preserve-this coop: a level that is loaded already costs nothing to show. Without this player 2, a few metres ahead, falls through it.
+(defun-recursive coop-script-only-shows? symbol ((script object))
+  "Does a script do nothing but show levels that are wanted anyway, (want-display 'name 'display)?"
+  (cond
+    ((or (not (pair? script)) (null? script))
+     #f
+     )
+    ((= (car script) 'begin)
+     (let ((rest (cdr script)))
+       (while (not (null? rest))
+         (if (not (coop-script-only-shows? (car rest)))
+             (return #f)
+             )
+         (set! rest (cdr rest))
+         )
+       )
+     #t
+     )
+    ((= (car script) 'want-display)
+     (let ((name (car (cdr script)))
+           (mode (car (cdr (cdr script))))
+           )
+       (when (and (pair? name) (pair? mode) (= (car (cdr mode)) 'display))
+         (dotimes (i LEVEL_MAX)
+           (if (= (-> *load-state* want i name) (car (cdr name)))
+               (return #t)
+               )
+           )
+         )
+       )
+     #f
+     )
+    (else
+      #f
+      )
+    )
+  )
+
 (defun coop-region-script ((script pair) (exit-region region))
-  "The script a region is to run in this pass, or #f: player 2 loads no levels, and a region is not left while the
+  "The script a region is to run in this pass, or #f: player 2 loads no levels (but shows loaded ones), and a region is not left while the
    other player is in it (exit-region, #f for the other scripts)."
   (let ((other (if (coop-active?) (coop-player-target (- 1 *coop-player*))))
-        (skip? (and *coop-region-partner?* script (coop-script-loads? script)))
+        (skip? (and *coop-region-partner?* script (coop-script-loads? script) (not (coop-script-only-shows? script))))
         (missed (if script (coop-missed-index script) -1))
         )
     (cond
