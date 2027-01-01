@@ -17,7 +17,9 @@ Last updated 2027-01-01 (the whole story played in one save; two bugs from it fi
 controller list (#292, **changes C++**: `tip/` has the new binaries, the next package needs them too); a prompt per
 player and each view's own vis file (#295).
 
-The oracle answers player 2 with Mountain Pass loaded (#299).
+The oracle answers player 2 with Mountain Pass loaded (#299). Half of #299 was wrong and is out again
+(`coop/player2-level`): the continue point's level must not win over player 2's own position, they stayed listed in
+Sandover on the way to the beach (`autopilot-beach`, `-fights`, `-apart` check it).
 
 **Whole story:** `campaign-chain` carried one co-op save from the title screen to the credits, nothing blocked it; repeated
 with the fixes in two halves (see `TESTING.md`). Open: Sandover's orb cache sometimes gives one orb in time instead of 10
