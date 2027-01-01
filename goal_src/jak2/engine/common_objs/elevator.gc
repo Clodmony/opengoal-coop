@@ -483,6 +483,31 @@
   (none)
   )
 
+;; og:preserve-this coop: the lift runs with the nearer player's globals and waits for them. With one up and one down, the
+;; other one calls it when it has stood there for 4 s, so that neither is stuck. Not a lift whose ride loads levels.
+(defun coop-elevator-partner-calls? ((lift elevator))
+  (let ((tgt (if (coop-active?) (coop-player-target (- 1 *coop-player*)))))
+    (when (and tgt
+               (not (coop-script-loads? (-> lift on-activate)))
+               (!= (-> lift type symbol) 'drill-mech-elevator) ;; it comes for the mech
+               (time-elapsed? (-> lift state-time) (seconds 4))
+               (not (logtest? (focus-status dead inactive in-air grabbed edge-grab pole pilot-riding pilot teleporting)
+                              (-> tgt focus-status)
+                              )
+                    )
+               )
+      (let ((point (the-as float 0.0)))
+        (when (and (find-closest-point-in-path! lift (get-trans tgt 0) (& point) #t #t) (!= (-> lift move-pos 1) point))
+          (set! (-> lift move-pos 0) (-> lift move-pos 1))
+          (set! (-> lift move-pos 1) point)
+          (logior! (-> lift elevator-status) (elevator-status moving))
+          #t
+          )
+        )
+      )
+    )
+  )
+
 (defmethod move-to-next-point! ((this elevator))
   "If the [[*target*]] is in a valid state and there is a point to transition to in the elevator's path
    do so.
@@ -561,6 +586,7 @@
     )
   :enter (behavior ()
     (set-time! (-> self ride-timer))
+    (set-time! (-> self state-time)) ;; og:preserve-this coop
     (logclear! (-> self elevator-status) (elevator-status waiting-to-descend moving))
     (logior! (-> self mask) (process-mask actor-pause))
     (if (nonzero? (-> self sound))
@@ -576,6 +602,12 @@
                (not (logtest? (-> self params flags) (elevator-flags elevator-flags-3)))
                )
           (move-to-next-point! self)
+          )
+      (if (and (logtest? (-> self params flags) (elevator-flags elevator-flags-0)) ;; og:preserve-this coop
+               (not (logtest? (-> self params flags) (elevator-flags elevator-flags-3)))
+               (coop-elevator-partner-calls? self)
+               )
+          (go-virtual running)
           )
       )
     (when (and (not (logtest? (-> self params flags) (elevator-flags elevator-flags-3)))

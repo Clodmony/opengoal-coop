@@ -3409,6 +3409,134 @@ def test_second_missions(pads):
     check("forest-scouts: one steps on the platform, both reach the forest", held and len(there) == 2, (held, m.describe(m.status()), [p["pos"] for p in now.values()]))
 
 
+def test_third_missions(pads):
+    """The story's third group of missions with two players: what broke when they were played from their start to their end."""
+    import jak2_missions as m
+    from PIL import Image
+
+    def until(what, limit):
+        end = time.monotonic() + limit
+        while not (got := what()) and time.monotonic() < end:
+            time.sleep(0.2)
+        return got
+
+    def put(*places):
+        """(player, x, y, z), ...: in the same frame"""
+        ev("(begin " + "".join(f"""(move-to-point! (-> (coop-player-target {n - 1}) control)
+          (new 'static 'vector :x (meters {x}) :y (meters {y}) :z (meters {z}) :w 1.0))""" for n, x, y, z in places) + " 0)")
+
+    def go_to(point):
+        ev(f"""(begin (start 'play (get-continue-by-name *game-info* "{point}")) 0)""")
+        time.sleep(3)
+        standing(30, 1, 2)
+        m.protect()
+
+    def in_views(name, colour, *box):
+        """Pixels of a colour in this box of each view"""
+        im = Image.open(shot(f"{RUN}/{name}.png")).convert("RGB").resize((1920, 1080))
+        x0, y0, x1, y1 = box
+        return [sum(n for n, c in im.crop((x + x0, y0, x + x1, y1)).getcolors(1 << 18) if colour(*c)) for x in (0, 960)]
+
+    def cams():
+        return re.findall(r"@(cam-\S+)", ev("""(dotimes (i 2) (let ((c (coop-player-camera i))) (if (and c (-> c slave)) (format #t "@~A " (-> c slave 0 next-state name)))))"""))
+
+    m.start("strip-grenade")
+    time.sleep(3)
+    green = in_views("timer", lambda r, g, b: g > 230 and r < 110 and b < 110, 320, 50, 650, 145)
+    check("strip-grenade: the time left is in both views", min(green) > 1500, green)
+    # a jump off a ramp at the third egg: it moves the camera of the one who jumps, who throws a grenade at it
+    put((1, 2590, 87, 83.6), (2, 2563, 88, 83.6))
+    press(pads[1], "r2")
+    until(lambda: m.status()["players"][2]["state"] == "target-board-stance", 4)
+    ev("""(let ((p (coop-player-target 1)) (prev (coop-switch-context 1)))
+      (when (focus-test? p board)
+        (move-to-point! (-> p control) (new 'static 'vector :x (meters 2563.0) :y (meters 87.0) :z (meters 83.6) :w 1.0))
+        (logclear! (-> p control status) (collide-status on-surface on-ground touch-surface))
+        (set-time! (-> p board halfpipe-gspot-time)) (set-time! (-> p board halfpipe-lip-time))
+        (set-vector! (-> p control quat-for-control) -0.7071 0.0 0.0 0.7071) (set-vector! (-> p control quat) -0.7071 0.0 0.0 0.7071)
+        (go-process p target-board-halfpipe) (set-vector! (-> p control transv) 0.0 (meters 38.0) 0.0 1.0))
+      (coop-switch-context prev) 0)""")
+    seen = cams()
+    check("strip-grenade: a jump at an egg moves the camera of its player only", seen == ["cam-string", "cam-circular"], seen)
+    m.start("strip-grenade")
+    manager = lambda: re.search(r"@(\S+)", ev(f"""(format #t "@~A~%" (if (nonzero? (-> *task-manager-engine* length)) (-> {MANAGER} next-state name) #f))"""))[1]  # noqa: E731
+    x, y, z = m.status()["players"][2]["pos"]
+    put((2, x, y + 45, z))
+    ev(f"(begin (set! (-> {MANAGER} start-time) (- (-> {MANAGER} clock frame-counter) (seconds 119.8))) 0)")  # its own clock, not the REPL's
+    time.sleep(1)
+    waits = manager()
+    ends = until(lambda: manager() != "active", 12)
+    check("strip-grenade: the time waits for a last jump of player 2", waits == "active" and ends, (waits, ends))
+    m.watch(20, pads=pads)
+
+    m.start("sewer-board")
+    water = lambda: float(re.search(r"@(\S+)", ev('(format #t "@~M~%" (get-base-height *ocean-map-sewer*))'))[1])  # noqa: E731
+    for k in range(4):
+        put((1, 1350.1, -50.4, 597), (2, 1350.9, -50.4, 598.5))
+        time.sleep(0.5)
+        press(pads[0], "circle")
+        time.sleep(1)
+        if water() < -53:
+            break
+    until(lambda: water() < -64.8, 12)
+    levels = [water()]
+    for i in (2, 1):
+        kill(i, "endlessfall")
+        time.sleep(1)
+        standing(12, 1, 2)
+        time.sleep(0.5)
+        levels.append(water())
+    check("sewer-board: the water stays low when one player dies", max(levels) < -64, levels)
+
+    m.start("city-escort-kid")
+    time.sleep(1)
+    ev(f"(begin (send-event {MANAGER} 'fail) 0)")
+    pid, scene = m.status()["players"][1]["pid"], False
+    end = time.monotonic() + 20
+    while time.monotonic() < end:
+        s = m.status()
+        scene = scene or s["movie"]
+        if s["message"] == 1:
+            press(pads[0], "cross")
+        if s["players"].get(1, {}).get("pid", pid) != pid and m.ready(s):
+            break
+        time.sleep(0.2)
+    time.sleep(2)
+    s = m.status()
+    check("city-escort-kid: no scene starts while the mission starts again, both stand", not scene and not s["movie"] and m.ready(s), (scene, m.describe(s)))
+
+    m.start("drill-eggs")
+    go_to("drill1-warp")
+    lift = lambda: [float(v) for v in re.search(r"@(\S+) (\S+)", ev("""(let ((p (the-as elevator (process-by-ename "drill-elevator-25"))))  (format #t "@~f ~M~%" (if p (-> p move-pos 1) 9.0) (if p (-> p basetrans y) 0.0)))""")).groups()]  # noqa: E731
+    for low, high in ((1, 2), (2, 1)):
+        m.protect()
+        put((1, -24, 32.5, 83.5), (2, -24, 32.5, 83.5))
+        time.sleep(1)
+        put((1, -12, 33, 83), (2, -12, 33, 83))
+        up = until(lambda: lift()[1] > 30, 14)
+        put((low, -12, 9, 83))
+        came = until(lambda: lift()[1] < 9, 14)
+        check(f"drill: player {low}, below, calls the lift that waits above with player {high}", up and came, (up, came, lift()))
+
+    m.start("stadium-board1")
+    ev("(begin (task-node-close! (game-task-node stadium-board1-training)) 0)")
+    go_to("skatea-training-judge")
+    for i in (1, 2):  # its manager is made anew
+        kill(i, "endlessfall")
+    time.sleep(3)
+    m.watch(20, pads=pads)
+    judge = lambda: "@#t" in ev("""(begin (define *test-judged* #f) (iterate-process-tree *active-pool* (lambda ((o process)) (if (and (type? o judge) (-> o next-state) (!= (-> o next-state name) 'wait)) (set! *test-judged* #t)) #t) *null-kernel-context*) (format #t "@~A~%" *test-judged*))""")  # noqa: E731
+    time.sleep(6)
+    m.protect()
+    put((1, 70, -12, -530), (2, 60, -12, -530))
+    time.sleep(0.7)
+    put((2, 46.5, -12, -524.5))
+    runs = until(judge, 6)
+    time.sleep(3)
+    goal = in_views("judged", lambda r, g, b: r > 230 and g < 110 and b < 60, 85, 70, 290, 205)
+    check("stadium-board1: the score of player 2's judged run is in player 2's view only", runs and goal[0] < 100 and goal[1] > 1500, goal)
+
+
 TESTS = {k[5:]: v for k, v in list(globals().items()) if k.startswith("test_")}
 
 

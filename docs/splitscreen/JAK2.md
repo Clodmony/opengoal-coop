@@ -196,6 +196,13 @@ takes over the partner's `notify`, so a training goes on counting their tricks. 
 its player dies, and the 150 m rule waits for its end. The guard turrets of `city-power` look for the nearest player all the time. The
 platform between mountain and forest waits for a dead partner, takes both along and holds them. Not walked: some ways, most fights.
 
+**The third group of missions:** `city-escort-kid` to `city-protect-water-slums` (eight missions) were taken to their ends with two players
+by script with shortcuts (test `third_missions`). A mission's counters and timers are drawn into both views (`coop-hud-for-both?`); the score
+of a minigame stays with the one who plays. People who talk start no scene while a failed mission starts again (`coop-restart-pending?`):
+the held partner counts as someone to talk to, and player 1 would come back inside the scene. A camera for one player's move is a setting
+with that player's target as its process. A lift goes to the partner when it has stood still for 4 s, except lifts whose ride loads levels.
+The sewer stays drained when one player dies.
+
 **The story's end:** `nest-get-to-gun`, `nest-enter` and `nest-boss` were taken through to the credits with two players by script, with
 shortcuts (test `finale`). Either player can press the switch, start the scene at the gun and enter the arena. The boss attacks the
 nearest player and both can hit him. One who dies comes back beside the other and the boss keeps his stage and health; when both die the

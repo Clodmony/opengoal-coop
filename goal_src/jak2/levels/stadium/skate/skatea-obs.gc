@@ -1014,6 +1014,7 @@
         (set! (-> self challenge-done) #f)
         (set! (-> self combo-done?) #f)
         (set-time! (-> self hint-time))
+        (coop-pin-to self (max 0 (coop-owner-player (handle->process gp-1)))) ;; og:preserve-this coop: the score is in the runner's view
         (while (and (not (-> self challenge-done)) (logtest? (-> *game-info* features) (game-feature board)))
           ;; og:preserve-this coop: the judge leaves with a player who died, the run is over without points
           (when (and (coop-active?) (not (handle->process gp-1)))
@@ -1022,6 +1023,7 @@
             )
           (suspend)
           )
+        (coop-unpin) ;; og:preserve-this coop
         (send-event (handle->process gp-1) 'die)
         )
       (when (-> self challenge-done)

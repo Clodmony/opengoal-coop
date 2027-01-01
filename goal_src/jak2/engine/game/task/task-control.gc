@@ -364,6 +364,10 @@
         (set! *ocean-height-hack* (ocean-height-hack sewer-lo))
         (set-height! *ocean-map-sewer* -368050.2)
         )
+       ;; og:preserve-this coop: a player who comes back enters the sewer again. The water stays as the valves left it for the partner.
+       ((let ((other (if (and (coop-active?) (coop-in-play? (- 1 *coop-player*))) (coop-player-target (- 1 *coop-player*)))))
+          (and other (-> other current-level) (or (= (-> other current-level name) 'sewer) (= (-> other current-level name) 'sewerb))))
+        )
        ((not (task-node-closed? (game-task-node sewer-board-drain)))
         (set! *ocean-height-hack* (ocean-height-hack zero))
         (set-height! *ocean-map-sewer* -216498.17)
