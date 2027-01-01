@@ -86,6 +86,7 @@
 (define-extern coop-player-for-process (function process int))
 (define-extern coop-kill-camera-processes (function none))
 (define-extern coop-want-split? (function symbol))
+(define-extern coop-restart-coming? (function symbol)) ;; og:preserve-this coop
 (define-extern coop-mission-failing? (function symbol)) ;; og:preserve-this coop: in task-control.gc
 (define-extern coop-pose-freeze-screen (function none))
 (define-extern coop-own-art (function process-tree art-group art-group))

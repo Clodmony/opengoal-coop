@@ -552,6 +552,24 @@
        )
   )
 
+(defun coop-restart-coming? ()
+  "Is the player a mission counts on dead for good, or are both? Everything starts again in a moment, the missions with it. Until then a
+   change of levels or settings must not start one: it would fail at once, while the held partner keeps the game running."
+  (let ((p1 (coop-player-target 0))
+        (p2 (coop-player-target 1))
+        (solo (-> *coop-hold* solo))
+        )
+    (if (and (coop-active?) p1 p2
+         (or (and (focus-test? p1 dead) (or (focus-test? p2 dead) (zero? solo) (= (-> p1 attack-info mode) 'bot)))
+             (and (focus-test? p2 dead) (or (= solo 1) (= (-> p2 attack-info mode) 'bot)))
+             )
+         )
+        #t
+        #f
+        )
+    )
+  )
+
 (defun coop-dies-alone? ((tgt process) (mode symbol))
   "Does the other player play on after tgt's death? Not after a failed mission ('bot): both start again. Nor when the sea's
    tentacle takes one while the other swims, too: they would come back into the sea and be taken in turns for ever.

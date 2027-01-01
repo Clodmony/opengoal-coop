@@ -7,7 +7,7 @@
   jak3_missions.py check <task>       start it and try deaths and the end of it; exit code 1 on a failure
   jak3_missions.py sweep [task ...]   check several (none: all main story missions) into build/jak3-test/<instance>/missions.md
 
---solo: co-op is never started; player 1 dies once, one clean restart, close (sweep: into missions-solo.md). Use it in a
+--solo: co-op is never started; player 1 dies once, one clean restart, close (sweep: into missions-solo.md). It comes last. Use it in a
 freshly booted game, so that co-op was never on.
 
 The checks are those of jak2_missions.py; here is what differs in Jak 3. In a section for one player the partner is held: there
@@ -116,7 +116,13 @@ def settle():
     return watch(40, 3, m_pads)[1]["settled"]
 
 
+# who is out stays out until the run ends: the partner's death needs a new one
+RACES = "desert-course-race", "desert-artifact-race-1", "desert-artifact-race-2"
+
+
 def lone_death(n, task):
+    if n == 2 and task in RACES:
+        start(task)
     one = solo() or (1 if task == "factory-sky-battle" else 0)  # the passenger falls when the pilot of this ship dies
     if one == n:
         return restart(task, m_pads, [n])
@@ -127,6 +133,8 @@ def lone_death(n, task):
 
 
 def both_die(task, pads):
+    if m.PLAYERS == 2 and task in RACES:
+        start(task)
     one = (solo() or (1 if task == "factory-sky-battle" else 0)) if m.PLAYERS == 2 else 0
     return restart(task, pads, [one] if one else [1, 2][:m.PLAYERS])
 
@@ -149,7 +157,9 @@ def restart(task, pads, victims):
           (let ((p (the-as task-manager (-> c param1)))) (set! c (the-as connection (-> c next0)))
             (if (string= "{node}" (-> p node-info name)) (send-event p 'fail)))) 0)""")
         after, seen = watch(40, 8, pads)
-    restarts = len([p for p in seen["pids"][1] if p != before["players"][1]["pid"]])
+    # who dies first may come back beside the partner before the other one dies: only what follows the first fail screen counts
+    first = min(seen["fails"], default=0)
+    restarts = len([p for p in seen["pids"][1] if p != before["players"][1]["pid"] and p > first])
     both = len(after["players"]) == 2
     gap = t.dist({1: (0, after["players"][1]["pos"])}, {1: (0, after["players"][2]["pos"])}, 1) if both else 0
     problems = []

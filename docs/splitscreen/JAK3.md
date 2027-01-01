@@ -192,6 +192,9 @@ Test: `use`.
   The partner is hidden at the player's side, without collision, and beside them at the end. Dying there starts both again.
 - **Regions** run in the context of the player who counts (`coop-region-player`).
 - Tests: `mission_rules`, `scene_skip`, `one_player`, `mission_goals`, `mission_pickups`; every mission with the starter, see Testing.
+- **No early start.** A change of levels or settings starts the managers of open missions. While the restart after a failure is on its way
+  it does not (`coop-restart-coming?`): the held partner keeps the game running, and the mission would fail a second time.
+- **Minigames.** A restarted mission begins its game before its player has arrived; only who has been there can leave it (`there?`).
 
 ## Left out so far
 
