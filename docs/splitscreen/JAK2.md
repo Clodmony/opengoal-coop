@@ -203,6 +203,14 @@ the held partner counts as someone to talk to, and player 1 would come back insi
 with that player's target as its process. A lift goes to the partner when it has stood still for 4 s, except lifts whose ride loads levels.
 The sewer stays drained when one player dies.
 
+**The fourth group of missions:** `city-destroy-guard-vehicles` to `drill-mech` (eight missions) were taken to their ends with two players
+by script with shortcuts (test `fourth_missions`). Level doors without a second door bring the partner through too when they unload the
+level behind the first player: the fortress gates with `on-deactivate` and the drill's lift doors with `on-inside` (`coop-paired?`). The
+stair block of the tomb starts again only when nobody is up there. The ban on weapons (`prevent-gun`) is for both players. Player 2's
+camera jumps to them when a scene ends. Player 2 is offered no seat in the car of `city-escort-kid` (`*coop-full-car*`). Open: in the
+drill's escape the door below the second lift stays shut when player 2 went down alone and player 1 comes back beside them; riding the
+lift once more opens it. Not walked: some ways, most fights.
+
 **The story's end:** `nest-get-to-gun`, `nest-enter` and `nest-boss` were taken through to the credits with two players by script, with
 shortcuts (test `finale`). Either player can press the switch, start the scene at the gun and enter the arena. The boss attacks the
 nearest player and both can hit him. One who dies comes back beside the other and the boss keeps his stage and health; when both die the

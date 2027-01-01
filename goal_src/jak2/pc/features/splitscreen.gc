@@ -903,6 +903,13 @@
                                  )
                      )
              )
+       ;; og:preserve-this coop: a door may have closed during the scene, between player 2 and their camera
+       (when p2
+         (let ((prev (coop-switch-context 1)))
+           (send-event *camera* 'teleport)
+           (coop-switch-context prev)
+           )
+         )
        )
       )
     (set! (-> hold solo) (coop-solo-player))

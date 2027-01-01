@@ -3537,6 +3537,144 @@ def test_third_missions(pads):
     check("stadium-board1: the score of player 2's judged run is in player 2's view only", runs and goal[0] < 100 and goal[1] > 1500, goal)
 
 
+def test_fourth_missions(pads):
+    """The story's fourth group of missions with two players: what broke when they were played from their start to their end."""
+    import jak2_missions as m
+
+    def until(what, limit):
+        end = time.monotonic() + limit
+        while not (got := what()) and time.monotonic() < end:
+            time.sleep(0.2)
+        return got
+
+    def put(*places):
+        """(player, x, y, z), ...: in the same frame"""
+        ev("(begin " + "".join(f"""(let ((p (coop-player-target {n - 1}))) (if p (move-to-point! (-> p control)
+          (new 'static 'vector :x (meters {x}) :y (meters {y}) :z (meters {z}) :w 1.0))))""" for n, x, y, z in places) + " 0)")
+
+    def way(player, *points):
+        """A few metres at a time: a door sees who goes through it"""
+        for a, b in zip(points, points[1:]):
+            for k in range(1, 5):
+                put((player, *(u + (v - u) * k / 4 for u, v in zip(a, b))))
+                time.sleep(0.05)
+
+    def go_to(point):
+        ev(f"""(begin (start 'play (get-continue-by-name *game-info* "{point}")) 0)""")
+        time.sleep(3)
+        standing(30, 1, 2)
+        m.protect()
+
+    def cams():
+        return re.findall(r"@(cam-\S+)", ev("""(dotimes (i 2) (let ((c (coop-player-camera i))) (if (and c (-> c slave)) (format #t "@~A " (-> c slave 0 next-state name)))))"""))
+
+    def state_of(name):
+        return re.search(r"@(\S+)", ev(f"""(let ((p (process-by-ename "{name}"))) (format #t "@~A~%" (if (and p (-> p next-state)) (-> p next-state name) #f)))"""))[1]
+
+    def load(*names):
+        """These levels, as a region's want-load and want-display do it. True once all are there"""
+        ev(f"""(begin (want-levels *load-state* (-> (new 'static 'boxed-array :type symbol {" ".join(f"'{n}" for n in names)} {"#f " * (6 - len(names))}) data))
+          {"".join(f"(want-display-level *load-state* '{n} 'display) " for n in names)} 0)""")
+        active = "(format #t \"@~A~%\" (and " + " ".join(f"(let ((l (level-get *level* '{n}))) (and l (= (-> l status) 'active)))" for n in names) + "))"
+        return until(lambda: "@#t" in ev(active), 12)
+
+    def places():
+        """{player: (state, x, y, z)}"""
+        return {n: (p["state"], *p["pos"]) for n, p in m.status()["players"].items()}
+
+    m.start("city-escort-kid")
+    ev("(define *fm-kid-car* (the-as vehicle #f))")
+    # found and used in the same frame
+    seat = """(begin (set! *fm-kid-car* (the-as vehicle #f))
+      (iterate-process-tree *active-pool* (lambda ((o process)) (if (and (type? o vehicle) (= (-> o pid) *coop-full-car*)) (set! *fm-kid-car* (the-as vehicle o))) #t) *null-kernel-context*)
+      (let ((c *fm-kid-car*) (p (coop-player-target 1)) (v (new 'stack-no-clear 'vector)) (was *coop-full-car*))
+        (when (and c p) (compute-seat-position c v 1) (move-to-point! (-> p control) v)
+          (let ((now (coop-free-seat? p c))) (set! *coop-full-car* 0) (format #t "@~A ~A~%" now (coop-free-seat? p c)) (set! *coop-full-car* was)))) 0)"""
+    offered = until(lambda: re.findall(r"@(#\S) (#\S)", ev(seat)), 15)
+    check("city-escort-kid: player 2 is offered no seat in the car the kid and the crocadog need", offered == [("#f", "#t")], offered)
+
+    m.start("tomb-poles")
+    go_to("tomb-poles-start")
+    put((1, 297, -79, 1278), (2, 350.9, -59.8, 1251.9))
+    time.sleep(0.4)
+    put((1, 297, -79, 1278))
+    sinks = until(lambda: state_of("tomb-stair-block-3") == "moving", 6)
+    time.sleep(5)
+    for _ in range(4):  # the one below is the nearer one: they fall past the block
+        put((1, 340, -80, 1228))
+        time.sleep(0.1)
+    stays = state_of("tomb-stair-block-3")
+    put((1, 297, -79, 1278))
+    time.sleep(1.5)
+    now = places()
+    check("tomb-poles: the stair block goes on for the player up there while the other falls", sinks and stays == "moving" and now[1][0] != "target-grab",
+          (sinks, stays, now))
+
+    ev("(begin " + "".join(f"(task-node-close! (game-task-node tomb-poles-{n}))" for n in ("block", "poles", "boulder")) + " 0)")
+    go_to("tomb-boulder-end")
+    put((1, 290, -53, 1086.5), (2, 278, -53, 1085.2))
+    time.sleep(1.5)
+    way(2, (278, -54.7, 1085.2), (270, -54.7, 1085.2), (262, -53.7, 1085.2), (254, -53.7, 1085.2), (251.5, -53.7, 1085.2))
+    time.sleep(1)
+    m.watch(20, pads=pads)
+    time.sleep(2)
+    eye = float(re.search(r"@(\S+)", ev("""(let ((prev (coop-switch-context 1))) (format #t "@~M~%" (-> (camera-pos) x)) (coop-switch-context prev) 0)"""))[1])
+    check("tomb-poles: after the scene player 2's camera is on their side of the door", eye < 262 and places()[2][1] < 262, (eye, places()))
+
+    m.start("tomb-water")
+    go_to("tomb-water-start")
+    guns = lambda: re.findall(r"@(\S+)", ev("""(dotimes (i 2) (let ((p (coop-player-target i))) (if p (format #t "@~A " (logtest? (state-flags prevent-gun) (-> p state-flags))))))"""))  # noqa: E731
+    seen = []
+    for one, two in (((-4, -54.8, 1273.4), (36, -54, 1275)), ((36, -54, 1275), (-4, -54.8, 1273.4))):
+        put((1, *one), (2, *two))
+        time.sleep(1.8)
+        seen.append((cams(), guns()))
+    check("tomb-water: only who is at the beetle room's button gets its camera",
+          [c for c, _ in seen] == [["cam-fixed", "cam-string"], ["cam-string", "cam-fixed"]], seen)
+    put((1, 36, -54, 1275), (2, 38, -54.8, 1273.4))
+    time.sleep(1.8)
+    seen.append((cams(), guns()))
+    check("tomb-water: no weapons for both there, and for both again outside", [g for _, g in seen] == [["#t", "#t"], ["#t", "#t"], ["#f", "#f"]], seen)
+
+    m.start("fortress-save-friends")
+    go_to("forrescb-mid")
+    loaded = load("forresca", "forrescb")
+    time.sleep(3)
+    m.protect()
+    put((2, 403, 18, 88), (1, 405, 18, 95))
+    until(lambda: state_of("fort-entry-gate-9") == "open", 6)
+    way(2, (403, 17.3, 88), (403, 17.3, 80), (403, 17.3, 73.4), (403, 17.3, 68), (403, 16, 60), (403, 14.5, 52), (403, 13.5, 44))
+    shut = until(lambda: state_of("fort-entry-gate-9") == "close", 6)
+    time.sleep(1)
+    now = places()
+    check("fortress-save-friends: the gate that unloads the level brings the other player through", loaded and shut and now[1][3] < 72 and now[2][3] < 72, (loaded, shut, now))
+
+    m.start("drill-mech")
+    m.protect()
+    # the regions at the start and on the jump down load the upper level again
+    ev("(begin (set! *execute-regions* #f) 0)")
+    below = load("drillmid", "drillb", "drillmtn")
+    time.sleep(1)
+    put((1, 16, -38.9, 212), (2, -10, -38.9, 214))
+    time.sleep(0.5)
+    ev("(begin (set! *execute-regions* #t) 0)")
+    opened = until(lambda: state_of("drill-elevator-doors-3") == "open", 6)
+    shaft = lambda: float(re.search(r"@(\S+)", ev("""(let ((p (the-as elevator (process-by-ename "drill-lift-1")))) (format #t "@~M~%" (if p (-> p root trans y) 0.0)))"""))[1])  # noqa: E731
+    way(2, (-10, -39.7, 214), (-21, -39.7, 216))
+    until(lambda: shaft() < -39, 20)
+    time.sleep(1)
+    way(2, (-21, -39.7, 216), (-30, -39.5, 212))
+    ride = []
+
+    def above():
+        ride.append(places())
+        return ride[-1].get(2, (0, 0, -99, 0))[2] > 7
+
+    up = until(above, 16)
+    now, lost = places(), [r[1] for r in ride if 1 in r and (r[1][2] < -45 or r[1][0] in ("target-death", "target-coop-spawn"))][:1]
+    check("drill-mech: the lift takes the other player along, whose level goes away", below and opened and up and now[1][2] > 7 and not lost, (below, opened, up, now, lost))
+
+
 TESTS = {k[5:]: v for k, v in list(globals().items()) if k.startswith("test_")}
 
 
