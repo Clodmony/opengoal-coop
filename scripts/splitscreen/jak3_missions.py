@@ -177,6 +177,8 @@ def close(task, pads):
     leave_guns()
     m.protect()
     t.ev(f"(begin (task-node-close! (game-task-node {node}) 'event) 0)")
+    if task == "factory-sky-battle":  # its last scene puts the players onto the factory: the ship goes, and below it is nothing
+        t.ev("""(begin (start 'play (get-continue-by-name *game-info* "factoryc-start-lfacrm2")) 0)""")
     after, seen = watch(40, 5, pads)
     problems = []
     if "@C #t" not in t.ev(f'(format #t "@C ~A~%" (task-node-closed? (game-task-node {node})))'):
