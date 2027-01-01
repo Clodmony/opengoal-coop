@@ -11,11 +11,15 @@ This note is about Jak 1 and what both games share (tools, release, lessons). **
 `HANDOFF-JAK2.md` on `jak2-coop` (`git show origin/jak2-coop:HANDOFF-JAK2.md`). Rewrite the one of the
 game you worked on.
 
-Last updated 2027-01-01 (controller list crash fixed, after v0.2.1).
+Last updated 2027-01-01 (the whole story played in one save; two bugs from it fixed).
 
 **In the next release, not in v0.2.1:** zoomer respawn on the pad (#287); the game thread locks to read the
-controller list (same commit as Jak 2's #291). The second (#292, merged)
-**changes C++**: `tip/` has the new binaries, the next package needs them too.
+controller list (#292, **changes C++**: `tip/` has the new binaries, the next package needs them too); a prompt per
+player and each view's own vis file (`coop/prompt-per-player`).
+
+**Whole story:** `campaign-chain` carried one co-op save from the title screen to the credits, nothing blocked it (see
+`TESTING.md`). Open from it: the crater's oracle ignored player 2 twice, not seen again in 5 talks; the shared prompt
+would explain it, the owner wasn't recorded. Next: repeat the chain with the fixes before the next release.
 
 ## Upstream sync (2026-12-28, #184)
 

@@ -146,6 +146,13 @@ the chain instead of referenced, because the second camera regenerates them befo
 reads the frame. Both views share one framebuffer (`m_view_fbo`), freed 600 frames after the last
 split frame.
 
+The ramdisk holds the VIS file of one level. With the players in two levels both views want theirs, so a level that
+loaded the ramdisk keeps it until its string has arrived (`coop-vis-wait?` in `decomp.gc`; it loses it after 10 frames
+without asking), and the original's "wanted level's vis" check in level-group update only runs while no file is loaded.
+
+On-screen prompts have one owner per player (`can-grab-display?`): `display-text-handle` for player 1,
+`*coop-prompt-handle*` for player 2. A prompt is drawn in the view of the player whose context the process runs in.
+
 Menus, pause and cutscenes (`movie?`) use one full-screen view of player 1 (`coop-want-split?`).
 
 Telling the players apart: on split frames each view shows a small "P1" (cyan) or "P2" (orange) in
