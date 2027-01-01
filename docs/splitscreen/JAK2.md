@@ -240,6 +240,16 @@ and the vehicles keep their speed (alone, the whole world slows): both players s
 **Vehicle physics:** the queues of the city traffic and of races hold 128 vehicles each. A new one takes a dead one's place first and is
 skipped when all 128 are alive. The city's traffic hash (253 places) was checked too: normal play stays far below it.
 
+**Speech stalls (sound overlord).** A line that cannot start yet no longer holds back the lines behind it: before, one
+request whose stream never arrived, or could not start, used up every check of the play list. Such a request stays queued
+until the game stops it; there is no expiry. Volume and pitch messages give their control slot back (before, up to 30 of
+31 stayed taken; speech still played). Both also happened without co-op. That this caused the stall at Sig's waypoint 17
+after a long session is likely, not proven.
+To diagnose: `(list-sounds)` (debug menu: List Sounds) writes `[streams]` lines to the game log: the stream lists, the four
+voices, control slots, buffers and pages. A voice with ready=1 running=0 paused=1 whose name is in `play` waits for its
+start; look at the entries before it. **Not while the music changes: the game hangs** (older than co-op, debug menu only).
+In scripts: `(if (not (check-busy *sound-loader-rpc*)) (list-sounds))`. Check: `jak2_test.py test speech`.
+
 ## Known gaps
 
 - Talk, turret and mech prompts share one query channel between the two players.
