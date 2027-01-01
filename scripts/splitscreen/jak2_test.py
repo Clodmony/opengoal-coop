@@ -4223,6 +4223,34 @@ def test_ways_three(pads):
           and all(p["pos"][1] > 3 for p in now["players"].values()), (rides, len(pids), lift(), [p["pos"] for p in now["players"].values()]))
 
 
+def test_ways_four(pads):
+    """The last skipped ways and fights: what broke there with two players."""
+    import jak2_missions as m
+
+    def put(*places):
+        """(player, x, y, z), ...: in the same frame"""
+        ev("(begin " + "".join(f"""(let ((p (coop-player-target {n - 1}))) (if p (move-to-point! (-> p control)
+          (new 'static 'vector :x (meters {x}) :y (meters {y}) :z (meters {z}) :w 1.0))))""" for n, x, y, z in places) + " 0)")
+
+    # Vin has something to say, the warp gate 20 m from him is open; player 2 talks and player 1 warps in the same moment
+    m.start("drill-eggs")
+    ev("""(begin (start 'play (get-continue-by-name *game-info* "vinroom-start")) 0)""")
+    time.sleep(3)
+    standing(30, 1, 2)
+    m.protect()
+    put((2, 1113.7, 25.7, 1130.1), (1, 1118.4, 25.7, 1149.4))
+    time.sleep(1.5)
+    for down in (True, False):
+        for p in pads:
+            p.button("triangle", down)
+        time.sleep(0.08)
+    time.sleep(0.5)
+    began = m.describe(m.status())
+    now, _ = m.watch(14)  # a scene is skipped
+    check("vinroom: one player talks and the other one warps in the same moment, both are free again", "stance, P2 target-stance" not in began and m.ready(now),
+          (began, m.describe(now)))
+
+
 TESTS = {k[5:]: v for k, v in list(globals().items()) if k.startswith("test_")}
 
 

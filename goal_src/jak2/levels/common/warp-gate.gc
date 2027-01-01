@@ -565,9 +565,11 @@
                      )
                    (time-elapsed? (-> self state-time) (seconds 0.1))
                    )
-          (if (and (cpad-pressed? (coop-pad) triangle) (process-grab? *target* #f)) ;; og:preserve-this coop
-              (go-virtual use (-> self continue))
-              )
+          ;; og:preserve-this coop: not while the partner's scene begins, see coop-warping?
+          (when (and (cpad-pressed? (coop-pad) triangle) (not (and (coop-active?) *scene-player*)) (process-grab? *target* #f))
+            (set! *coop-warp-gate* (process->handle self))
+            (go-virtual use (-> self continue))
+            )
           (script-eval (-> self on-close))
           (let ((gp-0
                   (new 'stack 'font-context *font-default-matrix* 32 320 0.0 (font-color default) (font-flags shadow kerning))

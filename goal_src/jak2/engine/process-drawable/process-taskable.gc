@@ -157,7 +157,7 @@
              (go-virtual hide)
              )
          )
-        ((or (not *target*) *scene-player* (coop-restart-pending?)) ;; og:preserve-this coop
+        ((or (not *target*) *scene-player* (coop-restart-pending?) (coop-warping?)) ;; og:preserve-this coop
          )
         ((not (-> self will-talk))
          (if (>= (- (-> *display* game-clock frame-counter) (-> self last-talk)) (seconds 5))
@@ -304,7 +304,7 @@
       )
     )
   :code (behavior ((arg0 game-task-event))
-    (when (-> arg0 scene)
+    (when (and (-> arg0 scene) (not (coop-warping?))) ;; og:preserve-this coop: both can press in the same frame
       (let ((gp-1 (ppointer->handle (process-spawn scene-player :init scene-player-init (-> arg0 scene) #t #f))))
         (while (and (handle->process (the-as handle gp-1)) (not (movie?)))
           (suspend)

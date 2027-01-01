@@ -995,6 +995,16 @@
     )
   )
 
+(define *coop-warp-gate* (the-as handle #f)) ;; the last warp gate a player has used
+
+(defun coop-warping? ()
+  "Is a player on their way through a warp gate? A scene that began now would drop the levels the gate waits for, and would
+   itself wait for the player in the gate: for good."
+  (let ((gate (handle->process *coop-warp-gate*)))
+    (the-as symbol (and (coop-active?) gate (-> gate next-state) (= (-> gate next-state name) 'use)))
+    )
+  )
+
 (defun coop-hold-update ()
   "Once per frame: a scene, which grabs only player 1, and a failed mission, which grabs or kills only the
    player it counts on, hold the partner too and give them back when they are over. The partner of a player in a section

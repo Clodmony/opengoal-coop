@@ -158,6 +158,8 @@
 (define-extern coop-dies-alone? (function process symbol object))
 (define-extern coop-respawn (function process none))
 (define-extern coop-restart-pending? (function symbol))
+(define-extern coop-warping? (function symbol))
+(define-extern *coop-warp-gate* handle)
 (define-extern coop-mission-failing? (function symbol)) ;; in task-control.gc, which is compiled after splitscreen.gc
 (define-extern coop-start-player2 (function none))
 (declare-type target process-focusable)
