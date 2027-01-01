@@ -4297,12 +4297,16 @@ def test_ways_four(pads):
     first = m.status()["players"][2]["pid"]
     ev("(begin (script-eval '(want-load 'tomba)) 0)")
     time.sleep(2)
-    now = m.status() if "@UP" in ev('(format #t "@UP~%")', 5) else None  # not even an answer: the game is gone
+    alive = lambda: "@UP" in ev('(format #t "@UP~%")', 5)  # noqa: E731
+    now = m.status() if alive() else None
     if now:
         standing(10, 1, 2)
         now = m.status()
-    check("tomb-poles: player 2 hangs on a pole whose level goes, they fall and come back beside player 1", hangs and now and m.ready(now)
-          and now["players"][2]["pid"] != first, (hangs, now and m.describe(now)))
+    if not now:
+        check("tomb-poles: player 2 hangs on a pole whose level goes", False, "the game is gone")
+        sys.exit(1)  # no other test can run
+    check("tomb-poles: player 2 hangs on a pole whose level goes, they fall and come back beside player 1", hangs and m.ready(now)
+          and now["players"][2]["pid"] != first, (hangs, m.describe(now)))
 
 
 TESTS = {k[5:]: v for k, v in list(globals().items()) if k.startswith("test_")}
