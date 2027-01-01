@@ -1577,6 +1577,9 @@
     (until (process-release? *target*)
       (suspend)
       )
+    (when (and (coop-active?) (= (-> self task current-node) (game-task-node city-jetboard-bbush-introduction)))
+      (set! (-> *coop-game* starter) (process->handle *target*)) ;; og:preserve-this coop
+      )
     (task-node-close! (-> self task current-node) 'event)
     (go-virtual idle)
     )
@@ -2753,6 +2756,11 @@
 ;; og:preserve-this override to increase stack for jetboard trick tracker
 (defmethod init! ((this task-manager-bbush-board))
   (stack-size-set! (-> this main-thread) 1024)
+  ;; og:preserve-this coop: remember the life, not the position of whoever happens to pass the judge.
+  (let ((starter (handle->process (-> *coop-game* starter))))
+    (coop-begin-game this (if (and (coop-active?) starter (= starter (coop-player-target 1))) 1 0))
+    (set! (-> *coop-game* starter) (the-as handle #f))
+    )
   (let ((t9-0 (method-of-type task-manager init!)))
     (t9-0 this)
     )
@@ -2953,7 +2961,11 @@
   :virtual #t
   :event (behavior ((proc process) (argc int) (message symbol) (block event-message-block))
     (case message
+      (('coop-player-gone)
+       (send-event self 'fail) ;; og:preserve-this coop
+       )
       (('trick-judge)
+       (if (and (coop-active?) (= self (handle->process (-> *coop-game* host))) (!= proc (handle->process (-> *coop-game* life)))) (return #f)) ;; og:preserve-this coop
        (set! (-> self score) (the-as float (-> block param 1)))
        (let ((v0-0 (the-as object #t)))
          (set! (-> self challenge-done) (the-as symbol v0-0))
@@ -2964,6 +2976,25 @@
         (task-manager-event-handler proc argc message block)
         )
       )
+    )
+  ;; og:preserve-this coop
+  :trans (behavior ()
+    (if (coop-game-lost? self) (send-event self 'fail))
+    (call-parent-state-handler trans)
+    )
+  :exit (behavior ()
+    (when (and (coop-active?) (= self (handle->process (-> *coop-game* host))))
+      (let ((starter (handle->process (-> *coop-game* life))))
+        (when starter
+          (when (= self (handle->process (-> (the-as target starter) notify)))
+            (set! (-> (the-as target starter) notify) (the-as handle #f))
+            )
+          (send-event starter 'reset-pickup 'trick-judge)
+          )
+        )
+      )
+    (coop-end-game self)
+    (call-parent-state-handler exit)
     )
   :code (behavior ()
     (until #f

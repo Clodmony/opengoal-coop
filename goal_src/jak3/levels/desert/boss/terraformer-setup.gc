@@ -1221,7 +1221,7 @@
   (let ((f0-4 (lerp-scale
                 3686.4
                 0.0
-                (vector-vector-distance-squared (-> self foot-lock old-position) (target-pos 0))
+                (vector-vector-distance-squared (-> self foot-lock old-position) (coop-pos-near (-> self foot-lock old-position))) ;; og:preserve-this coop
                 (square 204800.0)
                 (square 1024000.0)
                 )
@@ -1673,7 +1673,7 @@
                                                                              )
                                              )
                          )
-                       (or (= proc *target*) (type? s5-0 vehicle))
+                       (or (coop-combatant? proc) (type? s5-0 vehicle)) ;; og:preserve-this coop
                        )
               (dotimes (gp-1 6)
                 (send-event (handle->process (-> self targets gp-1)) 'disable-collision)
@@ -2008,7 +2008,8 @@
     )
   (let ((s5-3 (vector<-cspace! (new 'stack-no-clear 'vector) (joint-node terraformer-lod0-jg main))))
     (cond
-      ((< (square 1433600.0) (vector-vector-distance-squared s5-3 (target-pos 0)))
+      ((< (square 1433600.0) (vector-vector-distance-squared s5-3 (coop-pos-near s5-3))) ;; og:preserve-this coop
+       (coop-unpin self) ;; og:preserve-this coop
        (set! (-> self mines-to-launch) 0)
        (set! v0-11 (current-time))
        (set! (-> self mine-timer) (the-as time-frame v0-11))
@@ -2018,6 +2019,7 @@
        (when (or (time-elapsed? (-> self mine-timer) (seconds 10))
                  (and arg0 (time-elapsed? (-> self mine-timer) (seconds 1)))
                  )
+         (coop-pin self) ;; og:preserve-this coop
          (let ((f0-4 (ja-aframe-num 0)))
            (if (or (and (< 2200.0 f0-4) (< f0-4 4700.0))
                    (or (nonzero? (-> self mine-rounds-till-drones)) (handle->process (-> self drone)))
@@ -2788,7 +2790,17 @@
   (if (= (-> *game-info* counter) 0.0)
       (send-event this 'complete)
       )
+  ;; og:preserve-this coop: height is stored on the car, not the task.
   (cond
+    ((coop-active?)
+     (with-coop-fighters
+       (let ((veh (coop-camera-vehicle *target*)))
+         (when (and veh (not (-> *target* pilot passenger?)))
+           (send-event veh 'set-string-height #x46400000)
+           )
+         )
+       )
+     )
     ((and *target* (focus-test? *target* pilot) (nonzero? (-> *target* pilot)))
      (if (and (not (-> this pilot-mode?))
               (send-event (handle->process (-> *target* pilot vehicle)) 'set-string-height #x46400000)

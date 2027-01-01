@@ -1750,6 +1750,10 @@
 
 (defmethod taskman-event-handler ((this task-manager-wascity-gungame) (arg0 process) (arg1 int) (arg2 symbol) (arg3 event-message-block))
   (case arg2
+    (('coop-player-gone)
+     (task-manager-wascity-gungame-method-32 this) ;; og:preserve-this coop
+     (if (zero? (-> this info index)) (send-event this 'fail) (set-time-limit this))
+     )
     (('fire)
      (let ((v0-0 (the-as object (+ (-> this numshots) 1))))
        (set! (-> this numshots) (the-as int v0-0))
@@ -1779,8 +1783,14 @@
       (set! (-> this wct) (process->handle (process-by-name "wascity-turret-1" *active-pool*)))
       )
   (send-event (handle->process (-> this wct)) 'radar-reset)
+  ;; og:preserve-this coop: solo-player identifies the rider even while the partner is carried alongside.
+  (when (coop-game-lost? this)
+    (coop-end-game this)
+    (send-event this 'coop-player-gone)
+    (return #f)
+    )
   (let ((s5-0 (new 'stack-no-clear 'vector)))
-    (vector-copy! s5-0 (target-pos 0))
+    (vector-copy! s5-0 (coop-pos-near (new 'static 'vector :x 6582272.0 :y 262144.0 :z -1955430.4))) ;; og:preserve-this coop
     (let ((a1-3 (new 'stack-no-clear 'vector)))
       (set! (-> a1-3 x) 6582272.0)
       (set! (-> a1-3 y) 262144.0)
@@ -1908,6 +1918,7 @@
                   (-> this been-out-of-turret?)
                   (not (-> this hud-active?))
                   )
+         (coop-begin-game this *coop-player*) ;; og:preserve-this coop
          (set-setting! 'music 'wasgun 0.0 0)
          (set-setting! 'minimap 'clear 0.0 (minimap-flag minimap))
          (set! (-> this hud-score)
@@ -2444,6 +2455,7 @@
     (set! (-> this hud-goal) (the-as handle #f))
     (set! (-> this hud-reticle) (the-as handle #f))
     (set! (-> this hud-active?) #f)
+    (coop-end-game this) ;; og:preserve-this coop
     )
   (none)
   )

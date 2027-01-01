@@ -960,8 +960,8 @@
   (cond
     (arg0
       ;; og:preserve-this
-      (set! (-> self rotyvv) (analog-input-horizontal-first (the-as int (-> *cpad-list* cpads 0 leftx)) 128.0 64.0 96.0 -163840.0))
-      (set! (-> self rotxvv) (analog-input-vertical-first (the-as int (-> *cpad-list* cpads 0 lefty)) 128.0 32.0 110.0 -127431.11))
+      (set! (-> self rotyvv) (analog-input-horizontal-first (the-as int (-> (coop-player-cpad) leftx)) 128.0 64.0 96.0 -163840.0)) ;; og:preserve-this coop
+      (set! (-> self rotxvv) (analog-input-vertical-first (the-as int (-> (coop-player-cpad) lefty)) 128.0 32.0 110.0 -127431.11)) ;; og:preserve-this coop
       ;; (if (-> *setting-control* cam-current flip-vertical)
       ;;     (set! (-> self rotxvv) (- (-> self rotxvv)))
       ;;     )
@@ -1189,7 +1189,7 @@
         )
     )
   :trans (behavior ()
-    (if (cpad-hold? 0 r1)
+    (if (cpad-hold? (coop-pad) r1) ;; og:preserve-this coop
         (go-virtual firing)
         )
     )
@@ -1214,7 +1214,7 @@
     )
   :trans (behavior ()
     (if (and (time-elapsed? (-> self state-time) (seconds 0.01))
-             (not (logtest? (-> *cpad-list* cpads 0 button0-abs 0) (pad-buttons r1)))
+             (not (logtest? (-> (coop-player-cpad) button0-abs 0) (pad-buttons r1))) ;; og:preserve-this coop
              )
         (go-virtual active)
         )
@@ -1672,7 +1672,7 @@
     )
   :trans (behavior ()
     (when (and *target*
-               (not (cpad-hold? 0 l1))
+               (not (cpad-hold? (coop-pad) l1)) ;; og:preserve-this coop
                (handle->process (-> self scorp))
                (not (focus-test? *target* in-head light board mech dark teleporting))
                (and (< (vector-vector-xz-distance (-> self trans) (target-pos 0)) 61440.0)
@@ -1696,7 +1696,7 @@
                 )
           )
         (set! (-> gp-1 flags) (font-flags shadow kerning large))
-        (print-game-text
+        (coop-print-query ;; og:preserve-this coop
           (lookup-text! *common-text* (text-id text-0083) #f)
           gp-1
           #f
@@ -1704,7 +1704,7 @@
           (bucket-id hud-draw-hud-alpha)
           )
         )
-      (if (and (cpad-pressed? 0 triangle) (send-event *target* 'change-mode 'turret self))
+      (if (and (cpad-pressed? (coop-pad) triangle) (send-event *target* 'change-mode 'turret self)) ;; og:preserve-this coop
           (go-virtual setup)
           )
       )

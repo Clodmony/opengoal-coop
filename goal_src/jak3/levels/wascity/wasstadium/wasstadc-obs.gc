@@ -102,7 +102,7 @@
   (let ((s4-0 (new 'stack-no-clear 'vector)))
     (vector-copy! s4-0 (-> this root trans))
     (set! (-> s4-0 w) 32768.0)
-    (if (and *target* (< (vector-vector-distance (target-pos 0) s4-0) (-> s4-0 w)))
+    (if (and *target* (< (vector-vector-distance (coop-pos-near s4-0) s4-0) (-> s4-0 w))) ;; og:preserve-this coop
         (return #f)
         )
     (set! (-> s4-0 w) 16384.0)
@@ -680,7 +680,7 @@
     (when (-> self spawn-lava?)
       (activate!
         *camera-smush-control*
-        (lerp-scale 409.6 0.0 (vector-vector-xz-distance (target-pos 0) (-> self root trans)) 114688.0 143360.0)
+        (lerp-scale 409.6 0.0 (vector-vector-xz-distance (coop-pos-near-xz (-> self root trans)) (-> self root trans)) 114688.0 143360.0) ;; og:preserve-this coop
         37
         600
         1.0
@@ -1462,7 +1462,7 @@
               )
           (matrix->trans s5-0 (-> s4-0 basepos))
           (cond
-            ((< (vector-vector-distance (target-pos 0) (-> self root trans)) 122880.0)
+            ((< (vector-vector-distance (coop-pos-near (-> self root trans)) (-> self root trans)) 122880.0) ;; og:preserve-this coop
              (+! (-> s4-0 basepos x) (-> *wstd-fight-large-plat* gp-0 x-off))
              (+! (-> s4-0 basepos z) (-> *wstd-fight-large-plat* gp-0 z-off))
              )
@@ -2012,14 +2012,16 @@
     (until (process-grab? *target* #f)
       (suspend)
       )
-    (let ((gp-1 (-> *game-info* gun-type)))
+    (let ((gp-1 (-> *game-info* gun-type))
+          (other (if (coop-active?) (coop-player-gun (- 1 *coop-player*)) (-> *game-info* gun-type)))) ;; og:preserve-this coop
       (set-setting! 'change-gun #t 0.0 0)
       (suspend-for (seconds 5)
         )
       (set! (-> self gui-id)
             (add-process *gui-control* self (gui-channel message) (gui-action play) (-> self name) 81920.0 0)
             )
-      (until (!= gp-1 (-> *game-info* gun-type))
+      (until (or (!= gp-1 (-> *game-info* gun-type))
+                 (and (coop-active?) (!= other (coop-player-gun (- 1 *coop-player*))))) ;; og:preserve-this coop
         (print-text self (-> self text-id))
         (suspend)
         )
@@ -2091,7 +2093,8 @@
       (set! (-> self gui-id)
             (add-process *gui-control* self (gui-channel message) (gui-action play) (-> self name) 81920.0 0)
             )
-      (until (= gp-2 (-> *game-info* gun-type))
+      (until (or (= gp-2 (-> *game-info* gun-type))
+                 (and (coop-active?) (= gp-2 (coop-player-gun (- 1 *coop-player*))))) ;; og:preserve-this coop
         (print-text self (-> self text-id))
         (suspend)
         )
@@ -2135,7 +2138,7 @@
 
 (defmethod task-manager-arena-fight-base-method-34 ((this task-manager-arena-fight))
   (seek! (-> this crowd-intensity) 0.0 (* 5.0 (seconds-per-frame)))
-  (when (cpad-pressed? 0 r1)
+  (when (or (cpad-pressed? 0 r1) (and (coop-active?) (cpad-pressed? 1 r1))) ;; og:preserve-this coop
     (set! (-> this display-fire) #f)
     (set-action!
       *gui-control*
@@ -2230,9 +2233,11 @@
       (set! (-> self display-fire) #f)
       (persist-with-delay *setting-control* 'gun (seconds 0.1) 'gun #f 0.0 0)
       (persist-with-delay *setting-control* 'board (seconds 0.1) 'board #f 0.0 0)
-      (when (and *target* (not (logtest? (focus-status dark) (-> *target* focus-status))))
-        (send-event *target* 'change-mode 'darkjak #f (darkjak-stage force-on active))
-        (send-event (ppointer->process *crowd-manager*) 'darkjak)
+      (with-coop-fighters ;; og:preserve-this coop
+        (when (and *target* (not (logtest? (focus-status dark) (-> *target* focus-status))))
+          (send-event *target* 'change-mode 'darkjak #f (darkjak-stage force-on active))
+          (send-event (ppointer->process *crowd-manager*) 'darkjak)
+          )
         )
       )
     )
@@ -2285,9 +2290,11 @@
       (until (< (vector-vector-distance gp-0 (coop-pos-near gp-0)) 12288.0) ;; og:preserve-this coop
         (persist-with-delay *setting-control* 'gun (seconds 0.1) 'gun #f 0.0 0)
         (persist-with-delay *setting-control* 'board (seconds 0.1) 'board #f 0.0 0)
-        (if (and *target* (not (logtest? (focus-status dark) (-> *target* focus-status))))
-            (send-event *target* 'change-mode 'darkjak #f (darkjak-stage force-on active))
-            )
+        (with-coop-fighters ;; og:preserve-this coop
+          (if (and *target* (not (logtest? (focus-status dark) (-> *target* focus-status))))
+              (send-event *target* 'change-mode 'darkjak #f (darkjak-stage force-on active))
+              )
+          )
         (suspend)
         )
       )
@@ -2295,7 +2302,9 @@
       (suspend)
       )
     (send-event (handle->process (-> self arrow-h)) 'leave)
-    (send-event *target* 'end-mode 'darkjak)
+    (with-coop-fighters ;; og:preserve-this coop
+      (send-event *target* 'end-mode 'darkjak)
+      )
     (send-event *target* 'end-mode 'grab)
     (suspend-for (seconds 2)
       )
@@ -2353,9 +2362,11 @@
         (set! (-> this display-fire) #f)
         (persist-with-delay *setting-control* 'gun (seconds 0.1) 'gun #f 0.0 0)
         (persist-with-delay *setting-control* 'board (seconds 0.1) 'board #f 0.0 0)
-        (if (and *target* (not (logtest? (focus-status dark) (-> *target* focus-status))))
-            (send-event *target* 'change-mode 'darkjak #f (darkjak-stage force-on active))
-            )
+        (with-coop-fighters ;; og:preserve-this coop
+          (if (and *target* (not (logtest? (focus-status dark) (-> *target* focus-status))))
+              (send-event *target* 'change-mode 'darkjak #f (darkjak-stage force-on active))
+              )
+          )
         )
       )
     )
@@ -2712,15 +2723,17 @@
        (if (time-elapsed? (-> this dj-train-time) (seconds 30))
            (set! (-> this dj-train) (the-as uint 3))
            )
-       (when (and *target* (focus-test? *target* dark))
+       (when (coop-either? tgt (focus-test? tgt dark)) ;; og:preserve-this coop
          (set-time! (-> this dj-train-time))
          (+! (-> this dj-train) 1)
-         (send-event *target* 'get-notify this)
+         (with-coop-fighters ;; og:preserve-this coop
+           (send-event *target* 'get-notify this)
+           )
          )
        )
       ((= v1-5 2)
        (if (or (time-elapsed? (-> this dj-train-time) (seconds 30))
-               (and *target* (not (logtest? (focus-status dark) (-> *target* focus-status))))
+               (and *target* (not (coop-either? tgt (focus-test? tgt dark)))) ;; og:preserve-this coop
                )
            (set! (-> this dj-train) (the-as uint 3))
            )
@@ -2754,7 +2767,9 @@
          (the-as (function gui-connection symbol) #f)
          (the-as process #f)
          )
-       (send-event *target* 'get-notify #f)
+       (with-coop-fighters ;; og:preserve-this coop
+         (send-event *target* 'get-notify #f)
+         )
        )
       )
     )
@@ -2772,7 +2787,7 @@
         (dotimes (s4-3 4)
           (let ((s3-3 (as-type (handle->process (-> this platform s4-3)) wstd-fight-plat)))
             (when (and s3-3 (not (send-event (handle->process (-> this platform s4-3)) 'is-down?)))
-              (let ((f0-11 (vector-vector-distance (target-pos 0) (-> s3-3 root trans))))
+              (let ((f0-11 (vector-vector-distance (coop-pos-near (-> s3-3 root trans)) (-> s3-3 root trans)))) ;; og:preserve-this coop
                 (when (or (= s5-3 -1) (< f0-11 f30-0))
                   (set! s5-3 s4-3)
                   (set! f30-0 f0-11)

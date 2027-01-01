@@ -1643,7 +1643,7 @@
       )
     (cond
       ((= (-> this target) (-> *blow-tower-targets* hellcat))
-       (cpad-set-buzz! (-> *cpad-list* cpads 0) 1 204 (seconds 0.4))
+       (cpad-set-buzz! (coop-victim-pad (handle->process (-> this target))) 1 204 (seconds 0.4)) ;; og:preserve-this coop
        (let* ((a0-16 *screen-filter*)
               (t9-2 (method-of-object a0-16 setup))
               (a1-3 (new 'stack-no-clear 'vector))

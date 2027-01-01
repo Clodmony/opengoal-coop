@@ -896,7 +896,7 @@
         (rigid-body-control-method-22 (-> this rbody) s3-0 s4-0)
         )
       (when #f
-        (let ((f0-29 (analog-input (the-as int (-> *cpad-list* cpads 0 rightx)) 128.0 48.0 110.0 1.0)))
+        (let ((f0-29 (analog-input (the-as int (-> (coop-player-cpad) rightx)) 128.0 48.0 110.0 1.0))) ;; og:preserve-this coop
           (set! (-> this rolling) #f)
           (when (!= f0-29 0.0)
             (set! (-> this rolling) #t)

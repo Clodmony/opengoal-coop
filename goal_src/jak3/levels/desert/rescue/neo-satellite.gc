@@ -2746,7 +2746,7 @@
   :enter (behavior ()
     (sound-stop (-> self snd-hover))
     (activate! *camera-smush-control* 1228.8 45 240 1.0 0.9 (-> *display* camera-clock))
-    (cpad-set-buzz! (-> *cpad-list* cpads 0) 1 229 (seconds 0.5))
+    (cpad-set-buzz! (coop-victim-pad (handle->process (-> self focus handle))) 1 229 (seconds 0.5)) ;; og:preserve-this coop
     (send-event (handle->process (-> self warp-handle)) 'turn-off)
     (cond
       ((logtest? (-> group-neo-sat-ground-impact flags) (sp-group-flag sp13))

@@ -1417,7 +1417,7 @@
                                     (sound-play "bb-walk" :position (-> s1-0 position))
                                     )
                                 (if (bombbot-method-207 this)
-                                    (cpad-set-buzz! (-> *cpad-list* cpads 0) 1 (the int (* 255.0 (* 0.00061035156 f30-1))) (seconds 0.2))
+                                    (cpad-set-buzz! (coop-player-cpad) 1 (the int (* 255.0 (* 0.00061035156 f30-1))) (seconds 0.2)) ;; og:preserve-this coop
                                     )
                                 )
                               )
@@ -3718,7 +3718,7 @@
     (sound-stop (-> self cannon-sound))
     )
   :trans (behavior ()
-    (let ((f0-1 (the float (+ (-> *cpad-list* cpads 0 righty) -128))))
+    (let ((f0-1 (the float (+ (-> (coop-player-cpad) righty) -128)))) ;; og:preserve-this coop
       (when (< 32.0 (fabs f0-1))
         (set! (-> self camera-x-angle) (- (-> self camera-x-angle) (* 0.3 (seconds-per-frame) f0-1)))
         (if (< 25.0 (-> self camera-x-angle))
@@ -3771,7 +3771,7 @@
       )
     (when (the-as process-focusable (handle->process (-> self focus handle)))
       )
-    (when (and (cpad-pressed? 0 r1) (>= (+ (current-time) (seconds -0.02)) (-> self next-shoot)))
+    (when (and (cpad-pressed? (coop-pad) r1) (>= (+ (current-time) (seconds -0.02)) (-> self next-shoot))) ;; og:preserve-this coop
       (set-time! (-> self next-shoot))
       (bombbot-method-197 self)
       )
@@ -3820,10 +3820,10 @@
               (vector-rotate90-around-y! s4-0 gp-0)
               (vector-cross! gp-0 (-> self root gspot-normal) s4-0)
               )
-            (vector-rotate-around-y! gp-0 gp-0 (-> *cpad-list* cpads 0 stick0-dir))
-            (vector+*! s5-0 (-> self root trans) gp-0 (* 12288.0 (-> *cpad-list* cpads 0 stick0-speed)))
+            (vector-rotate-around-y! gp-0 gp-0 (-> (coop-player-cpad) stick0-dir)) ;; og:preserve-this coop
+            (vector+*! s5-0 (-> self root trans) gp-0 (* 12288.0 (-> (coop-player-cpad) stick0-speed))) ;; og:preserve-this coop
             (set! (-> self root transv y) 0.0)
-            (when (< 0.4 (-> *cpad-list* cpads 0 stick0-speed))
+            (when (< 0.4 (-> (coop-player-cpad) stick0-speed)) ;; og:preserve-this coop
               (let ((v1-25 (-> self nav state)))
                 (logclear! (-> v1-25 flags) (nav-state-flag directional-mode))
                 (logior! (-> v1-25 flags) (nav-state-flag target-poly-dirty))
@@ -3838,7 +3838,7 @@
             )
           )
         (let ((v1-35 (-> self nav)))
-          (set! (-> v1-35 target-speed) (* 49152.0 (-> *cpad-list* cpads 0 stick0-speed)))
+          (set! (-> v1-35 target-speed) (* 49152.0 (-> (coop-player-cpad) stick0-speed))) ;; og:preserve-this coop
           )
         0
         (nav-enemy-method-187 self)
@@ -3875,7 +3875,7 @@
   "Pick and play the damage/death sound."
   ((method-of-type bombbot play-damage-or-death-sound) this arg0)
   (the-as sound-id (if (zero? arg0)
-                       (cpad-set-buzz! (-> *cpad-list* cpads 0) 1 255 (seconds 0.3))
+                       (cpad-set-buzz! (coop-player-cpad) 1 255 (seconds 0.3)) ;; og:preserve-this coop
                        )
           )
   )

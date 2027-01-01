@@ -2156,16 +2156,16 @@
       (when (and (time-elapsed? (-> s4-0 fire-time) (seconds 0.02)) (let ((v1-6 (-> s4-0 index)))
                                                                       (cond
                                                                         ((zero? v1-6)
-                                                                         (cpad-pressed? 0 triangle)
+                                                                         (cpad-pressed? (coop-pad) triangle) ;; og:preserve-this coop
                                                                          )
                                                                         ((= v1-6 1)
-                                                                         (cpad-pressed? 0 circle)
+                                                                         (cpad-pressed? (coop-pad) circle) ;; og:preserve-this coop
                                                                          )
                                                                         ((= v1-6 2)
-                                                                         (cpad-pressed? 0 x)
+                                                                         (cpad-pressed? (coop-pad) x) ;; og:preserve-this coop
                                                                          )
                                                                         (else
-                                                                          (cpad-pressed? 0 square)
+                                                                          (cpad-pressed? (coop-pad) square) ;; og:preserve-this coop
                                                                           )
                                                                         )
                                                                       )
@@ -2213,11 +2213,11 @@
     0
     )
   (logclear!
-    (-> *cpad-list* cpads 0 button0-abs 0)
+    (-> (coop-player-cpad) button0-abs 0) ;; og:preserve-this coop
     (pad-buttons up right down left l1 r1 triangle circle x square)
     )
   (logclear!
-    (-> *cpad-list* cpads 0 button0-rel 0)
+    (-> (coop-player-cpad) button0-rel 0) ;; og:preserve-this coop
     (pad-buttons up right down left l1 r1 triangle circle x square)
     )
   0
@@ -2511,7 +2511,7 @@
                      )
                )
              (set! (-> gp-1 flags) (font-flags shadow kerning large))
-             (print-game-text
+             (coop-print-query ;; og:preserve-this coop
                (lookup-text! *common-text* (text-id text-0087) #f)
                gp-1
                #f
@@ -2519,7 +2519,7 @@
                (bucket-id hud-draw-hud-alpha)
                )
              )
-           (if (cpad-pressed? 0 triangle)
+           (if (cpad-pressed? (coop-pad) triangle) ;; og:preserve-this coop
                (go-virtual wait-for-start)
                )
            )
@@ -2555,6 +2555,21 @@
 
 (defstate wait-for-start (was-pre-game)
   :virtual #t
+  ;; og:preserve-this coop: pin before the first grab attempt, including a scripted start.
+  :enter (behavior () (coop-begin-game self *coop-player*))
+  :event (behavior ((proc process) (argc int) (message symbol) (block event-message-block))
+    (when (= message 'coop-player-gone)
+      (coop-fail-machine (game-task-node wascity-pre-game-resolution))
+      (go-virtual idle)
+      )
+    )
+  :trans (behavior ()
+    (when (coop-game-lost? self)
+      (coop-end-game self)
+      (coop-fail-machine (game-task-node wascity-pre-game-resolution))
+      (go-virtual idle)
+      )
+    )
   :code (behavior ()
     (setup-masks (-> self draw) 2 0)
     (while (or (not *target*) (not (process-grab? *target* #f)))
@@ -2569,6 +2584,7 @@
   :virtual #t
   :event (behavior ((proc process) (argc int) (message symbol) (block event-message-block))
     (case message
+      (('coop-player-gone) (coop-fail-machine (game-task-node wascity-pre-game-resolution)) (go-virtual idle)) ;; og:preserve-this coop
       (('done)
        (set-time! (-> self miss-time))
        (let ((v0-0 (the-as number (+ (-> self miss-count) 1))))
@@ -2692,7 +2708,8 @@
       (send-event (handle->process (-> self hud-miss)) 'hide-and-die)
       (send-event (handle->process (-> self hud-goal)) 'hide-and-die)
       (remove-setting! 'entity-name)
-      (if (and *target* (focus-test? *target* grabbed))
+      (if (and *target* (focus-test? *target* grabbed)
+               (or (not (coop-active?)) (coop-grabbed-by? self *coop-player*))) ;; og:preserve-this coop
           (process-release? *target*)
           )
       (remove-setting! 'airlock)
@@ -2708,18 +2725,19 @@
       (send-event *target* 'draw #t)
       (update-high-score! *game-info* (game-score neo-sat-game) (-> self score))
       (logclear!
-        (-> *cpad-list* cpads 0 button0-abs 0)
+        (-> (coop-player-cpad) button0-abs 0) ;; og:preserve-this coop
         (pad-buttons up right down left l1 r1 triangle circle x square)
         )
       (logclear!
-        (-> *cpad-list* cpads 0 button0-rel 0)
+        (-> (coop-player-cpad) button0-rel 0) ;; og:preserve-this coop
         (pad-buttons up right down left l1 r1 triangle circle x square)
         )
+      (coop-end-game self) ;; og:preserve-this coop
       )
     )
   :trans (behavior ()
     (cond
-      ((or (and *cheat-mode* (cpad-pressed? 0 l1)) (>= (-> self miss-count) (-> self miss-max)))
+      ((or (coop-game-lost? self) (and *cheat-mode* (cpad-pressed? 0 l1)) (>= (-> self miss-count) (-> self miss-max))) ;; og:preserve-this coop
        (go-virtual lose)
        )
       ((or (and *cheat-mode* (cpad-pressed? 0 r1))

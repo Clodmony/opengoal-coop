@@ -1267,7 +1267,7 @@
            )
          )
        (activate! (-> this smush-control) 0.2 15 75 1.0 0.9 (-> *display* entity-clock))
-       (cpad-set-buzz! (-> *cpad-list* cpads 0) 1 204 (seconds 0.1))
+       (cpad-set-buzz! (coop-victim-pad this) 1 204 (seconds 0.1)) ;; og:preserve-this coop
        (sound-play "turret-take-hit")
        (set! (-> this red-filter-timer) (+ (current-time) (seconds 0.08)))
        (set-time! (-> this focus-ignore-timer))

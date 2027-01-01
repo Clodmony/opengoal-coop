@@ -148,6 +148,26 @@ Test: `use`.
 - Tests: `races` (ends laps with the game's own method), `race_line` (drives over the line). Nobody has driven a whole race or gone through
   the real gate of an artifact run.
 
+## Bosses and minigames
+
+- **Who a boss attacks** (`coop-pin`, `*coop-attacks*`): the nearest living player when the attack begins, until it ends; the other one if
+  that player dies. Swords, guns and tentacles follow their owner. Contact counts for whoever is touched (`coop-combatant?`), blasts for
+  everybody in range (`with-coop-fighters`). Both views draw the boss's health (`coop-draw-hud`). One dead: the fight goes on as it is.
+- **A minigame belongs to a life** (`*coop-game*`, `coop-begin-game`): the pad, view, HUD, hints (`coop-print-hint`) and score of the player
+  who started it. It is lost when that player dies and never passes to the partner. The partner is free at the arcade machine and held at
+  the shooting range (`coop-fight-solo?`).
+- **Companions** keep their seat (`coop-claim-seat`, `coop-mission-seat?`): Jinx, the rescued wanderer, Sig in the Scorpion.
+- **Rumble** goes to the pad of whoever is hit (`coop-victim-pad`).
+- Tests: `fights` (mine boss), `machine`, `range`. No boss was fought to the end. Not tried: the machine in Spargus, the hoverboard
+  challenge, companions getting in with two players around.
+
+## Actors near two players
+
+- `actors-update` (`entity.gc`): in co-op `all-visible?` is always `#t` once a level is there, and the original then stops all birth and
+  death of actors. As in Jak 2 only `'loading` stops it. Levels without visibility data go by distance: near either player.
+- A new target's camera starts at the partner's (`coop-camera-from-partner`). From the zero point every actor around was out of range and
+  started anew, a boss lost its progress.
+
 ## Skin and eyes
 
 - **Skin.** Dark Jak's five animated skin textures exist once. Player 1 sets them; player 2 sends the strength of his change with each draw

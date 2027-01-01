@@ -213,7 +213,7 @@
   (let ((seat (get-best-seat veh (-> tgt control trans) (vehicle-seat-flag vsf1) 1))
         (pos (new 'stack-no-clear 'vector))
         )
-    (when (!= seat -1)
+    (when (and (!= seat -1) (not (coop-mission-seat? veh))) ;; og:preserve-this coop
       (vehicle-method-66 veh pos seat)
       ;; a driven city vehicle hovers, its seats are 3 to 4 m above a player on foot
       (and (< (vector-vector-xz-distance pos (-> tgt control trans)) (meters 5))
@@ -277,6 +277,12 @@
 
 (defmethod check-player-get-on ((this vehicle) (arg0 process-focusable))
   (and (not (focus-test? arg0 dead grabbed in-head under-water pole flut tube pilot))
+       ;; og:preserve-this coop: Kleiver uses the driver seat. The partner enters via coop-passenger-check only.
+       (or (not (coop-active?))
+           (let ((driver (find-rider this)))
+             (or (not driver) (and (!= (-> driver type symbol) 'kleever-rider) (not (type? driver target))))
+             )
+           )
        (or (not (focus-test? arg0 edge-grab)) (logtest? (-> this v-flags) (vehicle-flag player-edge-grabbing)))
        (-> *setting-control* user-current pilot)
        (let ((v1-9 (send-event arg0 'query 'mode)))

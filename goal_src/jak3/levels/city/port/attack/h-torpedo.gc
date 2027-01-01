@@ -777,7 +777,7 @@
         (set! (-> *target* pilot jumping?) #t)
         )
       (when (= (-> this jump-state) 1)
-        (if (and (cpad-hold? 0 x) (not (time-elapsed? (the-as time-frame (the int (-> this jump-time))) (seconds 0.3))))
+        (if (and (cpad-hold? (coop-pad) x) (not (time-elapsed? (the-as time-frame (the int (-> this jump-time))) (seconds 0.3)))) ;; og:preserve-this coop
             (+! (-> this down-force) (* 245760.0 arg0))
             )
         (when (time-elapsed? (the-as time-frame (the int (-> this jump-time))) (seconds 0.3))
@@ -831,7 +831,7 @@
                        (f24-0 (fmax 0.0 (fmin 1.0 f1-11)))
                        )
                   (cpad-set-buzz!
-                    (-> *cpad-list* cpads 0)
+                    (coop-victim-pad this) ;; og:preserve-this coop
                     1
                     (the int (* 255.0 (lerp 0.6 1.0 f24-0)))
                     (the-as time-frame (the int (* 120.0 f24-0)))
@@ -1524,7 +1524,7 @@
 (defmethod vehicle-method-88 ((this htorpedo) (arg0 vehicle-controls))
   (call-parent-method this arg0)
   (set! (-> this v-flags) (the-as vehicle-flag (logior (vehicle-flag camera-look-mode) (-> this v-flags))))
-  (if (cpad-pressed? 0 x)
+  (if (cpad-pressed? (coop-pad) x) ;; og:preserve-this coop
       (set! (-> this want-jump?) #t)
       (set! (-> this want-jump?) #f)
       )

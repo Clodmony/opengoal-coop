@@ -415,6 +415,8 @@
   (none)
   )
 
+(define-extern coop-game-player (function process int)) ;; og:preserve-this coop
+
 (defstate wait (judge)
   :virtual #t
   :event (behavior ((proc process) (argc int) (message symbol) (block event-message-block))
@@ -424,6 +426,11 @@
        (go-virtual exit)
        )
       (('touch 'attack)
+       ;; og:preserve-this coop: an unowned judge (arena training) still takes the first player.
+       (when (and (coop-active?) (>= (coop-game-player self) 0)
+                  (!= proc (coop-player-target (coop-game-player self))))
+         (return #f)
+         )
        (when *camera*
          (let ((s4-0 (process-spawn
                        camera-remote

@@ -249,7 +249,7 @@
       )
     )
   :trans (behavior ()
-    (when (or (not *target*) (< 40960.0 (vector-vector-distance (-> self origin) (-> *target* control trans))))
+    (when (or (not *target*) (< 40960.0 (vector-vector-distance (-> self origin) (if (coop-active?) (coop-pos-near (-> self origin)) (-> *target* control trans))))) ;; og:preserve-this coop
       (move-to-point!
         (-> self root)
         (vector+! (new 'stack-no-clear 'vector) (-> self origin) (new 'static 'vector :y 81920.0 :w 1.0))
@@ -1064,7 +1064,7 @@
     )
   :trans (behavior ()
     (if (and (handle->process (-> self taskman))
-             (< (vector-vector-distance (-> self root trans) (target-pos 0)) 20480.0)
+             (< (vector-vector-distance (-> self root trans) (coop-pos-near (-> self root trans))) 20480.0) ;; og:preserve-this coop
              )
         (send-event (handle->process (-> self taskman)) 'pickup-hint)
         )
@@ -1501,8 +1501,10 @@
         (when (and (>= f30-0 0.0)
                    (>= (the-as uint (- (current-time) (the-as int (-> this last-attack-time)))) (the-as uint 600))
                    )
-          (elec-mech s3-0 (-> this attack-id))
-          (set! (-> this last-attack-time) (the-as uint (current-time)))
+          (with-coop-shock sv-560 s3-0 arg0 ;; og:preserve-this coop
+            (elec-mech s3-0 (-> this attack-id))
+            (set! (-> this last-attack-time) (the-as uint (current-time)))
+            )
           )
         )
       (vector-float*! arg1 arg1 -1.0)
@@ -1518,8 +1520,10 @@
                  (>= (the-as uint (- (current-time) (the-as int (-> this last-attack-time)))) (the-as uint 600))
                  )
         (format 0 "attack-time: ~d~%" (-> this last-attack-time))
-        (elec-mech s3-1 (-> this attack-id))
-        (set! (-> this last-attack-time) (the-as uint (current-time)))
+        (with-coop-shock sv-560 s3-1 arg0 ;; og:preserve-this coop
+          (elec-mech s3-1 (-> this attack-id))
+          (set! (-> this last-attack-time) (the-as uint (current-time)))
+          )
         )
       )
     )
@@ -1821,31 +1825,33 @@
 (define *pca-sph2* (new 'static 'sphere :x 261120.0 :y 2199552.0 :z 115916.8 :r 31129.6))
 
 (defmethod task-manager-method-26 ((this task-manager-precura))
-  (when *target*
-    (let ((s4-0 (new 'stack-no-clear 'vector)))
-      (vector-copy! s4-0 (target-pos 0))
-      (let ((s3-0 (new 'stack-no-clear 'vector)))
-        (when (and (>= (-> s4-0 z) (-> *pca-sph1* z)) (>= (-> *pca-sph2* z) (-> s4-0 z)))
-          (vector-copy! s3-0 *pca-sph1*)
-          (set! (-> s4-0 z) 0.0)
-          (set! (-> s3-0 z) 0.0)
-          (when (< (vector-vector-distance s4-0 s3-0) (-> *pca-sph1* r))
-            (let ((s5-1 (vector-! (new 'stack-no-clear 'vector) s3-0 s4-0)))
-              (set! (-> s5-1 y) 0.0)
-              (set! (-> s5-1 z) 0.0)
-              (set! (-> s5-1 x) (sign (-> s5-1 x)))
-              (send-event
-                *target*
-                'attack
-                #f
-                (static-attack-info :mask (vehicle-impulse-factor) ((id (new-attack-id))
-                                                                    (damage 2.0)
-                                                                    (vehicle-damage-factor 1.0)
-                                                                    (vehicle-impulse-factor 1.0)
-                                                                    (mode 'shock-no-interrupt)
-                                                                    (vector s5-1)
-                                                                    )
-                                    )
+  (with-coop-fighters ;; og:preserve-this coop
+    (when *target*
+      (let ((s4-0 (new 'stack-no-clear 'vector)))
+        (vector-copy! s4-0 (target-pos 0))
+        (let ((s3-0 (new 'stack-no-clear 'vector)))
+          (when (and (>= (-> s4-0 z) (-> *pca-sph1* z)) (>= (-> *pca-sph2* z) (-> s4-0 z)))
+            (vector-copy! s3-0 *pca-sph1*)
+            (set! (-> s4-0 z) 0.0)
+            (set! (-> s3-0 z) 0.0)
+            (when (< (vector-vector-distance s4-0 s3-0) (-> *pca-sph1* r))
+              (let ((s5-1 (vector-! (new 'stack-no-clear 'vector) s3-0 s4-0)))
+                (set! (-> s5-1 y) 0.0)
+                (set! (-> s5-1 z) 0.0)
+                (set! (-> s5-1 x) (sign (-> s5-1 x)))
+                (send-event
+                  *target*
+                  'attack
+                  #f
+                  (static-attack-info :mask (vehicle-impulse-factor) ((id (new-attack-id))
+                                                                      (damage 2.0)
+                                                                      (vehicle-damage-factor 1.0)
+                                                                      (vehicle-impulse-factor 1.0)
+                                                                      (mode 'shock-no-interrupt)
+                                                                      (vector s5-1)
+                                                                      )
+                                      )
+                  )
                 )
               )
             )
@@ -1863,7 +1869,7 @@
   (if (and (movie?) (not (-> this movie-played?)))
       (set! (-> this movie-played?) #t)
       )
-  (if (and (< (vector-vector-distance-squared (target-pos 0) *precura-continue2-sphere*)
+  (if (and (< (vector-vector-distance-squared (coop-pos-near *precura-continue2-sphere*) *precura-continue2-sphere*) ;; og:preserve-this coop
               (square (-> *precura-continue2-sphere* r))
               )
            (not (task-node-closed? (game-task-node precursor-destroy-ship-escape)))
@@ -1872,7 +1878,7 @@
       )
   (when (and (not (time-elapsed? (-> this start-time) (seconds 1)))
              (< (seconds 150) (-> this time-limit))
-             (< (vector-vector-distance-squared (target-pos 0) *precura-continue-sphere*)
+             (< (vector-vector-distance-squared (coop-pos-near *precura-continue-sphere*) *precura-continue-sphere*) ;; og:preserve-this coop
                 (square (-> *precura-continue-sphere* r))
                 )
              )
@@ -2252,8 +2258,10 @@
       (when (and (>= f30-0 0.0)
                  (>= (the-as uint (- (current-time) (the-as int (-> this last-attack-time)))) (the-as uint 600))
                  )
-        (elec-mech s5-1 (-> this attack-id))
-        (set! (-> this last-attack-time) (the-as uint (current-time)))
+        (with-coop-shock sv-576 s5-1 arg0 ;; og:preserve-this coop
+          (elec-mech s5-1 (-> this attack-id))
+          (set! (-> this last-attack-time) (the-as uint (current-time)))
+          )
         )
       )
     )
@@ -2384,7 +2392,7 @@
     )
   :trans (behavior ()
     (when *target*
-      (if (focus-test? *target* grabbed)
+      (if (and (focus-test? *target* grabbed) (not (coop-either? tgt (not (focus-test? tgt grabbed))))) ;; og:preserve-this coop
           (go-virtual dormant)
           )
       )
@@ -2457,7 +2465,7 @@
     (draw-lightning self (the-as vector #f) (the-as vector #f))
     (when *target*
       (if (and (time-elapsed? (-> self state-time) (seconds 3))
-               (not (logtest? (-> *target* focus-status) (focus-status grabbed)))
+               (coop-either? tgt (not (focus-test? tgt grabbed))) ;; og:preserve-this coop
                )
           (go-virtual idle)
           )

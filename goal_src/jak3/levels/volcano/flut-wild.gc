@@ -783,7 +783,7 @@
               )
         )
       (set! (-> s5-0 flags) (font-flags shadow kerning large))
-      (print-game-text
+      (coop-print-query ;; og:preserve-this coop
         (lookup-text! *common-text* (text-id text-0083) #f)
         s5-0
         #f
@@ -791,7 +791,7 @@
         (bucket-id hud-draw-hud-alpha)
         )
       )
-    (when (and (cpad-pressed? 0 triangle) (send-event *target* 'change-mode 'flut this 'fight (-> this color-index)))
+    (when (and (cpad-pressed? (coop-pad) triangle) (send-event *target* 'change-mode 'flut this 'fight (-> this color-index))) ;; og:preserve-this coop
       (script-eval '(want-continue "volcano-flut-1"))
       (go (method-of-object this disappear))
       )
@@ -965,7 +965,7 @@
 
 ;; WARN: Return type mismatch object vs none.
 (defmethod task-manager-method-26 ((this task-manager-catch-flut))
-  (if (and (time-elapsed? (-> this state-time) (seconds 1)) *target* (focus-test? *target* flut))
+  (if (and (time-elapsed? (-> this state-time) (seconds 1)) (coop-either? tgt (focus-test? tgt flut))) ;; og:preserve-this coop
       (send-event this 'complete)
       )
   (call-parent-method this)

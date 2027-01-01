@@ -335,7 +335,7 @@
           (set-scale! gp-0 0.6)
           )
       )
-    (let ((s4-2 (if (-> this message camera) coop-print-query print-game-text)) ;; og:preserve-this coop
+    (let ((s4-2 (if (-> this message camera) coop-print-query coop-print-hint)) ;; og:preserve-this coop
           (a0-14 (lookup-text! *common-text* (-> this message text-message) #f))
           (a2-5 #f)
           (a3-3 44)

@@ -2267,6 +2267,7 @@
   :virtual #t
   :event terraformer-head-handler
   :enter (behavior ()
+    (coop-pin self) ;; og:preserve-this coop
     (terraformer-head-play-speech 1 self)
     (logior! (-> self flags) (terraformer-head-flag th1))
     (logior! (-> self skel status) (joint-control-status sync-math))
@@ -2279,6 +2280,7 @@
       )
     )
   :exit (behavior ()
+    (coop-unpin self) ;; og:preserve-this coop
     (logclear! (-> self flags) (terraformer-head-flag th1))
     (logclear! (-> self skel status) (joint-control-status sync-math))
     (set! (-> self position-seeker target z) (-> self initial-position z))
@@ -2414,12 +2416,14 @@
   :virtual #t
   :event terraformer-head-handler
   :enter (behavior ()
+    (coop-pin self) ;; og:preserve-this coop
     (terraformer-head-play-speech 1 self)
     (logclear! (-> self flags) (terraformer-head-flag th0))
     (set! (-> self position-seeker target y) (+ -57344.0 (-> self initial-position y)))
     (set-setting! 'entity-name "camera-427" 0.0 0)
     )
   :exit (behavior ()
+    (coop-unpin self) ;; og:preserve-this coop
     (remove-setting! 'entity-name)
     )
   :trans (behavior ()

@@ -1020,7 +1020,7 @@
         (f30-0 (lerp 0.05 1.0 (/ arg0 5)))
         )
     (activate! *camera-smush-control* f28-0 45 (the int (* 300.0 f30-0)) 1.0 0.9 (-> *display* camera-clock))
-    (cpad-set-buzz! (-> *cpad-list* cpads 0) 1 204 (the-as time-frame (the int (* 150.0 f30-0))))
+    (cpad-set-buzz! (coop-victim-pad this) 1 204 (the-as time-frame (the int (* 150.0 f30-0)))) ;; og:preserve-this coop
     )
   (call-parent-method this arg0 arg1 arg2)
   0
@@ -1759,9 +1759,9 @@
     ;     (set! f30-0 (* -1.0 f30-0))
     ;     )
     ;; og:preserve-this
-    (set! (-> this rotyv) (analog-input-horizontal-first (the-as int (-> *cpad-list* cpads 0 leftx)) 128.0 32.0 120.0 1.0))
+    (set! (-> this rotyv) (analog-input-horizontal-first (the-as int (-> (coop-player-cpad) leftx)) 128.0 32.0 120.0 1.0)) ;; og:preserve-this coop
     (set! (-> this rotxv)
-          (* f30-0 (analog-input-vertical-first (the-as int (-> *cpad-list* cpads 0 lefty)) 128.0 32.0 120.0 1.0))
+          (* f30-0 (analog-input-vertical-first (the-as int (-> (coop-player-cpad) lefty)) 128.0 32.0 120.0 1.0)) ;; og:preserve-this coop
           )
     )
   (let ((f0-4 0.6))
@@ -2723,7 +2723,7 @@
 
 ;; WARN: Return type mismatch uint vs none.
 (defmethod fire-shot ((this bt-gun-manager))
-  (when (and (cpad-hold? 0 r1) (time-elapsed? (-> this last-fire-time) (seconds 0.1)))
+  (when (and (cpad-hold? (coop-pad) r1) (time-elapsed? (-> this last-fire-time) (seconds 0.1))) ;; og:preserve-this coop
     (set-time! (-> this last-fire-time))
     (new 'stack 'projectile-init-by-other-params)
     (let ((s5-0 (new 'stack-no-clear 'vector)))
@@ -2819,7 +2819,7 @@
                       )
                     )
               )
-          (cpad-set-buzz! (-> *cpad-list* cpads 0) 1 76 (seconds 0.05))
+          (cpad-set-buzz! (coop-player-cpad) 1 76 (seconds 0.05)) ;; og:preserve-this coop
           (draw-beam (-> *part-id-table* 231) s5-0 s3-8 #t)
           (draw-beam (-> *part-id-table* 364) s5-0 s3-8 #f)
           )

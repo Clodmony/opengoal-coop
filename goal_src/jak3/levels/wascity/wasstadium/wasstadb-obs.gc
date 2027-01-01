@@ -1115,7 +1115,9 @@
     (send-event (handle->process (-> this judge-h)) 'die)
     (set! (-> this judge-h) (the-as handle #f))
     )
-  (send-event *target* 'reset-pickup 'trick-judge)
+  (with-coop-fighters ;; og:preserve-this coop
+    (send-event *target* 'reset-pickup 'trick-judge)
+    )
   (when (not *arena-trainer-checkpoint-valid*)
     (copy-string<-string (-> *training-fail* fail continue) "wasstada-jump-training")
     (set-continue! *game-info* (-> *training-fail* fail continue) #t)
