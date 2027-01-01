@@ -26,7 +26,7 @@
      (when arg0
        (close-specific-task! (the-as game-task (-> this first-task)) (task-status need-introduction))
        (close-specific-task! (the-as game-task (-> this second-task)) (task-status need-introduction)))
-     (case (-> this entity extra level name) ;; og:preserve-this coop: its own level, see level-get-target-inside
+     (case (-> this entity extra level name) ;; og:preserve-this coop: its own level (player 2 can count as in the one next to it)
        (('village1) (new 'static 'spool-anim :name "oracle-intro-1" :index 9 :parts 5 :command-list '()))
        (('village2)
         (new 'static
@@ -120,7 +120,7 @@
        (('village3) (new 'static 'spool-anim :name "oracle-intro-3" :index 13 :parts 4 :command-list '()))))
     (((task-status need-reminder))
      (set! (-> this skippable) #t)
-     (case (-> this entity extra level name) ;; og:preserve-this coop: its own level, see level-get-target-inside
+     (case (-> this entity extra level name) ;; og:preserve-this coop: its own level (player 2 can count as in the one next to it)
        (('village1) (new 'static 'spool-anim :name "oracle-reminder-1" :index 10 :parts 4 :command-list '()))
        (('village2) (new 'static 'spool-anim :name "oracle-reminder-2" :index 12 :parts 2 :command-list '()))
        (('village3) (new 'static 'spool-anim :name "oracle-reminder-3" :index 14 :parts 2 :command-list '()))))
@@ -137,12 +137,12 @@
        (else (set! (-> this will-talk) #t) (set! (-> this talk-message) (text-id press-to-trade-money-oracle))))
      (cond
        ((= (current-task (-> this tasks)) (-> this first-task))
-        (case (-> this entity extra level name) ;; og:preserve-this coop: its own level, see level-get-target-inside
+        (case (-> this entity extra level name) ;; og:preserve-this coop: its own level (player 2 can count as in the one next to it)
           (('village1) (new 'static 'spool-anim :name "oracle-right-eye-1" :index 3 :parts 2 :command-list '()))
           (('village2) (new 'static 'spool-anim :name "oracle-right-eye-2" :index 5 :parts 2 :command-list '()))
           (('village3) (new 'static 'spool-anim :name "oracle-right-eye-3" :index 7 :parts 2 :command-list '()))))
        (else
-        (case (-> this entity extra level name) ;; og:preserve-this coop: its own level, see level-get-target-inside
+        (case (-> this entity extra level name) ;; og:preserve-this coop: its own level (player 2 can count as in the one next to it)
           (('village1) (new 'static 'spool-anim :name "oracle-left-eye-1" :index 4 :parts 2 :command-list '()))
           (('village2) (new 'static 'spool-anim :name "oracle-left-eye-2" :index 6 :parts 2 :command-list '()))
           (('village3) (new 'static 'spool-anim :name "oracle-left-eye-3" :index 8 :parts 2 :command-list '()))))))

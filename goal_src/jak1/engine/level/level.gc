@@ -930,11 +930,7 @@
    The distance checks do not work."
   ;; og:preserve-this coop: player 2's level comes from player 2's own position, not from the continue
   ;; point or player 1's camera (inside-boxes?). It decides player 2's endless-fall height.
-  ;; Where two levels' boxes overlap the continue point's level wins, as below for player 1: the oracle in
-  ;; Volcanic Crater found player 2 in Mountain Pass, had no line for that level and ignored them.
-  (when (and (coop-active?) (nonzero? *coop-player*) *target*)
-    (let ((lev (level-get this (-> *game-info* current-continue level))))
-      (if (and lev (= (-> lev status) 'active) (point-in-boxes? lev (-> *target* control trans))) (return lev)))
+  (if (and (coop-active?) (nonzero? *coop-player*) *target*)
     (return (coop-level-containing this (-> *target* control trans) (the-as level #f))))
   (let ((target-trans (target-pos 0)))
     (let ((current-level (-> *game-info* current-continue level)))
