@@ -45,15 +45,6 @@ class Shadow2 : public BucketRenderer {
   static constexpr int kCapIndexDataAddr = 344;
   static constexpr int kWallIndexDataAddr = 600;
 
-  struct InputData {
-    const u8* top_vertex_data = nullptr;     // always 115
-    const u8* bottom_vertex_data = nullptr;  // always 115
-    const u8* cap_index_data = nullptr;
-    size_t cap_index_data_size = 0;
-    const u8* wall_index_data = nullptr;
-    size_t wall_index_data_size = 0;
-  };
-
   struct ShadowVertex {
     math::Vector3f pos;
     u32 pad = 0;
@@ -82,14 +73,11 @@ class Shadow2 : public BucketRenderer {
   bool m_debug_draw_volume = false;
 
   void reset_buffers();
-  void buffer_from_mscal2(const InputData& input);
-  void buffer_from_mscal4(const InputData& input);
-  void buffer_from_mscal6(const InputData& input);
-  const u8* add_cap_tris(const u8* byte_data, const u8* vertex_data, bool flip);
-  const u8* add_wall_quads(const u8* byte_data, const u8* vertex_data_0, const u8* vertex_data_1);
-  const u8* add_flippable_tris(const u8* byte_data, const u8* vertex_data, bool flip);
-  ShadowVertex* alloc_verts(int n);
-  u32* alloc_inds(int n, bool front);
+  bool add_cap_tris(const u8* byte_data, const DmaTransfer& verts, bool flip);
+  bool add_wall_quads(const u8* byte_data, const DmaTransfer& top, const DmaTransfer& bottom);
+  bool add_flippable_tris(const u8* byte_data, const DmaTransfer& verts, bool flip);
+  ShadowVertex* alloc_verts(size_t n);
+  u32* alloc_inds(size_t n, bool back);
   void draw_buffers(SharedRenderState* render_state,
                     ScopedProfilerNode& prof,
                     const FrameConstants& constants);
