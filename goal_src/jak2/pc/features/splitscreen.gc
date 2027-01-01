@@ -767,6 +767,8 @@
       ;; the status of a player in a vehicle is from before they got in
       ((and (logtest? (-> other control status) (collide-status on-surface))
             (not (logtest? (-> other focus-status) (focus-status pilot pilot-riding)))
+            ;; not on a fast lift on its way up: it is above them before they stand, and they fall down the shaft
+            (< (- (-> other control trans-old y) (-> other control trans-old-old y)) (meters 0.05))
             )
        (set! (-> result quad) (-> other control trans quad))
        )

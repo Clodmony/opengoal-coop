@@ -4180,6 +4180,49 @@ def test_ways_two(pads):
     check("atoll-sig: Sig comes back after a fall under the floor", fell and back, (start, fell, sig()))
 
 
+def test_ways_three(pads):
+    """The ways and fights of the fifth group of missions that their scripts had skipped: what broke there with two players."""
+    import jak2_missions as m
+
+    def until(what, limit, every=0.1):
+        end = time.monotonic() + limit
+        while not (got := what()) and time.monotonic() < end:
+            time.sleep(every)
+        return got
+
+    def put(*places):
+        """(player, x, y, z), ...: in the same frame"""
+        ev("(begin " + "".join(f"""(let ((p (coop-player-target {n - 1}))) (if p (move-to-point! (-> p control)
+          (new 'static 'vector :x (meters {x}) :y (meters {y}) :z (meters {z}) :w 1.0))))""" for n, x, y, z in places) + " 0)")
+
+    # player 1 takes the lift out of the underport alone; the level under player 2 goes, they die while it is still on its way up
+    m.start("under-sig")
+    ev("(begin " + "".join(f"(task-node-close! (game-task-node under-sig-{n}))" for n in ("introduction", "centipede1-start", "centipede1-end", "centipede2-start", "resolution"))
+       + """ (let ((sg (process-by-ename "sig-under-1"))) (if sg (deactivate sg))) 0)""")
+    m.protect()
+    put((1, -231, -98.5, 1899), (2, -245, -98.5, 1899))
+
+    def lift():
+        """Its state and its height in metres"""
+        got = re.search(r"@(\S+) (\S+)", ev("""(let ((p (the-as process-drawable (process-by-ename "under-lift-4")))) (if (and p (-> p next-state)) (format #t "@~A ~M~%" (-> p next-state name) (-> p root trans y)) (format #t "@gone 0.0~%")))"""))
+        return got[1], float(got[2])
+
+    until(lambda: lift()[0] == "waiting", 8)
+    put((1, -215.3, -98.5, 1899.3))
+    rides = until(lambda: lift()[1] > -98.6 and lift()[0] == "running", 5, 0.02)
+    first = m.status()["players"][2]["pid"]
+    kill(2, "generic")
+    pids, end = [], time.monotonic() + 10
+    while time.monotonic() < end:
+        p = m.status()["players"].get(2)
+        if p and p["pid"] not in (first, *pids):
+            pids.append(p["pid"])
+        time.sleep(0.1)
+    now = m.status()
+    check("under-sig: player 2 dies while player 1 rides the lift and comes back on it, not below it", rides and len(pids) == 1 and m.ready(now)
+          and all(p["pos"][1] > 3 for p in now["players"].values()), (rides, len(pids), lift(), [p["pos"] for p in now["players"].values()]))
+
+
 TESTS = {k[5:]: v for k, v in list(globals().items()) if k.startswith("test_")}
 
 
