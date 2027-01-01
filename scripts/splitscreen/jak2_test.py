@@ -4250,6 +4250,38 @@ def test_ways_four(pads):
     check("vinroom: one player talks and the other one warps in the same moment, both are free again", "stance, P2 target-stance" not in began and m.ready(now),
           (began, m.describe(now)))
 
+    # the kid's car has no seat for the partner. Player 2 drives it more than 150 m away from player 1
+    ev("(begin (send-event *traffic-manager* 'set-alert-level 0) 0)")
+    m.start("city-escort-kid")
+    m.protect()
+    hal = '(the-as hal-escort (process-by-ename "hal-escort-1"))'
+    car = f"(the-as vehicle (let ((h {hal})) (if h (handle->process (-> h vehicle-handle)) #f)))"
+    put((1, 1133, 8.4, 179), (2, 1131, 8.4, 179))
+    ev('(let ((h (process-by-ename "hal-escort-1"))) (if h (send-event h (quote skip))) 0)')  # the kid and the dog come to the car
+    end = time.monotonic() + 30
+    while (aboard := "@ride-vehicle" in ev("""(let ((k (the-as bot (process-by-ename "kid-escort-1")))) (format #t "@~A~%" (if (and k (-> k next-state)) (-> k next-state name) 'gone)))""")) is False \
+            and time.monotonic() < end:
+        m.kill_enemies("crimson-guard", 60)  # nobody fights for them here; the kid is an enemy by type
+        ev("(begin (send-event *traffic-manager* 'set-alert-level 0) 0)")
+        time.sleep(0.5)
+    ev(f"(begin (let ((c {car})) (when c (set! (-> c damage-factor) 0.0) (send-event (coop-player-target 1) 'change-mode 'pilot c 0 #f))) 0)")
+    time.sleep(2)
+    m.protect()
+    put((1, 1147, 8.4, 50))
+    before = m.status()["players"]
+    ev(f"""(begin (let ((c {car})) (when c (set-vector! (-> c rbody state position) (meters 1142) (meters 17.5) (meters 250) 1.0)
+      (vector-reset! (-> c rbody state lin-momentum)))) 0)""")
+    end = time.monotonic() + 12
+    while (now := m.status())["players"].get(1, {"pid": before[1]["pid"]})["pid"] == before[1]["pid"] and time.monotonic() < end:
+        time.sleep(0.3)
+    time.sleep(2.5)
+    now = m.status()
+    p = now["players"]
+    gap = ((p[1]["pos"][0] - p[2]["pos"][0]) ** 2 + (p[1]["pos"][2] - p[2]["pos"][2]) ** 2) ** 0.5 if len(p) == 2 else -1
+    check("city-escort-kid: player 2 drives the kid far away and keeps the wheel, player 1 is brought along", aboard and "pilot" in before[2]["state"]
+          and "pilot" in p[2]["state"] and p[2]["pid"] == before[2]["pid"] and 0 <= gap < 40 and not now["fail"],
+          (aboard, before[2]["state"], m.describe(now), f"{gap:.0f} m apart", now["fail"]))
+
 
 TESTS = {k[5:]: v for k, v in list(globals().items()) if k.startswith("test_")}
 

@@ -1415,10 +1415,20 @@
   (none)
   )
 
+(defun coop-drives-full-car? ((tgt target))
+  "Does tgt drive the car a mission needs (*coop-full-car*)? The partner has no seat in it."
+  (and (nonzero? *coop-full-car*)
+       (focus-test? tgt pilot-riding)
+       (let ((veh (handle->process (-> tgt pilot vehicle))))
+         (and veh (= (-> veh pid) *coop-full-car*) (not (-> tgt pilot passenger?)))
+         )
+       )
+  )
+
 (defun coop-leash-loop ()
   "While co-op runs: player 2 comes back beside player 1 when they are too far apart, when a scene has moved
    player 1, or when they are gone. Not while either is dead, travels or is in a scene, and only once there is
-   a place for them."
+   a place for them. The driver of a mission's full car keeps the wheel: if that is player 2, player 1 comes to them."
   (let ((pos (new 'stack-no-clear 'vector)))
     (while (coop-active?)
       (coop-hold-update)
@@ -1430,6 +1440,15 @@
         (if (or (not p2) (focus-test? p2 dead))
             (set! (-> *coop-hold* moved?) #f)
             )
+        ;; player 1 comes to this driver: what they passed is loaded first, or there is no ground below the car
+        (when (and p1 p2 (nonzero? *coop-missed-count*) (not (movie?)) (coop-drives-full-car? p2)
+                   (< COOP_MAX_DISTANCE (vector-vector-distance (-> p1 control trans) (-> p2 control trans)))
+                   )
+          (let ((prev (coop-switch-context 0)))
+            (coop-catch-up)
+            (coop-switch-context prev)
+            )
+          )
         (when (and p1
                    (not (movie?))
                    (not (focus-test? p1 dead teleporting grabbed))
@@ -1445,16 +1464,29 @@
                                 )
                             )
                        )
-                   (or (coop-seat-beside p1) (coop-place-beside p1 pos))
+                   (if (and p2 (not (-> *coop-hold* moved?)) (coop-drives-full-car? p2))
+                       (coop-place-beside p2 pos)
+                       (or (coop-seat-beside p1) (coop-place-beside p1 pos))
+                       )
                    )
-          (when p2
-            (let ((prev (coop-switch-context 1)))
-              (deactivate p2)
-              (coop-switch-context prev)
+          (cond
+            ((and p2 (not (-> *coop-hold* moved?)) (coop-drives-full-car? p2))
+             (let ((prev (coop-switch-context 0)))
+               (coop-respawn p1)
+               (coop-switch-context prev)
+               )
+             )
+            (else
+              (when p2
+                (let ((prev (coop-switch-context 1)))
+                  (deactivate p2)
+                  (coop-switch-context prev)
+                  )
+                )
+              (set! (-> *coop-hold* moved?) #f) ;; og:preserve-this coop: consume the move before the new target runs
+              (coop-spawn-player 1 (-> p1 control trans))
               )
             )
-          (set! (-> *coop-hold* moved?) #f) ;; og:preserve-this coop: consume the move before the new target runs
-          (coop-spawn-player 1 (-> p1 control trans))
           )
         )
       (suspend)
