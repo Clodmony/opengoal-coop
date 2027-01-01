@@ -50,6 +50,9 @@ WATCH = """(begin
 debug = os.environ.get("PLAY_DEBUG")
 
 
+KNOWN = "lookup eye failed"  # scenes print it for one player too
+
+
 class Failed(Exception):
     pass
 
@@ -177,7 +180,9 @@ class Game:
         self.pads_work()
         new = {k: v - self.procs.get(k, 0) for k, v in processes().items() if v > self.procs.get(k, 0)}
         self.note(f"new processes: {new}")
-        f = m.flood(self.flood)
+        f = m.flood(self.flood, KNOWN)
+        if f is None and (known := m.flood(self.flood)):
+            self.note(f"known lines in the log: {known}")
         self.check("no flood in the log", not f, f or "")
         self.note("goals met by player 1 / 2: " + (", ".join(f"{k} {a}/{b}" for k, (a, b) in self.met.items()) or "none"))
 
@@ -665,9 +670,9 @@ def mine_boss(g):
 
 
 def factory_boss(g):
-    """Errol on his gallery: both shoot the missile bots, and a spin from behind knocks a stunned one to him, four times. Player 1 does the first"""
+    """Errol on his gallery: both fight his robots, and a spin from behind knocks a stunned one to him, four times. Player 1 does the first"""
     g.start()
-    hit, safe, last, seen = fight(g, "missile-bot", buttons=("r1",), near=5), [0], [0, 1], [""]
+    hit, safe, last, seen = fight(g, "enemy"), [0], [0, 1], [""]
 
     def step(s):
         if time.monotonic() > safe[0]:
@@ -689,7 +694,7 @@ def factory_boss(g):
             return
         stunned = actors("missile-bot", "(= (-> a state name) 'fizzle)")
         if not stunned:
-            return hit(s) if enemies("missile-bot") else None
+            return hit(s)
         bot = min(stunned, key=lambda b: math.dist(b[2], at))[2]
         n = last[1] = 1 if m.PLAYERS == 1 or last[0] == 0 else 2
         d = math.hypot(bot[0] - at[0], bot[2] - at[2]) or 1
@@ -769,7 +774,85 @@ def wascity_leaper_race(g):
     race(g, lambda spots, aims: [put(n, [p[0], p[1] + 0.3, p[2]], aims[n]) for n, p in spots.items()], {1: 0})
 
 
-PLAY = {"desert-course-race": desert_course_race, "wascity-leaper-race": wascity_leaper_race, "factory-boss": factory_boss, "mine-boss": mine_boss, "desert-artifact-race-1": desert_artifact_race_1, "arena-training-1": arena_training_1, "arena-fight-1": arena_fight_1, "wascity-chase": wascity_chase}
+def desert_final_boss(g):
+    """The walker: both drive up to its legs in turns and shoot the targets off with the car's gun. On its back both fight, and shoot
+    at the head whenever it swings its laser"""
+    g.start()
+    turn, last, safe = [0], {}, [0]
+
+    def step(s):
+        if time.monotonic() > safe[0]:
+            protect()
+            mend()
+            safe[0] = time.monotonic() + 2
+        targets = {a[0]: a[2] for a in actors("terraformer-target")}
+        for pid in [k for k in last if k not in targets]:
+            g.goal("leg target", last.pop(pid))
+        if not targets or s["movie"]:
+            return
+        n = 1 if m.PLAYERS == 1 or turn[0] % 3 == 2 else 2
+        turn[0] += 1
+        spots = {}
+        here = m.status()["players"]
+        pid, pos = min(targets.items(), key=lambda a: math.dist(a[1], here[n]["pos"]))
+        last[pid] = n
+        for p in range(1, m.PLAYERS + 1):  # from the side they are on, 30 m away; the other one 15 m further
+            d, (x, y, z) = math.hypot(here[p]["pos"][0] - pos[0], here[p]["pos"][2] - pos[2]) or 1, here[p]["pos"]
+            away = 30 if p == n else 45
+            spots[p] = [pos[0] + (x - pos[0]) / d * away, pos[1], pos[2] + (z - pos[2]) / d * away]
+        cars_on_ground(spots, pos)
+        g.pads[n - 1].button("r1", True)
+        time.sleep(1.2)
+        g.pads[n - 1].button("r1", False)
+        g.note(f"P{n} at {pos}: {len(targets)} targets, {describe_cars()}") if debug else None
+    g.until("the walker falls", lambda s: g.closed("desert-final-boss-walker"), 300, step)
+    g.until("both are at the climb", lambda s: M.ready(s) and "desert-final-boss-climb" in m.running(s, g.task), 60,
+            lambda s: press(g.pads[m.PLAYERS - 1], "triangle") if s["movie"] else None)
+    top, turn[0] = [2456, 96.5, 590], 0
+    arrive({n: [top[0], top[1], top[2] + 2 * n] for n in range(1, m.PLAYERS + 1)})
+    g.goal("top of the walker", m.PLAYERS)
+    hit, hits = fight(g, "enemy", top, reach=18), [None]
+
+    def head(s):
+        if s["movie"]:
+            return press(g.pads[m.PLAYERS - 1], "triangle")
+        for n, p in s["players"].items():  # nobody stays down where the walker's feet are
+            if p["pos"][1] < 90 and p["health"] > 0:
+                put(n, [top[0], top[1], top[2] + 2 * n])
+        weak = actors("terraformer-head-target", "(not (-> a been-hit))")
+        boss = actors("terraformer-head")
+        life = re.search(r"@H (\S+)", ev('(format #t "@H ~f~%" (-> *game-info* counter))'))[1]
+        if hits[0] and float(life) < hits[0][0]:
+            g.goal("Errol's head", hits[0][1])
+            g.note(f"[{time.monotonic() - g.t0:5.1f}] the head has {life} left")
+        hits[0] = None
+        if not weak:
+            return hit(s)
+        protect()
+        n = 1 if m.PLAYERS == 1 or turn[0] % 3 == 1 else 2
+        turn[0] += 1
+        hits[0] = (float(life), n)
+        gun(n)
+        shoot(g, n, weak[0][2], 6)
+        g.note(f"P{n} shoots at {weak[0][2]} (head {boss and boss[0][1]}), locked on to {tracked(n)}") if debug else None
+    g.until("Errol is dead", lambda s: g.closed("desert-final-boss-resolution"), 420, head)
+    g.end()
+
+
+def cars_on_ground(spots, aim):
+    """cars_to, each car on the ground below or above its point"""
+    ground = ev("(begin " + " ".join(f"""(let ((v (new 'stack-no-clear 'vector))) (format #t "@Y {n} ~M~%" (if (coop-ground-at (new 'static 'vector
+      :x (meters {p[0]:.3f}) :y (meters {p[1] + 10:.3f}) :z (meters {p[2]:.3f}) :w 1.0) (meters 60) v) (-> v y) (meters {p[1]:.3f}))))""" for n, p in spots.items()) + " 0)")
+    for n, y in re.findall(r"@Y (\d) " + t.F, ground):
+        spots[int(n)][1] = float(y) + 1.2
+    cars_to(spots, aim)
+
+
+def describe_cars():
+    return {n: p["state"] + str([round(v) for v in p["pos"]]) for n, p in m.status()["players"].items()}
+
+
+PLAY = {"desert-final-boss": desert_final_boss, "desert-course-race": desert_course_race, "wascity-leaper-race": wascity_leaper_race, "factory-boss": factory_boss, "mine-boss": mine_boss, "desert-artifact-race-1": desert_artifact_race_1, "arena-training-1": arena_training_1, "arena-fight-1": arena_fight_1, "wascity-chase": wascity_chase}
 
 
 def main(cmd, args):
