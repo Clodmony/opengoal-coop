@@ -160,7 +160,7 @@ Test: `use`.
   the shooting range (`coop-fight-solo?`).
 - **Companions** keep their seat (`coop-claim-seat`, `coop-mission-seat?`): Jinx, the rescued wanderer, Sig in the Scorpion.
 - **Rumble** goes to the pad of whoever is hit (`coop-victim-pad`).
-- Tests: `fights` (mine boss), `machine`, `range`. No boss was fought to the end. Not tried: the machine in Spargus, the hoverboard
+- Tests: `fights` (mine boss), `machine`, `range`; the mine boss and Errol in the factory were fought to their end by two (`jak3_play.py`); of the final boss only the walker. Not tried: the machine in Spargus, the hoverboard
   challenge, companions getting in with two players around.
 
 ## Actors near two players
@@ -196,6 +196,12 @@ Test: `use`.
 - Tests: `mission_rules`, `scene_skip`, `one_player`, `mission_goals`, `mission_pickups`; every mission with the starter, see Testing.
 - **No early start.** A change of levels or settings starts the managers of open missions. While the restart after a failure is on its way
   it does not (`coop-restart-coming?`): the held partner keeps the game running, and the mission would fail a second time.
+- **Platforms.** Beside a player on a moving object (`coop-platform-at`) the partner gets a place of their own, no longer the same point: the
+  arena began with both inside each other.
+- **After a scene** player 2 keeps their car when both sit in one: player 1's rolls on through the scene of a won race. After a section for one both
+  stand in one point until somebody walks (seen after the leaper race).
+- **Bans on jump, duck, attack, board and guns** go to the player in whose turn they began; `apply-settings` lifts them for both. Before, the one on
+  guns stayed with player 2 after Dark Jak: no gun in the lesson after the arena's first fight.
 - **Minigames.** A restarted mission begins its game before its player has arrived; only who has been there can leave it (`there?`).
 
 ## Left out so far
@@ -251,3 +257,16 @@ and lacks the effects that mix in the last frame. Plug in both pads or none: a s
 log. Where nobody can be killed (turret, cockpit) the task manager is told to fail. The table with the drawing buffer's peak goes into
 `build/jak3-test/<n>/missions.md` (`missions-solo.md`) after every mission; after a crash the game starts again by itself.
 Run `--solo` in a freshly booted game.
+
+### Playing a mission to its end
+
+`scripts/splitscreen/jak3_play.py list | play <task> [--solo]`, on top of `jak3_test.py`. It starts a mission with two and meets its goals through
+the game's own conditions: a player is put to the place, enemy or object, and their own pad attacks, drives or presses the button. Health and
+ammunition stay full. No node is closed and no manager told to complete. A process in the game notes every node, scene (with its views) and
+reward; then nodes, rewards, scenes, both players, pads, views and the log are checked. `<task>.trace` in the run folder has every look at the game.
+
+- Hold players until the ground is loaded (`go_near`, `cars_near`); more than 150 m apart, player 2 comes back and loses a leaper.
+- The arena's platform sinks every 15 s: stand on its boxes. After the throne the game holds player 1 until either player changes the gun.
+- A gun looks for a target only while its player moves the stick: `point` pushes it towards the enemy, seen from the player's own camera.
+- Two dead at once start the fight again: keep players on solid ground (`reach` of `fight`), a robot over a chasm takes both with it.
+- In the races the players do not drive: `race` moves them along the line the makers drove; countdown, laps and finish are the game's.
