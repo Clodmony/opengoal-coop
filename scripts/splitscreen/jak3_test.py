@@ -554,6 +554,16 @@ def noise(text):
             for line in text.splitlines() if re.search(r"error|fail|invalid|assert", line, re.I)}
 
 
+# what decides whether the other player finds a place beside this one
+WHY_AWAY = """(dotimes (i 2) (let ((p (coop-player-target i)) (r (new 'stack-no-clear 'vector))) (when p
+  (format #t "@W P~D ~A dead ~A away ~A " (+ i 1) (-> p state name) (focus-test? p dead) (focus-test? p teleporting))
+  (format #t "ground ~A vehicle ~A water ~A " (logtest? (-> p control status) (collide-status on-surface)) (focus-test? p pilot-riding)
+    (focus-test? p on-water under-water))
+  (format #t "at ~M ~M ~M " (-> p control trans x) (-> p control trans y) (-> p control trans z))
+  (format #t "last ground ~M ~M ~M place ~A~%" (-> p control last-trans-on-ground x) (-> p control last-trans-on-ground y)
+    (-> p control last-trans-on-ground z) (coop-place-beside p r)))))"""
+
+
 def test_long(pads):
     """5 minutes (JAK3_LONG seconds) with both players moving, on foot, in a car each or in one car, every 10 s one or both
     die and come back: no crash, no kind of error line that playing alone does not write."""
@@ -619,6 +629,7 @@ def test_long(pads):
             died[who] += 1
             if not alive(seen) or t.log("gk").count("[coop] player ") <= spawns:
                 check(f"{place}: back after a death ({who}, 3 is both)", False, seen)
+                print("".join(l + "\n" for l in ev(WHY_AWAY).split("\n") if l.startswith("@W")))
                 both(place)
         check(f"{place}: the game runs", True)
     # the game's own, also alone: Jak's streamed animations are swapped in the frame that drew one of them (he is put on another first)
@@ -1664,8 +1675,8 @@ def together(pads, place, kind, me, side):
     check(f"{kind}: in again", now == seats, now)
     press(driver, "triangle")
     now = aboard(5, ["target-stance"] * 2)
-    # a hover car may have drifted over the canal
-    check(f"{kind}: both get out with the driver", set(now) <= {"target-stance", "target-swim-stance", "target-swim-walk"}, now)
+    # a hover car may have drifted over the canal, or hang over who got out
+    check(f"{kind}: both get out with the driver", set(now) <= {"target-stance", "target-duck-stance", "target-swim-stance", "target-swim-walk"}, now)
 
 
 def garage(pads, late=False):
@@ -2461,15 +2472,35 @@ def test_one_gun(pads):
 
 
 def test_eyes(pads):
-    """Where a character shares Jak's pair of eye pictures, both find their eyes in the second view, too."""
+    """Check the full-screen cast as well as characters drawn in both views."""
     import jak3_missions
     jak3_missions.m_pads = pads
-    for task in ("factory-boss", "city-gun-course-1"):  # the boss has small eyes, Tess big ones
-        jak3_missions.start(task)
-        n = len(t.log("gk"))
+
+    def check_log(name, start):
         time.sleep(5)
-        lost = t.log("gk")[n:].count("lookup eye failed")
-        check(f"{task}: nobody's eyes are missing", not lost, f"({lost} messages in 5 s)")
+        # Kleever's rider has eyes without an animation: reported with one player, too
+        lost = len(re.findall(r"lookup eye failed for (?!17813371018628842126)", t.log("gk")[start:]))
+        check(f"{name}: nobody's eyes are missing", not lost, f"({lost} messages)")
+
+    # Mission starts skip the scenes. Play these with co-op already active.
+    watch_task("arena-training-1")  # defines the function used by mission()
+    for place, scene in (("waspala-intro-training", "arena-training-1-intro"),
+                         ("onintent-start", "city-find-catacomb-ent-intro")):
+        both(place)
+        n = len(t.log("gk"))
+        ev(f'(begin (process-spawn scene-player :init scene-player-init "{scene}" #t #f :name "scene-player") 0)')
+        m = until(25, lambda m: m["scene"] == "play-anim" and m["p2"] == "held" and m["views"] == "1")
+        playing = (m.get("scene"), m.get("p2"), m.get("views")) == ("play-anim", "held", "1")
+        check(f"{scene}: full screen with both players", playing, m)
+        if playing:
+            check_log(scene, n)
+            press(pads[0], "triangle")
+            m = until(15, lambda m: m["scene"] == "#f" and m["views"] == "2")
+            check(f"{scene}: back to two views", m.get("scene") == "#f" and m.get("views") == "2", m)
+
+    for task in ("factory-boss", "city-gun-course-1", "desert-course-race"):
+        jak3_missions.start(task)
+        check_log(task, len(t.log("gk")))
 
 
 def pin(p1, p2):

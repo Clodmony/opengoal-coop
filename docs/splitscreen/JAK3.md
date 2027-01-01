@@ -176,9 +176,11 @@ Test: `use`.
   (`pc-merc-draw-request`) and gets textures of his own when the two differ (`TextureAnimator::prepare_player2_skin`). Light Jak's glow, wings and
   shield belong to each player already.
 - **Eyes.** Player 2's Jak and Daxter have two extra eye controls (`*coop-p2-eyes*`) and the free pairs 16 and 17, told apart by the inverted hash of
-  the model's name. Scenes keep their own. This needs a `gk` built with it.
+  the model's name. This needs a `gk` built with it. Everybody else keeps the original pair. Characters share pairs: each is drawn just before its
+  model, so `update-eyes` puts the same eye pictures into both views' buckets (`coop-draw-eye-pair`), 2.3 KB per pair and view. Blinking moves on once per frame.
+  `lookup eye failed` for 17813371018628842126 (`kleever-rider-lod0`, the course race) is the original's: with one player, too.
 - **Darkening** while turning dark or charging is drawn per view (`coop-darkjak-fade`), not with the background colour both share.
-- Test: `looks`, all mixes of normal, dark and light, each Jak seen from both views.
+- Test: `looks`, all mixes of normal, dark and light, each Jak seen from both views. `eyes`: nobody's are missing, in two scenes and three missions.
 
 ## Missions for two
 
