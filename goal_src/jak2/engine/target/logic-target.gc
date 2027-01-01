@@ -2386,10 +2386,7 @@
      (target-compute-edge)
      )
     ((focus-test? self pole)
-     ;; og:preserve-this coop: the pole is gone when the other player has crossed a line that drops its level
-     (if (handle->process (-> self control anim-handle))
-         (target-compute-pole)
-         )
+     (target-compute-pole)
      )
     )
   (target-calc-camera-pos)

@@ -1522,6 +1522,10 @@ into 7 sections, which might explain the weird sizes in the center.
 
      ;; tell target
      (send-event *target* 'level-deactivate (-> this name))
+     ;; og:preserve-this coop: and the other player, who may still be in it
+     (if (coop-active?)
+         (send-event (coop-player-target (- 1 *coop-player*)) 'level-deactivate (-> this name))
+         )
 
      ;; remove from background draw system
      (remove-by-param1 *background-draw-engine* (the-as int (-> this bsp)))

@@ -521,11 +521,6 @@
     (set! (-> self control anim-handle) (the-as handle #f))
     )
   :trans (behavior ()
-    ;; og:preserve-this coop: see target-compute-pole's caller, they fall
-    (when (not (handle->process (-> self control anim-handle)))
-      (logclear! (-> self control status) (collide-status on-surface on-ground touch-surface))
-      (go target-falling 'target-pole-cycle)
-      )
     ;; og:preserve-this - High FPS Fix - https://github.com/open-goal/jak-project/pull/3178
     (when (and (recently-pressed? x)
                (not (logtest? (-> self state-flags) (state-flags prevent-jump)))
