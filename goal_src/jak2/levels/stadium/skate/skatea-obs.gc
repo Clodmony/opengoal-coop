@@ -1226,11 +1226,18 @@
             )
           (suspend)
           )
-        )
-      (set! (-> self score) 0.0)
-      (set! (-> self challenge-done) #f)
-      (until (-> self challenge-done)
-        (suspend)
+        (set! (-> self score) 0.0)
+        (set! (-> self challenge-done) #f)
+        (coop-pin-to self (max 0 (coop-owner-player (handle->process gp-0)))) ;; og:preserve-this coop: as in idle, the runner's view
+        (until (-> self challenge-done)
+          ;; og:preserve-this coop: as in idle, the judge leaves with a player who died, the run is over without points
+          (when (and (coop-active?) (not (handle->process gp-0)))
+            (set! (-> *game-info* score) 0.0)
+            (set! (-> self challenge-done) #t)
+            )
+          (suspend)
+          )
+        (coop-unpin) ;; og:preserve-this coop
         )
       (hoverboard-training-manager-method-30 self)
       (when (> (-> self egg-count) 0)

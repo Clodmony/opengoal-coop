@@ -673,6 +673,53 @@ def test_prompts(pads):
     ev("(begin (coop-stop) 0)")
 
 
+def test_board_run(pads):
+    """A judged run on the jetboard after the training: its goal is in the runner's view, and a runner who dies does not
+    take the judge with them for good."""
+    import jak2_missions as m
+
+    def judge():
+        m_ = re.search(r"@J (\S+)", ev("""(format #t "@J ~A~%" (let ((j (process-by-name "judge" *active-pool*)))
+          (if j (-> j next-state name) #f)))"""))
+        return m_ and m_[1]
+
+    def goal_pixels():
+        """Orange pixels where the run's goal is written ("Bronze 50000"), in player 1's half and in player 2's"""
+        from PIL import Image
+        shot(f"{RUN}/board.png")
+        im = Image.open(f"{RUN}/board.png").convert("RGB")
+        w, h = im.size
+        return [sum(n for n, (r, g, b) in im.crop((v * w // 2, h * 6 // 100, v * w // 2 + w * 17 // 100, h * 20 // 100))
+                    .getcolors(1 << 20) if r > 180 and 40 < g < 150 and b < 80) for v in (0, 1)]
+
+    def touch(player):
+        """This player to the judge, the partner 5 m away: on the board, the run begins"""
+        place(3 - player, 52, -10.5, -524.5)
+        time.sleep(0.5)
+        place(player, 46.5, -10.9, -524.5)
+        end = time.monotonic() + 10
+        while judge() != "idle" and time.monotonic() < end:
+            time.sleep(0.3)
+        time.sleep(3)
+
+    m.start("stadium-burning-bush-race-board")  # its course is the one after the training
+    standing(30, 1, 2)
+    time.sleep(4)
+    touch(2)
+    seen = goal_pixels()
+    check("player 2's run: its goal is in their view", judge() == "idle" and seen[1] > 3000 and seen[0] < 2000, (judge(), seen))
+    kill(2, "endlessfall")
+    end = time.monotonic() + 20
+    while judge() != "wait" and time.monotonic() < end:
+        time.sleep(0.5)
+    check("player 2 dies in their run: the judge is back", judge() == "wait", judge())
+    standing(20, 1, 2)
+    touch(1)
+    seen = goal_pixels()
+    check("player 1 can run then, in their view", judge() == "idle" and seen[0] > 3000 and seen[1] < 2000, (judge(), seen))
+    ev("(begin (coop-stop) 0)")
+
+
 def test_own_cars(pads):
     """Two empty cars, one player at each: both get into their own (the carc outbids the cara for the prompt)."""
     # by handle: a car that is gone reads as #f, its ppointer would name another process
