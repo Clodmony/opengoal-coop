@@ -4,7 +4,7 @@ The session note for Jak 2 co-op, on `jak2-coop`. Read it first when you work on
 every session. Jak 1, the release, the shared tools and the general lessons are in `HANDOFF.md` on `jak1-coop`; the
 copy of that file on this branch is old. Design, results and known gaps: `docs/splitscreen/JAK2.md`.
 
-Last updated 2027-01-01 (all five groups of story missions and the controller crash merged, new package).
+Last updated 2027-01-01 (the ways and fights the scripts had skipped, shadow crash and stuck speech merged).
 
 ## State
 
@@ -57,8 +57,12 @@ Last updated 2027-01-01 (all five groups of story missions and the controller cr
 - The whole list on the merged version: 441 of 446 checks. The five that failed were mistakes of three tests (`rumble` and `moves` press
   too early in the jump, `air_aim` measures before two guards are there); corrected, they passed 8, 5 and 8 repeats. The corrections, and
   one for the skin picture check in `moves`, go in with the branch `Clodmony/j2-gaps`.
-- In work on `Clodmony/j2-gaps`: unsteady tests, two more fortress gates (no bug), the other burning bush races (found: after a won stadium race, "no" to
-  another one could leave player 1 dead for good; fixed there). To check: does a player at a prompt block the other one's prompt?
+- Merged on 2027-01-01: own prompts for each player, won stadium races and jetboard runs end properly, test gaps (#296); a full shadow
+  buffer no longer closes the game (#297, C++ shared with Jak 3); the ways and fights the mission scripts had skipped, parts 1 to 4
+  (#298, #300, #301, #307); a stuck speech line no longer silences the others (#305, C++). The whole list passed on exactly this
+  version, 474 of 474 checks. Not won or managed by script: `city-port-run` (14 of 16 cargos), the second half of the chase in
+  `tomb-poles`, the whole drive of `city-escort-kid` with player 2 driving.
+- In work on `Clodmony/j2-story`: every story scene played unskipped, in story order, and whether each mission opens the next.
 - Coverage of the 64 story missions: all start with two players and have a test of at least some part of them; none was played from
   start to finish by two people.
 
@@ -75,7 +79,7 @@ Last updated 2027-01-01 (all five groups of story missions and the controller cr
 ## Next
 
 1. The owner plays the package. Fix what that finds.
-2. Review and merge `Clodmony/j2-gaps`; then the ways and fights of the missions that the scripts skipped.
+2. Review and merge `Clodmony/j2-story`.
 3. Starting `title-start` from the compiler while the title menu is already up ends the game, also in older versions. Not
    seen in play.
 4. Later, small: Dark Jak's lightning slows the world for both, a hint of who is player 1 and 2.
@@ -85,6 +89,7 @@ Last updated 2027-01-01 (all five groups of story missions and the controller cr
 - `scripts/splitscreen/jak2_test.py` (its docstring says how), `JAK2_TEST_INSTANCE` 4 to 7, one game per folder.
   `solo` first after a boot, `title` and `saves` last, `lift` before `mission_rules`. `jak2_missions.py sweep` for the missions.
 - Never run a build beside a test: at a load above 30 presses get lost and `moves` failed 12 checks; without the build it passed.
+- Boot one test game alone after a change or in a fresh workspace: two compilers writing the same `out/` break level files.
 - Per change only the tests that belong to it; the whole list once, on the combined version.
 - A game with its compiler takes 4 GB and more, and the compiler grows with every build: `quit` after each round. After
   a change to a level file boot fresh: a swapped traffic file broke driving in a running game.
