@@ -1568,6 +1568,17 @@ def test_races(pads):
     r = race_until(5, lambda r: r["state"] == "fail")
     check("city: the race fails with the second", r["state"] == "fail", f"({r['state']})")
 
+    missions.start("stadium-burning-bush-race-class3")
+    race_board(1)
+    race_until(20, both_race)
+    race_steer(1, 2)
+    time.sleep(3)
+    race_last_meters(1)
+    r = race_until(15, lambda r: r["state"] != "active")
+    time.sleep(2)
+    press(pads[1], "triangle")  # no: the mission ends by killing player 1, while both are still on their bikes
+    check("burning bush: after a win and the answer no, both stand", r["state"] == "win" and after(25)[0], f"({r['state']}, {after(1)[1]})")
+
     missions.start("stadium-race-class3")
     race_board(1)
     race_until(20, both_race)
