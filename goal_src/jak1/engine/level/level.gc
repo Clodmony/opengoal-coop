@@ -159,7 +159,10 @@
       (load-dbg "doing ramdisk vis load: ~A~%" visname)
       (call *ramdisk-rpc* RAMDISK_RPC_FILL_FNO (the-as pointer 0) (the-as uint 0))
       ;; remember which ramdisk id we are assigned
-      (set! (-> this vis-info (-> this vis-self-index) ramdisk) s5-0)))
+      (set! (-> this vis-info (-> this vis-self-index) ramdisk) s5-0)
+      ;; og:preserve-this coop: keeps the ramdisk until its vis string has arrived, see coop-vis-wait?
+      (set! *coop-vis-owner* (if (coop-active?) this (the-as level #f)))
+      (set! *coop-vis-asked* (-> *display* real-integral-frame-counter))))
   ;; return the ramdisk ID.
   (-> this vis-info (-> this vis-self-index) ramdisk))
 
@@ -1215,7 +1218,9 @@
           (if (nonzero? (-> a0-55 vis-info (-> a0-55 vis-self-index) ramdisk)) ;; and vis is set up.
             (set! s5-3 (-> a0-55 nickname))))))
     ;; if we have the wrong vis
-    (when (and (!= s5-3 (-> this vis-nick)) (-> *level* vis?))
+    ;; og:preserve-this coop: with another level's vis loaded for one of the two views, update-vis! swaps it when a
+    ;; view needs to. This check put the wanted level's file back every frame, so the other view never got its vis
+    (when (and (!= s5-3 (-> this vis-nick)) (-> *level* vis?) (not (and (coop-active?) s5-3)))
       ;; and we want a vis
       (when (-> this vis-nick)
         ;; find matching level and load vis

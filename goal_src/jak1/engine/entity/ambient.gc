@@ -105,7 +105,28 @@
   0
   (none))
 
+;; og:preserve-this coop: player 2's prompt has its own owner, each prompt shows in its player's view only. With one
+;; owner, a player standing at a prompt kept the other one from talking to anyone, however far away.
+(define *coop-prompt-handle* (the-as handle #f))
+
+(define *coop-prompt-time* (the-as time-frame 0))
+
+(defun coop-can-grab-display? ((arg0 process))
+  "can-grab-display? for player 2's view."
+  (let ((v1-2 (handle->process *coop-prompt-handle*)))
+    (when (and (or (not v1-2) (= v1-2 arg0) (time-elapsed? *coop-prompt-time* (seconds 0.1)))
+               (and *target*
+                    (!= (-> *target* next-state name) 'target-look-around)
+                    (not (logtest? (-> *target* state-flags) (state-flags being-attacked dying)))
+                    (= *master-mode* 'game)))
+      (set! *coop-prompt-handle* (process->handle arg0))
+      (set! *coop-prompt-time* (current-time))
+      #t)))
+
 (defun can-grab-display? ((arg0 process))
+  ;; og:preserve-this coop: a player held by the other one's scene or menu gets no prompt
+  (if (and (coop-active?) *target* (= (-> *target* next-state name) 'target-grab)) (return #f))
+  (if (nonzero? *coop-player*) (return (the-as symbol (coop-can-grab-display? arg0)))) ;; og:preserve-this coop
   (let ((v1-2 (handle->process (-> *game-info* display-text-handle))))
     (when (and (or (not v1-2) (= v1-2 arg0) (time-elapsed? (-> *game-info* display-text-time) (seconds 0.1)))
                (and *target*

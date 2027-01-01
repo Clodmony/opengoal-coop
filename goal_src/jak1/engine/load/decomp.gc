@@ -91,6 +91,21 @@
   0
   (none))
 
+
+;; og:preserve-this coop: the ramdisk holds one level's VIS file. With the players in two levels each view asks for
+;; its own; a level whose file is on its way keeps the ramdisk until its string has arrived. Otherwise
+;; both asked for a new file every frame and neither ever got one (Lava Tube: player 2 saw a black void).
+(define *coop-vis-owner* (the-as level #f)) ;; the level that loaded the ramdisk last (co-op only), #f once served
+
+(define *coop-vis-asked* (the-as time-frame 0)) ;; the last frame it asked
+
+(defun coop-vis-wait? ((lev level))
+  "Does lev have to wait for another level's vis? An owner that stopped asking loses the ramdisk."
+  (when *coop-vis-owner*
+    (cond
+      ((= *coop-vis-owner* lev) (set! *coop-vis-asked* (-> *display* real-integral-frame-counter)) #f)
+      (else (< (- (-> *display* real-integral-frame-counter) *coop-vis-asked*) 10)))))
+
 (defmethod update-vis! ((this level) (vis-info level-vis-info) (arg1 uint) (arg2 uint))
   "Update the vis-bits for the level with the given vis info.
    arg1 unused. if the vis-file flag isn't set, will use arg2 as vis data."
@@ -108,11 +123,13 @@
       (cond
         ((logtest? (vis-info-flag waiting-for-iop-to-ee) (-> vis-info flags))
          ;; we started IOP -> EE, but it might not be done yet.
+         (coop-vis-wait? this) ;; og:preserve-this coop: still asking
          (when (check-busy *ramdisk-rpc*)
            ;; not done, wait.
            (return #f))
          ;; we're done! Deal with the vis data.
          (logclear! (-> vis-info flags) (vis-info-flag waiting-for-iop-to-ee))
+         (if (= *coop-vis-owner* this) (set! *coop-vis-owner* (the-as level #f))) ;; og:preserve-this coop: served
          (set! vis-buffer (if (zero? *coop-view*) (-> this vis-buffer) (coop-view-vis-buffer this))) ;; og:preserve-this coop
          (b! #t cfg-27 :delay (nop!)))
         (else
@@ -132,6 +149,11 @@
     (set! vis-buffer (the-as (pointer uint8) (+ arg2 desired-vis-str)))
     (b! #t cfg-27 :delay (nop!))
     (label cfg-15)
+    ;; og:preserve-this coop: wait for the other view's level, as for a busy ramdisk
+    (when (coop-vis-wait? this)
+      (set! (-> vis-info current-vis-string) (the-as uint -1))
+      (set! (-> this all-visible?) 'loading)
+      (return #f))
     ;; start a ramdisk load.  This should have already been done as part of level loading anyway.
     ;; so this will just get the ramdisk file ID.
     (let ((vis-load-result (vis-load this)))
