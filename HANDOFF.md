@@ -17,9 +17,11 @@ Last updated 2027-01-01 (the whole story played in one save; two bugs from it fi
 controller list (#292, **changes C++**: `tip/` has the new binaries, the next package needs them too); a prompt per
 player and each view's own vis file (#295).
 
-**Whole story:** `campaign-chain` carried one co-op save from the title screen to the credits, nothing blocked it (see
-`TESTING.md`). Open from it: the crater's oracle ignored player 2 twice, not seen again in 5 talks; the shared prompt
-would explain it, the owner wasn't recorded. Next: repeat the chain with the fixes before the next release.
+The oracle answers player 2 with Mountain Pass loaded (`coop/oracle-player2`).
+
+**Whole story:** `campaign-chain` carried one co-op save from the title screen to the credits, nothing blocked it; repeated
+with the fixes in two halves (see `TESTING.md`). Open: Sandover's orb cache sometimes gives one orb in time instead of 10
+or more. Next: a v0.2.2 beta (new binaries, whole scenario set first), if the owner says so.
 
 ## Upstream sync (2026-12-28, #184)
 
