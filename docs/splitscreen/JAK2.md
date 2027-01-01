@@ -240,9 +240,19 @@ and the vehicles keep their speed (alone, the whole world slows): both players s
 **Vehicle physics:** the queues of the city traffic and of races hold 128 vehicles each. A new one takes a dead one's place first and is
 skipped when all 128 are alive. The city's traffic hash (253 places) was checked too: normal play stays far below it.
 
+**Prompts** (talk, car, turret, mech, warp gate): each player gets their own, in their own view. The gui's `query` channel has one owner,
+so player 2's prompts have theirs in `ambient.gc` (`coop-can-display-query?`), and the callers write through `coop-print-prompt`. Keep
+that a function call: the view switch written out in a caller's loop overflowed its stack at `suspend`. Test `prompts` (car and burning
+bush; turret, mech, warp gate and talking to a person were not played).
+
+**The jetboard judge's runs after the training:** score and goal are in the runner's view, and a runner who dies ends the run. Test
+`board_run`.
+
+**Quitting a won race** (answer no) restarts both players; `coop-solo-player` does not count the partner of a just killed player as
+racing alone. Test `races`.
+
 ## Known gaps
 
-- Talk, turret and mech prompts share one query channel between the two players.
 - Other grabs than scenes (doors, lifts, talks) hold only the player they grab.
 - In the cara and carb the passenger's side has its own handlebar, just above the passenger's hands.
 - Dark Jak's lightning slows the world for both.
