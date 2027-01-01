@@ -374,9 +374,9 @@ def fight(g, kind, middle=None, buttons=("r1", "circle"), near=2.0, share=3, rea
 
 
 def guns():
-    """Each player's gun, whether they may use one, and the guns they have"""
+    """Each player's gun, whether they are Dark Jak (who has none), whether they may use one, and the guns they have"""
     return re.findall(r"@G ([^\n]*)", ev("""(begin (dotimes (i 2) (when (or (zero? i) (coop-active?)) (let ((prev (coop-switch-context i)))
-      (format #t "@G type ~D may ~A has #x~X~%" (-> *game-info* gun-type) (-> *setting-control* user-current gun) (-> *game-info* features))
+      (format #t "@G type ~D dark ~A may ~A has #x~X~%" (-> *game-info* gun-type) (if *target* (focus-test? *target* dark) #f) (-> *setting-control* user-current gun) (-> *game-info* features))
       (coop-switch-context prev)))) 0)"""))
 
 
