@@ -190,6 +190,18 @@
     (if (and (-> self exited?) (process-grab? *target* #f))
         (go-virtual victory)
         )
+    ;; og:preserve-this coop: region 657 on the lift loads the level behind the door below, for player 1's camera only. Player 1
+    ;; who died up there and came back beside player 2 did not cross it: the door would stay shut
+    (let ((p1 (if (and (coop-active?) (coop-in-play? 0)) (coop-player-target 0) (the-as target #f))))
+      (if (and p1
+               (< (vector-vector-distance (-> p1 control trans) (new 'static 'vector :x (meters 130) :y (meters -28) :z (meters -102) :w 1.0))
+                  (meters 12)
+                  )
+               (not (level-get *level* 'drillb))
+               )
+          (script-eval '(want-load 'drillmid 'drillb 'drillmtn))
+          )
+      )
     (let ((gp-0 (the-as int (- (-> self total-countdown-time) (- (current-time) (-> self started-timer-time))))))
       (if (< (the-as time-frame gp-0) 0)
           (set! gp-0 0)

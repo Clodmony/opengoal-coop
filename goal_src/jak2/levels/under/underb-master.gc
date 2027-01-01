@@ -358,6 +358,17 @@
 
 (defbehavior underb-master-post underb-master ()
   #t
+  ;; og:preserve-this coop: region 832 behind the exit lock ends under-mech, for player 1's camera only. When player 2 went out
+  ;; first and player 1 or both came back out there after a death, nobody crossed it any more
+  (when (and (coop-active?) (task-node-open? (game-task-node under-mech-resolution)))
+    (let ((pos (new 'static 'vector :x (meters -30) :y (meters -65) :z (meters 1946) :w 1.0)))
+      (let ((tgt (coop-target-near pos #f)))
+        (if (and tgt (< (vector-vector-distance (-> tgt control trans) pos) (meters 9)))
+            (script-eval '(begin (want-continue "under-start") (want-sound 'under3 'under4 'under5) (task-close! "under-mech-resolution")))
+            )
+        )
+      )
+    )
   (let ((gp-0 *target*))
     (let ((f30-0 0.0))
       (when (and gp-0 (not (-> *setting-control* user-current pilot-exit)))

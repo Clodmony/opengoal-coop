@@ -207,9 +207,15 @@ The sewer stays drained when one player dies.
 by script with shortcuts (test `fourth_missions`). Level doors without a second door bring the partner through too when they unload the
 level behind the first player: the fortress gates with `on-deactivate` and the drill's lift doors with `on-inside` (`coop-paired?`). The
 stair block of the tomb starts again only when nobody is up there. The ban on weapons (`prevent-gun`) is for both players. Player 2's
-camera jumps to them when a scene ends. Player 2 is offered no seat in the car of `city-escort-kid` (`*coop-full-car*`). Open: in the
-drill's escape the door below the second lift stays shut when player 2 went down alone and player 1 comes back beside them; riding the
-lift once more opens it. Not walked: some ways, most fights.
+camera jumps to them when a scene ends. Player 2 is offered no seat in the car of `city-escort-kid` (`*coop-full-car*`).
+Not walked: some ways, most fights.
+
+**The fifth group of missions:** `city-save-lurkers` to `consite-find-baron` (seven missions) were taken to their ends with two players by
+script with shortcuts (test `fifth_missions`). A delivered lurker who finds no ground beside the car is asked again until they are out
+(`coop-lurkers-out`). The castle's conveyor belts obey their switches in every room, not only where the last camera is. `under-mech` ends
+when either player is outside the exit lock (`underb-master-post`), because region 832 is for player 1's camera only. `under-lift-4`
+appears by horizontal distance (`entity.gc`): its place is the top of the shaft. In the drill's escape the level behind the door below
+the second lift is also loaded when player 1 comes back there. Not walked: some ways, most fights.
 
 **The story's end:** `nest-get-to-gun`, `nest-enter` and `nest-boss` were taken through to the credits with two players by script, with
 shortcuts (test `finale`). Either player can press the switch, start the scene at the gun and enter the arena. The boss attacks the

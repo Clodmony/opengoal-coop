@@ -3675,6 +3675,139 @@ def test_fourth_missions(pads):
     check("drill-mech: the lift takes the other player along, whose level goes away", below and opened and up and now[1][2] > 7 and not lost, (below, opened, up, now, lost))
 
 
+def test_fifth_missions(pads):
+    """The story's fifth and last group of missions with two players: what broke when they were played from their start to their end."""
+    import jak2_missions as m
+
+    def until(what, limit):
+        end = time.monotonic() + limit
+        while not (got := what()) and time.monotonic() < end:
+            time.sleep(0.2)
+        return got
+
+    def put(*places):
+        """(player, x, y, z), ...: in the same frame"""
+        ev("(begin " + "".join(f"""(let ((p (coop-player-target {n - 1}))) (if p (move-to-point! (-> p control)
+          (new 'static 'vector :x (meters {x}) :y (meters {y}) :z (meters {z}) :w 1.0))))""" for n, x, y, z in places) + " 0)")
+
+    def way(player, *points):
+        """At a runner's pace: the camera follows, a region sees who goes through it"""
+        for a, b in zip(points, points[1:]):
+            steps = max(1, int(sum((u - v) ** 2 for u, v in zip(a, b)) ** 0.5))
+            for k in range(1, steps + 1):
+                put((player, *(u + (v - u) * k / steps for u, v in zip(a, b))))
+                time.sleep(0.07)
+
+    def state_of(name):
+        return re.search(r"@(\S+)", ev(f"""(let ((p (process-by-ename "{name}"))) (format #t "@~A~%" (if (and p (-> p next-state)) (-> p next-state name) #f)))"""))[1]
+
+    def closed(node):
+        return "@#t" in ev(f"""(format #t "@~A~%" (task-node-closed? (game-task-node {node})))""")
+
+    def script(form):
+        ev(f"(begin (script-eval '{form}) 0)")
+
+    def there(name, status="active"):
+        return f"@{status}" in ev(f"""(format #t "@~A~%" (level-status *level* '{name}))""")
+
+    # the escape: the lower level is not there and player 1 comes back below the lift, past the region that loads it
+    m.start("drill-mech")
+    ev("""(begin (task-node-close! (game-task-node drill-mech-started-smashing)) (task-node-close! (game-task-node drill-mech-smash-consoles))
+      (set-continue! *game-info* "drill-escape" #f) (initialize! *game-info* 'die (the-as game-save #f) (the-as string #f)) 0)""")
+    time.sleep(5)
+    standing(20, 1, 2)
+    m.protect()
+    ev("(begin (set! *execute-regions* #f) 0)")
+    script("(want-load 'drillmid 'drillmtn #f)")
+    gone = until(lambda: there("drillb", "inactive") or "@#f" in ev("""(format #t "@~A~%" (level-get *level* 'drillb))"""), 10)
+    put((2, 131.5, -27.5, -101), (1, 130, -27.5, -102))
+    time.sleep(0.5)
+    ev("(begin (set! *execute-regions* #t) 0)")
+    door = until(lambda: state_of("drill-elevator-doors-1") == "open", 12)
+    check("drill-mech: the door below the lift opens for player 1 who came back there", gone and door, (gone, door, m.status()["players"]))
+
+    m.start("city-save-lurkers")
+    m.protect()
+    ev("""(begin (define *fi-car* (new 'global 'array 'handle 1)) (set! (-> *fi-car* 0) (the-as handle #f)) 0)""")
+    manager = "(the-as task-manager (-> (the-as connection (-> *task-manager-engine* alive-list next0)) param1))"
+    car = "(the-as vehicle (handle->process (-> *fi-car* 0)))"
+
+    def lurker():
+        return (re.findall(r"@(\S+) (\S+) (\S+) (\S+) (\S+)", ev(f"""(let ((lk (the-as city-lurker (handle->process (-> {manager} slave 0)))))
+          (when lk (format #t "@~A ~A ~M " (if (-> lk next-state) (-> lk next-state name) #f) (-> lk task-done?) (-> lk root trans x)) (format #t "~M ~M~%" (-> lk root trans y) (-> lk root trans z))) 0)""")) or [None])[0]
+
+    def car_to(x, y, z):
+        ev(f"""(let ((fc {car})) (when fc (set! (-> fc damage-factor) 0.0) (set-vector! (-> fc rbody state position) (meters {x}) (meters {y}) (meters {z}) 1.0)
+          (vector-reset! (-> fc rbody state lin-momentum)) (vector-reset! (-> fc rbody state ang-momentum))) 0)""")
+
+    script("(want-load 'ctyfarma 'ctywide 'lmeetbrt 'ctymarka)")
+    until(lambda: there("ctyfarma", "loaded") or there("ctyfarma"), 15)
+    script("(want-display 'ctyfarma 'display)")
+    until(lambda: there("ctyfarma"), 10)
+    put((1, -43, 8.5, 99), (2, -41, 8.5, 99))
+    time.sleep(1)
+    for _ in range(10):  # the traffic has to make room
+        if "@#t" in ev(f"""(let ((fp (new 'static 'traffic-object-spawn-params)) (fr (-> (coop-player-target 0) control))) (set! (-> fp position quad) (-> fr trans quad)) (+! (-> fp position x) (meters 4)) (+! (-> fp position y) (meters 1))
+          (quaternion-copy! (-> fp rotation) (-> fr quat)) (set! (-> fp behavior) (the-as uint 0)) (set! (-> fp id) (the-as uint 0)) (set! (-> *fi-car* 0) (process->handle (vehicle-spawn *traffic-manager* carb fp)))
+          (format #t "@~A~%" (if {car} #t #f)))"""):
+            break
+        time.sleep(1)
+    time.sleep(0.8)
+    ev(f"(begin (send-event (coop-player-target 0) 'change-mode 'pilot {car} 0 #f) 0)")
+    time.sleep(1)
+    wagon = re.search(r"@(\S+) (\S+) (\S+)", ev(f"""(let ((fw (the-as process-drawable (handle->process (-> {manager} slave 6))))) (if fw (format #t "@~M ~M ~M~%" (-> fw root trans x) (-> fw root trans y) (-> fw root trans z))))"""))
+    x, y, z = (float(v) for v in wagon.groups())
+    car_to(x + 14, y - 3, z)
+    time.sleep(1.5)
+    ev(f"""(begin (let ((fw (handle->process (-> {manager} slave 6)))) (dotimes (fk 6) (if fw (send-event fw 'attack #f (static-attack-info ((id (new-attack-id)) (mode 'explode) (damage 20.0)
+      (penetrate-using (penetrate vehicle generic-attack explode)))))))) 0)""")
+    time.sleep(2)
+    for _ in range(3):
+        m.protect()
+        if not (at := lurker()) or at[0] == "ride":
+            break
+        car_to(float(at[2]) + 4, float(at[3]) + 2, float(at[4]) + 2)
+        until(lambda: (lurker() or [""])[0] == "ride", 9)
+    aboard = lurker()
+    time.sleep(1.2)
+    # delivered, and the way out was blocked: still in the seat. Asked once more, out where there is room
+    ev(f"(let ((lk (the-as city-lurker (handle->process (-> {manager} slave 0))))) (if lk (set! (-> lk task-done?) #t)) 0)")
+    out = until(lambda: (lurker() or [""])[0] != "ride", 5)
+    check("city-save-lurkers: a delivered lurker who is still in the car is asked to get out again", aboard and aboard[0] == "ride" and out, (aboard, out, lurker()))
+
+    m.start("castle-break-in")
+    ev("""(begin (start 'play (get-continue-by-name *game-info* "castle-midpoint")) 0)""")
+    time.sleep(3)
+    standing(20, 1, 2)
+    m.protect()
+    belt = lambda: tuple(re.findall(r"@(\S+) (\S+)", ev("""(let ((fb (the-as cas-conveyor (process-by-ename "cas-conveyor-13")))) (if fb (format #t "@~f ~D~%" (-> fb speed) (/ (the-as int *cas-conveyor-room-id*) 8))))""")))  # noqa: E731
+    put((1, -255, 55.5, -1741), (2, -277, 69, -1700))
+    time.sleep(1.5)
+    way(2, (-277, 70, -1702), (-280, 82, -1740), (-286, 81, -1758), (-286, 80.3, -1778))
+    other_room = until(lambda: belt() and belt()[0][1] == "2", 5)
+    before = belt()
+    ev("""(let ((fs (process-by-ename "cas-conveyor-switch-1"))) (if fs (send-event fs 'attack #f (static-attack-info ((id (new-attack-id)) (mode 'eco-yellow))))) 0)""")
+    turned = until(lambda: belt() and float(belt()[0][0]) < -30000, 5)
+    check("castle-break-in: player 1's belt obeys its switch while player 2 is a room further", other_room and turned, (before, belt()))
+
+    m.start("under-mech")
+    m.protect()
+    put((1, -8.4, -64.6, 1928), (2, -8.4, -64.6, 1930))
+    time.sleep(1.5)
+    start = closed("under-mech-resolution")
+    put((2, -27, -64.6, 1947))
+    done = until(lambda: closed("under-mech-resolution"), 4)
+    one = m.status()["players"][1]["pos"]
+    check("under-mech: it ends when player 2 is out first", not start and done and one[2] < 1934, (start, done, one))
+
+    m.start("under-sig")
+    ev("(begin " + "".join(f"(task-node-close! (game-task-node under-sig-{n}))" for n in ("introduction", "centipede1-start", "centipede1-end", "centipede2-start", "resolution"))
+       + """ (let ((sg (process-by-ename "sig-under-1"))) (if sg (deactivate sg))) 0)""")
+    put((1, -231, -98.5, 1899), (2, -233, -98.5, 1899))
+    lift = until(lambda: state_of("under-lift-4") == "waiting", 6)
+    check("under-sig: the lift out of the underport is there for players at its bottom", lift, (lift, m.status()["players"]))
+
+
 TESTS = {k[5:]: v for k, v in list(globals().items()) if k.startswith("test_")}
 
 

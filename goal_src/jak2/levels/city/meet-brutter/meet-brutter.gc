@@ -2097,6 +2097,22 @@
                                   )
         )
 
+;; og:preserve-this coop
+(defun coop-lurkers-out ((mgr task-manager))
+  "A delivered lurker who finds no ground beside the car rides on and is not asked again. They keep the only seat that two
+   players leave free, and city-save-lurkers waits for them at its end: ask them until they are out."
+  (when (coop-active?)
+    (dotimes (i (-> mgr max-count))
+      (let ((lurker (the-as city-lurker (handle->process (-> mgr slave i)))))
+        (if (and lurker (-> lurker task-done?) (-> lurker next-state) (= (-> lurker next-state name) 'ride))
+            (send-event lurker 'exit-vehicle (-> lurker end-pos))
+            )
+        )
+      )
+    )
+  (none)
+  )
+
 (set-subtask-hook!
   *game-info*
   (game-task-node city-meet-brutter-meet-brutter)
@@ -2282,6 +2298,7 @@
            )
       (init-vf0-vector)
       (check-time self)
+      (coop-lurkers-out self) ;; og:preserve-this coop
       (let ((v1-2 0)
             (gp-0 0)
             )
@@ -2807,6 +2824,7 @@
            )
       (init-vf0-vector)
       (check-time self)
+      (coop-lurkers-out self) ;; og:preserve-this coop
       (let ((a0-1 0)
             (gp-0 0)
             )
@@ -3120,6 +3138,7 @@
             (goto cfg-20)
             )
         )
+      (coop-lurkers-out self) ;; og:preserve-this coop
       (suspend)
       0
       )

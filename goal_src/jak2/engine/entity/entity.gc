@@ -2270,7 +2270,14 @@
                                                (and (is-object-visible? s4-1 (-> sv-48 vis-id))
                                                 ;; og:preserve-this coop: no visibility data then, the banned ones need another limit
                                                 (or (not (coop-active?))
-                                                    (< (vector-vector-distance (-> sv-48 trans) (coop-pos-near (-> sv-48 trans))) (meters 60))
+                                                    ;; og:preserve-this coop: under-lift-4 stands at its top, 104 m above those who
+                                                    ;; have saved Sig and need it to get out
+                                                    (< (if (string= (res-lump-struct (-> sv-48 entity) 'name string) "under-lift-4")
+                                                           (vector-vector-xz-distance (-> sv-48 trans) (coop-pos-near (-> sv-48 trans)))
+                                                           (vector-vector-distance (-> sv-48 trans) (coop-pos-near (-> sv-48 trans)))
+                                                           )
+                                                       (meters 60)
+                                                       )
                                                     )))
                                            (is-object-visible? s4-1 (-> sv-48 vis-id)))
                             (not (logtest? (-> sv-48 perm status) (entity-perm-status bit-9 bit-10)))

@@ -99,7 +99,8 @@
   :trans sound-update
   :code sleep-code
   :post (behavior ()
-    (when (or (= (-> self my-id) -1) (= (-> self my-id) (/ *cas-conveyor-room-id* 8)))
+    ;; og:preserve-this coop: the room id is one player's; the belts of the other one's room obey their switches too
+    (when (or (= (-> self my-id) -1) (= (-> self my-id) (/ *cas-conveyor-room-id* 8)) (coop-active?))
       (cond
         ((zero? (-> self actor-group-count))
          (set! (-> self speed) (seek-with-smooth (-> self speed) (-> self target-speed) 61440.0 0.1 409.6))
@@ -125,7 +126,9 @@
             )
           )
         )
-      (set-conveyor-speed! (the-as int (-> self texture-anim-index)) (-> self speed))
+      (if (or (= (-> self my-id) -1) (= (-> self my-id) (/ *cas-conveyor-room-id* 8))) ;; og:preserve-this coop: the texture is shared
+          (set-conveyor-speed! (the-as int (-> self texture-anim-index)) (-> self speed))
+          )
       )
     (let ((t9-3 (-> (method-of-type conveyor idle) post)))
       (if t9-3
