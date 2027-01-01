@@ -4105,6 +4105,81 @@ def test_ways_one(pads):
           (down, now["deaths"] - deaths, m.describe(now), [p["pos"] for p in now["players"].values()]))
 
 
+def test_ways_two(pads):
+    """The ways and fights of the third and fourth group of missions that their scripts had skipped: what broke there with two players."""
+    import jak2_missions as m
+
+    def until(what, limit):
+        end = time.monotonic() + limit
+        while not (got := what()) and time.monotonic() < end:
+            time.sleep(0.2)
+        return got
+
+    def put(*places):
+        """(player, x, y, z), ...: in the same frame"""
+        ev("(begin " + "".join(f"""(move-to-point! (-> (coop-player-target {n - 1}) control)
+          (new 'static 'vector :x (meters {x}) :y (meters {y}) :z (meters {z}) :w 1.0))""" for n, x, y, z in places) + " 0)")
+
+    def way(player, *points):
+        """At a runner's pace: the camera follows, a region sees who goes through it"""
+        for a, b in zip(points, points[1:]):
+            steps = max(1, int(sum((u - v) ** 2 for u, v in zip(a, b)) ** 0.5 / 2))
+            for k in range(1, steps + 1):
+                put((player, *(u + (v - u) * k / steps for u, v in zip(a, b))))
+
+    def place_with_camera(player, x, y, z):
+        put((player, x, y, z))
+        ev(f"""(let ((prev (coop-switch-context {player - 1}))) (set! (-> *target* control camera-pos quad) (-> *target* control trans quad))
+          (send-event *camera* 'teleport) (coop-switch-context prev) 0)""")
+        time.sleep(0.5)
+
+    def shown(name):
+        return re.search(r"@(\S+)", ev(f"""(format #t "@~A~%" (let ((l (level-get *level* '{name}))) (if l (-> l display?) 'gone)))"""))[1]
+
+    m.start("fortress-save-friends")
+    m.protect()
+    put((1, 581.9, 12.5, 228), (2, 576, 12.5, 230))
+    time.sleep(0.5)
+    before = shown("forrescb")
+    way(2, (576, 12.5, 230), (570, 12.3, 232), (560, 12.3, 233), (548, 12.3, 235))
+    time.sleep(1.5)
+    now = m.status()["players"]
+    check("fortress-save-friends: player 2 ahead sees the next level and stands in it", before == "#f" and shown("forrescb") == "display"
+          and "death" not in now[2]["state"] and abs(now[2]["pos"][1] - 12) < 2, (before, shown("forrescb"), now[2]))
+
+    # the turret hall's line hides the first level, whose button hall the other one is still in
+    ev("""(let ((p (process-by-ename "elec-lock-gate-1"))) (if p (deactivate p)) 0)""")
+    line = ((530, 12.5, 263.5), (518, 12.5, 263.5), (510, 12.5, 256), (510, 12.5, 240), (510, 12.5, 205), (492, 12.5, 205))
+    seen = []
+    for first in (1, 2):
+        m.protect()
+        place_with_camera(3 - first, 600, 12.5, 217)
+        place_with_camera(first, *line[0])
+        way(first, *line)
+        time.sleep(0.7)
+        seen.append(shown("forresca"))
+        place_with_camera(3 - first, *line[0])
+        way(3 - first, *line)
+        until(lambda: shown("forresca") == "special", 2)
+        seen.append(shown("forresca"))
+        way(1, *line[::-1])  # back, and it shows again
+        way(2, *line[::-1])
+        until(lambda: shown("forresca") == "display", 3)
+    check("fortress-save-friends: a level is hidden behind the second player, not behind the first", seen == ["display", "special"] * 2, seen)
+
+    m.start("atoll-sig")
+    m.protect()
+    sig = lambda: float(re.search(r"@(\S+)", ev("""(let ((b (the-as process-drawable (process-by-ename "sig-atoll-1")))) (format #t "@~M~%" (if b (-> b root trans y) (meters -9999))))"""))[1])  # noqa: E731
+    ev("""(let ((b (process-by-ename "sig-atoll-1"))) (if b (send-event b 'skip)) 0)""")  # to the gangway
+    time.sleep(1.5)
+    start = sig()
+    # he is on his way to his spot, 30 m from it
+    ev("""(let ((b (the-as process-drawable (process-by-ename "sig-atoll-1")))) (when b (set! (-> b root trans y) (meters -60)) (+! (-> b root trans x) (meters -30))) 0)""")
+    fell = until(lambda: sig() < -65, 5)
+    back = until(lambda: sig() > start - 3, 5)
+    check("atoll-sig: Sig comes back after a fall under the floor", fell and back, (start, fell, sig()))
+
+
 TESTS = {k[5:]: v for k, v in list(globals().items()) if k.startswith("test_")}
 
 
