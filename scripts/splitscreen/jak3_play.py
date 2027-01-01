@@ -50,9 +50,6 @@ WATCH = """(begin
 debug = os.environ.get("PLAY_DEBUG")
 
 
-KNOWN = "lookup eye failed"  # scenes print it for one player too
-
-
 class Failed(Exception):
     pass
 
@@ -180,9 +177,7 @@ class Game:
         self.pads_work()
         new = {k: v - self.procs.get(k, 0) for k, v in processes().items() if v > self.procs.get(k, 0)}
         self.note(f"new processes: {new}")
-        f = m.flood(self.flood, KNOWN)
-        if f is None and (known := m.flood(self.flood)):
-            self.note(f"known lines in the log: {known}")
+        f = m.flood(self.flood)
         self.check("no flood in the log", not f, f or "")
         self.note("goals met by player 1 / 2: " + (", ".join(f"{k} {a}/{b}" for k, (a, b) in self.met.items()) or "none"))
 
@@ -785,7 +780,7 @@ def wascity_leaper_race(g):
         if not found or "-grab" in s["players"][1]["state"]:
             return
         x, y, z, fx, fz = map(float, found.groups())
-        for d in (-3, -1, 1, 3, 1, -1, -3):  # either way
+        for d in (-3, -0.5, 0, 0.5, 3):
             put(1, [x + fx * d, y - 1.5, z + fz * d])
             time.sleep(0.05)
         g.goal("ring", 1)
@@ -834,6 +829,8 @@ def desert_final_boss(g):
     arrive({n: [top[0], top[1], top[2] + 2 * n] for n in range(1, m.PLAYERS + 1)})
     g.goal("top of the walker", m.PLAYERS)
     hit, hits = fight(g, "enemy", top, reach=18), [None]
+    edge = next(([x, 96.5, z] for x in range(2400, 2458, 3) for z in (575, 582, 568, 590, 560, 598) if grounded([x, 96.5, z])), top)
+    g.note(f"the edge next to the head: {edge}")
 
     def head(s):
         if s["movie"]:
@@ -854,8 +851,7 @@ def desert_final_boss(g):
         n = 1 if m.PLAYERS == 1 or turn[0] % 3 == 1 else 2
         turn[0] += 1
         hits[0] = (float(life), n)
-        gun(n)
-        shoot(g, n, weak[0][2], 6)
+        shoot(g, n, weak[0][2], 6, edge)
         g.note(f"P{n} shoots at {weak[0][2]} (head {boss and boss[0][1]}), locked on to {tracked(n)}") if debug else None
     g.until("Errol is dead", lambda s: g.closed("desert-final-boss-resolution"), 420, head)
     g.end()

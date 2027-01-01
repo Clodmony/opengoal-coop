@@ -289,13 +289,13 @@ def log_sizes():
     return {n: len(t.log(n)) for n in ("gk", "goalc")}
 
 
-def flood(since, known=None):
-    """A line the game printed again and again, as an error every frame does, or None. Lines that match `known` do not count"""
+def flood(since):
+    """A line the game printed again and again, as an error every frame does, or None"""
     lines = collections.Counter()
     for name, size in since.items():
         for line in t.log(name)[size:].split("\n"):
             # level loads, shader compiles and this script's own answers repeat by nature
-            if line.strip() and not re.search(r"@|link finish|OpenGL notification|Got message|^\s*[\d\s.]+$|#x0 ", line) and not (known and re.search(known, line)):
+            if line.strip() and not re.search(r"@|link finish|OpenGL notification|Got message|^\s*[\d\s.]+$|#x0 ", line):
                 lines[re.sub(r"#x[0-9a-f]+|\d+", "N", line.strip())] += 1
     line, count = max(lines.items(), key=lambda kv: kv[1], default=("", 0))
     return f"{count} times: {line[:120]}" if count > 150 else None

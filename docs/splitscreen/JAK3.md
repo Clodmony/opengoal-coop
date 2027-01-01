@@ -160,7 +160,7 @@ Test: `use`.
   the shooting range (`coop-fight-solo?`).
 - **Companions** keep their seat (`coop-claim-seat`, `coop-mission-seat?`): Jinx, the rescued wanderer, Sig in the Scorpion.
 - **Rumble** goes to the pad of whoever is hit (`coop-victim-pad`).
-- Tests: `fights` (mine boss), `machine`, `range`; the mine boss was fought to its end by two (`jak3_play.py`). Not tried: the machine in Spargus, the hoverboard
+- Tests: `fights` (mine boss), `machine`, `range`; the mine boss and Errol in the factory were fought to their end by two (`jak3_play.py`). Not tried: the machine in Spargus, the hoverboard
   challenge, companions getting in with two players around.
 
 ## Actors near two players
@@ -198,6 +198,8 @@ Test: `use`.
   it does not (`coop-restart-coming?`): the held partner keeps the game running, and the mission would fail a second time.
 - **Platforms.** Beside a player on a moving object (`coop-platform-at`) the partner gets a place of their own, no longer the same point: the
   arena began with both inside each other.
+- **After a scene** player 2 also follows when both stand in one point (a section for one was carried into the scene: the leaper race), and keeps
+  their car when both sit in one (player 1's rolls on through the scene of a won race).
 - **Bans on jump, duck, attack, board and guns** go to the player in whose turn they began; `apply-settings` lifts them for both. Before, the one on
   guns stayed with player 2 after Dark Jak: no gun in the lesson after the arena's first fight.
 - **Minigames.** A restarted mission begins its game before its player has arrived; only who has been there can leave it (`there?`).
