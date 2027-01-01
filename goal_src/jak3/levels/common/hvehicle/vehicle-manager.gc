@@ -240,7 +240,11 @@
 (defun vehicle-spawn ((arg0 vehicle-type) (arg1 traffic-object-spawn-params))
   (let ((gp-0 (the-as process #f)))
     (cond
-      ((level-get *level* (-> *traffic-info* vehicle-levels arg0))
+      ((and (level-get *level* (-> *traffic-info* vehicle-levels arg0))
+            ;; og:preserve-this coop: h-warf comes with a level that can go before the one it is listed under
+            (type-from-vehicle-type arg0)
+            (nonzero? (type-from-vehicle-type arg0))
+            )
        (let* ((a1-3 (type-from-vehicle-type arg0))
               (s3-0 (get-process *default-dead-pool* a1-3 #x4000 1))
               (a0-4 (when s3-0

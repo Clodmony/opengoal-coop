@@ -482,6 +482,7 @@
 (define-extern coop-region-script (function pair region pair))
 (define-extern coop-region-partner (function none))
 (define-extern coop-region-player (function int))
+(define-extern *coop-region-camera?* symbol)
 
 (defun region-tree-execute ((arg0 symbol) (arg1 vector) (arg2 vector))
   (let ((sv-32 (vector-average! (new 'stack-no-clear 'vector) arg1 arg2)))
@@ -557,7 +558,7 @@
       (+! gp-3 -1)
       ;; og:preserve-this
       (let* ((a2-6 (-> (scratchpad-object region-prim-area) region-exit-list gp-3))
-             (s5-3 (if (= arg0 'target) ;; og:preserve-this coop
+             (s5-3 (if (or (= arg0 'target) *coop-region-camera?*) ;; og:preserve-this coop
                        (coop-region-script (-> a2-6 on-exit) a2-6)
                        (-> a2-6 on-exit)
                        ))

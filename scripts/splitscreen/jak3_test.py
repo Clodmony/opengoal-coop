@@ -264,6 +264,7 @@ def test_modes(pads):
 # og:preserve-this coop
 def test_looks(_pads):
     """Change one player at a time. Both cameras take the same close-up of each Jak."""
+    ev("(begin (send-event (ppointer->process *time-of-day*) 'change 'hour 7) 0)")  # the colours below are those of the morning
     from PIL import Image, ImageChops
 
     def appearance(pair):
@@ -2025,6 +2026,115 @@ def used_until(name, ok, limit):
 LIFT = "waspala-elevator-2"
 
 
+def walk_to(pad, player, points, limit, drives=False):
+    """Walk, or drive with Cross held, through these points (x, z), with the camera's direction in mind. The state at the end"""
+    end, points = time.monotonic() + limit, list(points)
+    if drives:
+        pad.button("cross", True)
+    while points and time.monotonic() < end:
+        s = state()
+        if player in s:
+            x, _, z, cx, cz = s[player][1]
+            gx, gz, fx, fz = points[0][0] - x, points[0][1] - z, x - cx, z - cz
+            if math.hypot(gx, gz) < (8 if drives else 3):
+                points.pop(0)
+                continue
+            n = math.hypot(gx, gz) * (math.hypot(fx, fz) or 1)
+            ahead, right = (gx * fx + gz * fz) / n, (gz * fx - gx * fz) / n
+            pad.stick("l", max(-1, min(1, right * 1.5)) if drives else right, 0 if drives else ahead)
+        time.sleep(0.05)
+    pad.neutral()
+    return state()
+
+
+def test_borders(pads):
+    """Player 2 goes ahead into a district player 1 is still far from: it is there. Where it is not, they come back beside
+    player 1 without a death."""
+    def shown(level):
+        return "@S active" in ev(f"""(format #t "@S ~A~%" (level-status? *level* '{level} #f))""")
+
+    def put(player, x, y, z):
+        ev(f"(begin (move-to-point! (-> (coop-player-target {player - 1}) control) (new 'static 'vector :x (meters {x}) :y (meters {y}) :z (meters {z}) :w 1.0)) 0)")
+
+    def who(player):
+        """(process, health)"""
+        m = re.search(r"@W (\d+) (\S+)", ev(f'(let ((p (coop-player-target {player - 1}))) (if p (format #t "@W ~D ~f~%" (-> p pid) (-> p fact health))))'))
+        return m and m.groups()
+
+    def back(what, a, seat=False):
+        """Player 2 is a new process beside player 1, or in their car, as healthy as before: they never died"""
+        end, dead, s = time.monotonic() + 12, False, state()
+        while time.monotonic() < end:
+            s, now = state(), who(2)
+            dead = dead or s.get(2, ("",))[0] == "target-death"
+            if now and now[0] != a[0] and (aboard(0, ["driver", "passenger"]) == ["driver", "passenger"] if seat else 0.5 < apart(s) < 4):
+                break
+            time.sleep(0.1)
+        now, s = who(2), state()
+        check(what, not dead and now and now[0] != a[0] and now[1] == a[1] and 0 <= apart(s) < 6, f"({apart(s):.1f} m apart, {a} -> {now}, died: {dead}, {[s[i][0] for i in sorted(s)]})")
+
+    def hide(level):
+        """As if player 2 had come there on another way"""
+        ev(f"(begin (set! *coop-ahead* #f) (want-display-level *load-state* '{level} #f) 0)")
+
+    # the street from slums A to industry B; the plane that shows it is at (1016, 344), its ground begins at z 385
+    street = (1030, 345), (1060, 335), (1092, 345), (1095, 380), (1095, 425)
+    both("ctysluma-bbush-2")
+    put(1, 1000, 8, 330)
+    put(2, 1000, 8, 334)
+    time.sleep(1.5)
+    check("city: the next district is not there yet", not shown("ctyindb"))
+    a = who(2)
+    s = walk_to(pads[1], 2, street, 45)
+    check("city: player 2 walks into the next district", shown("ctyindb") and who(2) == a and s[2][1][1] > 4 and s[2][1][2] > 415 and apart(s) > 100,
+          f"({apart(s):.0f} m apart, {s.get(2)}, {a} -> {who(2)})")
+    walk_to(pads[0], 1, ((1030, 345), (1000, 330)), 20)
+    time.sleep(1)
+    s = state()
+    check("city: player 1 crosses the plane and turns back, the district stays", shown("ctyindb") and who(2) == a and s[2][1][1] > 4, f"({s.get(2)})")
+    hide("ctyindb")
+    back("city: without the district player 2 comes back", a)
+    both("ctysluma-bbush-2")
+    put(1, 1000, 8, 330)
+    put(2, 1095, 8, 375)
+    time.sleep(1)
+    hide("ctyindb")
+    no_cars()
+    park("h-car-a", side=0, ahead=5)
+    time.sleep(1)
+    ride(1)
+    time.sleep(2)
+    a = who(2)
+    put(2, 1095, 8, 400)
+    back("city: player 1 drives, player 2 comes back into the free seat", a, seat=True)
+    both("ctysluma-bbush-2")
+    put(1, 1095, 8, 375)
+    time.sleep(1)
+    hide("ctyindb")
+    a = who(1)
+    put(1, 1095, 8, 400)
+    time.sleep(0.5)
+    seen, end = set(), time.monotonic() + 6
+    while time.monotonic() < end:
+        seen.add(state().get(1, ("",))[0])
+        time.sleep(0.1)
+    check("player 1 falls out of the city: dies as before", "target-death" in seen, seen)
+    # Spargus: the plane at (2072, -326), the ground of the other half begins at x 1995
+    both("wascitya-bbush-wasa-5")
+    put(1, 2112, 27, -290)
+    put(2, 2112, 27, -300)
+    time.sleep(1.5)
+    a = who(2)
+    check("Spargus: the other half is not there yet", not shown("wascityb"))
+    s = walk_to(pads[1], 2, ((2095, -335), (2065, -343), (2040, -346), (2010, -345), (1990, -335), (1978, -310)), 45)
+    check("Spargus: player 2 walks into the other half", shown("wascityb") and who(2) == a and s[2][1][0] < 1985 and apart(s) > 100, f"({apart(s):.0f} m apart, {s.get(2)})")
+    a = who(2)
+    kill(2, "endlessfall")
+    time.sleep(0.3)
+    check("a real pit still kills player 2", state().get(2, ("",))[0] == "target-death", state().get(2))
+    standing(8, 1, 2)
+
+
 def test_use(pads):
     """Player 2 uses the world with their own controller: the palace lift, a totem, the train to the city."""
     # alone on the lift: the other is far away and stays free, also when co-op ends on the way
@@ -2250,6 +2360,9 @@ def test_mission_rules(pads):
 
 def test_scene_skip(pads):
     """Triangle on either pad skips a scene. Both are held meanwhile, and player 2 follows where the scene moves player 1."""
+    watch_task("wascity-gungame")  # mission() calls the function this defines
+    # with the shooting game open, leaving its place fails it
+    ev("(begin (task-node-close! (game-task-node wascity-gungame-play-for-fun) 'event) (task-node-close! (game-task-node wascity-defend-resolution) 'event) 0)")
     for me, pad in ((1, pads[0]), (2, pads[1])):
         for scene, moves in (("wascity-gun-intro", False), ("wascity-pre-game-intro", True)):
             both("wascityb-gungame")
@@ -2319,6 +2432,40 @@ def test_one_player(pads):
         time.sleep(0.2)
     s = state()
     check("Daxter dies as player 2: both start again once", len(seen[1]) == 2 and len(s) == 2 and 0 <= gap(s) < 5, f"({seen}, {gap(s):.1f} m apart)")
+
+
+def test_one_gun(pads):
+    """Missions that start in a gun nobody gets out of: the partner is held at the gunner's side, also after the mission
+    starts again, and both are free and together when it is closed."""
+    import jak3_missions
+    jak3_missions.m_pads = pads
+    for task in ("wascity-gungame", "wascity-defend", "desert-beast-battle", "city-blow-tower"):
+        watch_task(task)
+        jak3_missions.start(task)
+        for when in ("start", "after a failure"):
+            if when != "start":
+                ok, text = jak3_missions.both_die(task, pads)
+                check(f"{task}: fails and starts again once", ok, f"({text})")
+                time.sleep(1)
+            m, s = mission(), state()
+            check(f"{task}, {when}: player 2 is held beside the gunner", m["solo"] == "0" and m["p2"] == "held" and 0 <= gap(s) < 1, f"({gap(s):.1f} m apart, {m})")
+        ok, text = jak3_missions.close(task, pads)
+        check(f"{task}: closes", ok, f"({text})")
+        both("waspala-start")
+        m, s = mission(), state()
+        check(f"{task}, closed: both are free, together", (m["solo"], m["p1"], m["p2"]) == ("-1", "free", "free") and 0 <= gap(s) < 5, f"({gap(s):.1f} m apart, {m})")
+
+
+def test_eyes(pads):
+    """Where a character shares Jak's pair of eye pictures, both find their eyes in the second view, too."""
+    import jak3_missions
+    jak3_missions.m_pads = pads
+    for task in ("factory-boss", "city-gun-course-1"):  # the boss has small eyes, Tess big ones
+        jak3_missions.start(task)
+        n = len(t.log("gk"))
+        time.sleep(5)
+        lost = t.log("gk")[n:].count("lookup eye failed")
+        check(f"{task}: nobody's eyes are missing", not lost, f"({lost} messages in 5 s)")
 
 
 def pin(p1, p2):
@@ -2698,6 +2845,18 @@ def test_races(pads):
 TESTS = {k[5:]: v for k, v in globals().items() if k.startswith("test_")}
 
 
+MISSIONS = ("mission_rules", "scene_skip", "one_player", "one_gun", "eyes", "mission_goals", "mission_pickups", "fights", "machine", "range",
+            "races", "race_line")
+
+
+def new_story():
+    """After a mission: a new game, both at a normal place. A closed mission opens the next one, which may put player 1 into its car"""
+    wait("player 1 ready", """(format #t "@R~A~%" (if (and *target* (!= (-> *target* state name) 'target-continue)) 'yes 'no))""", "@Ryes", 30)
+    ev("""(begin (coop-stop) (set-master-mode 'game) (initialize! *game-info* 'game (the-as game-save #f) "waspala-start" (the-as resetter-spec #f)) 0)""")
+    time.sleep(1)
+    both("waspala-start")
+
+
 def run_tests(names):
     pads = [Pad(1), Pad(2)]
     try:
@@ -2709,6 +2868,8 @@ def run_tests(names):
         ev("(begin (pc-coop-auto-assign!) 0)")
         for n in names or TESTS:
             TESTS[n](pads)
+            if n in MISSIONS:
+                new_story()
     finally:
         ev("(begin (coop-stop) 0)")
         for p in pads:

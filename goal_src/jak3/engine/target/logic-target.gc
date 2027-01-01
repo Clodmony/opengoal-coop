@@ -1763,6 +1763,7 @@
              (and v1-226
                   (< (-> self control trans y) (-> v1-226 info bottom-height))
                   (not (and (= *cheat-mode* 'debug) (cpad-hold? (-> self control cpad number) r2)))
+                  (not (coop-fell-out? self)) ;; og:preserve-this coop
                   )
              )
         (send-event

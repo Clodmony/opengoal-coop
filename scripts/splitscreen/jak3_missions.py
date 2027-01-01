@@ -63,7 +63,7 @@ def solo():
 def ready(s):
     """All players in play; the partner of a player in a section for one is held"""
     states = [p["state"] for p in s["players"].values()]
-    alone = any(re.search(r"^target-(mech|indax|flut|pilot|tube|grab-ride)", p) for p in states)
+    alone = any(re.search(r"^target-(mech|indax|flut|pilot|tube|grab-ride|turret)", p) for p in states)
     return (len(s["players"]) == m.PLAYERS and s["views"] == m.PLAYERS and not s["movie"] and not s["fail"]
             and any(not p.endswith("-grab") for p in states)
             and all(re.search(r"-stance(-ambient|-fire)?$|^target-(tube|pilot-daxter-perch|grab-ride)$" + (r"|-grab$" if alone else ""), p) for p in states))
@@ -152,7 +152,7 @@ def restart(task, pads, victims):
     both = len(after["players"]) == 2
     gap = t.dist({1: (0, after["players"][1]["pos"])}, {1: (0, after["players"][2]["pos"])}, 1) if both else 0
     problems = []
-    if restarts != 1 or len(seen["fails"]) > 1:
+    if restarts != 1 or len(seen["fails"]) > max(1, len(running(before, task))):  # each manager of the mission answers a death
         problems.append(f"{restarts} restarts, {len(seen['fails'])} fail screens")
     if not seen["settled"]:
         problems.append(f"not all back in play: {describe(after)}")
@@ -164,15 +164,29 @@ def restart(task, pads, victims):
     return not problems, text + how
 
 
+def leave_guns():
+    """The game takes a player out of a gun before the mission closes: the gun's level holds the code the player runs, without it
+    the game crashes. Some guns do not let go, their level stays."""
+    end = time.monotonic() + 4
+    while time.monotonic() < end and any("target-turret" in p["state"] for p in m.status()["players"].values()):
+        t.ev("""(begin (dotimes (i 2) (let ((p (if (or (zero? i) (coop-active?)) (coop-player-target i) (the-as target #f))))
+          (if p (send-event p 'end-mode 'turret)))) 0)""")
+        time.sleep(0.5)
+
+
 def close(task, pads):
     node = m.TASKS[task]["nodes"][-1][0]  # closes the ones before it too
+    leave_guns()
     m.protect()
     t.ev(f"(begin (task-node-close! (game-task-node {node}) 'event) 0)")
+    if task == "factory-sky-battle":  # its last scene puts the players onto the factory: the ship goes, and below it is nothing
+        t.ev("""(begin (start 'play (get-continue-by-name *game-info* "factoryc-start-lfacrm2")) 0)""")
     after, seen = watch(40, 5, pads)
     problems = []
     if "@C #t" not in t.ev(f'(format #t "@C ~A~%" (task-node-closed? (game-task-node {node})))'):
         problems.append(f"{node} did not close")
-    if left := running(after, task):
+    # a closed game goes on "for fun" while its player is there
+    if left := [name for name in running(after, task) if "for-fun" not in name]:
         problems.append(f"still a task manager: {', '.join(left)}")
     if not seen["settled"]:
         problems.append(f"not back in play: {describe(after)}")
