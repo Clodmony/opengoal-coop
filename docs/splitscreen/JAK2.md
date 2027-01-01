@@ -273,6 +273,17 @@ guards, the first walk of `city-escort-kid` and the rest of `atoll-sig`; each pl
 - Not played: the route of `under-mech`, `city-meet-brutter`, `city-destroy-guard-vehicles`, live enemies in `city-defend-stadium`, the drive of
   `city-save-lurkers`, the poles and the second half of the chase in `tomb-poles`. Played but not won by script: `city-port-run`, `city-stop-bomb-bots`.
 
+**Skipped ways and fights, part 4** (test `ways_four`): the route of `under-mech`, the drives and fights in the city, the stadium, Ashelin's
+second battle, belts, poles and plates were played by pad.
+- Nobody starts to talk while a player is in a warp gate, and no gate starts while a scene begins (`coop-warping?`): each waited for the
+  other for good.
+- The driver of a mission's full car (`*coop-full-car*`) keeps the wheel: if that is player 2, the 150 m rule brings player 1. The drive of
+  `city-escort-kid` was not played in one piece with player 2 driving.
+- Both players get `level-deactivate`. One who plays an animation that lies in that level, e.g. on a swing pole, drops it and falls.
+- Prompts at a mech, a turret, a warp gate and a person were played with both players at once.
+- Not won by script: `city-port-run` (14 of 16). Not managed: the second half of the chase in `tomb-poles`, standing on a castle bridge
+  while it turns.
+
 ## Known gaps
 
 - Other grabs than scenes (doors, lifts, talks) hold only the player they grab.
