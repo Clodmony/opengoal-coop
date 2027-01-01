@@ -265,8 +265,13 @@ enemies were played by script.
   (`coop-display-script`, `coop-hide-now?`, list `*coop-hides*`). Lines that load a level or change the sound still run for player 1 only,
   so player 2 far ahead can still reach a level that is not loaded.
 - A companion who falls faster than 100 m/s goes back to his spot (`common-post` of `bot`).
-- Not played: the swing poles and the second half of the chase in `tomb-poles`, `city-escort-kid`, `city-port-run`, `city-meet-brutter`,
-  `city-destroy-guard-vehicles`, `city-stop-bomb-bots`, a part of `atoll-sig`, and most blades, saws and traps.
+
+**Skipped ways and fights, part 3** (test `ways_three`): the nest with its monsters, the castle's robot doors, the centipede's chase, the palace's
+guards, the first walk of `city-escort-kid` and the rest of `atoll-sig`; each player died once at most kinds of blades, saws and traps.
+- Nobody comes back onto something that rises faster than about 3 m/s (`coop-place-beside`): it is above them before they stand. They wait.
+- Player 1 crossing a line that drops the level player 2 is in: player 2 falls, dies and comes back beside player 1 (tried in `fortress-dump`).
+- Not played: the route of `under-mech`, `city-meet-brutter`, `city-destroy-guard-vehicles`, live enemies in `city-defend-stadium`, the drive of
+  `city-save-lurkers`, the poles and the second half of the chase in `tomb-poles`. Played but not won by script: `city-port-run`, `city-stop-bomb-bots`.
 
 ## Known gaps
 
