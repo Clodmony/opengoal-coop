@@ -261,6 +261,19 @@
   (none)
   )
 
+;; og:preserve-this coop: a line that hides the level behind it waits for the second player. Who has crossed it is kept here.
+(deftype coop-hide (structure)
+  ((reg        region)
+   (script     pair)
+   (level-name symbol) ;; the script lies in this level
+   (player     int32)
+   (exit?      symbol)
+   )
+  )
+
+(define *coop-hides* (new 'static 'inline-array coop-hide 8))
+(define *coop-hide-count* 0)
+
 (defun coop-catch-up ()
   "The current player was put beside the other one. Both are at the same place now, so the list is done with."
   (if (zero? *coop-player*)
@@ -273,6 +286,15 @@
         )
       )
   (set! *coop-missed-count* 0)
+  ;; the lines the other player has crossed are behind both now
+  (dotimes (i *coop-hide-count*)
+    (let ((hide (-> *coop-hides* i)))
+      (if (and (!= (-> hide player) *coop-player*) (= (coop-script-level (-> hide script)) (-> hide level-name)))
+          (script-eval (-> hide script))
+          )
+      )
+    )
+  (set! *coop-hide-count* 0)
   (none)
   )
 
@@ -1071,51 +1093,121 @@
   #f
   )
 
-;; og:preserve-this coop: a level that is loaded already costs nothing to show. Without this player 2, a few metres ahead, falls through it.
-(defun-recursive coop-script-only-shows? symbol ((script object))
-  "Does a script do nothing but show levels that are wanted anyway, (want-display 'name 'display)?"
-  (cond
-    ((or (not (pair? script)) (null? script))
-     #f
-     )
-    ((= (car script) 'begin)
-     (let ((rest (cdr script)))
-       (while (not (null? rest))
-         (if (not (coop-script-only-shows? (car rest)))
-             (return #f)
-             )
-         (set! rest (cdr rest))
-         )
-       )
-     #t
-     )
-    ((= (car script) 'want-display)
-     (let ((name (car (cdr script)))
-           (mode (car (cdr (cdr script))))
-           )
-       (when (and (pair? name) (pair? mode) (= (car (cdr mode)) 'display))
-         (dotimes (i LEVEL_MAX)
-           (if (= (-> *load-state* want i name) (car (cdr name)))
-               (return #t)
-               )
-           )
-         )
-       )
-     #f
-     )
-    (else
-      #f
+(defun coop-drop-hide ((i int))
+  (set! *coop-hide-count* (+ *coop-hide-count* -1))
+  (mem-copy! (the-as pointer (-> *coop-hides* i)) (the-as pointer (-> *coop-hides* *coop-hide-count*)) (size-of coop-hide))
+  (none)
+  )
+
+(defun coop-forget-hide ((reg region) (player int) (exit? symbol))
+  "This player crosses the line: what they left behind when they crossed it the other way is not behind them any more."
+  (countdown (i *coop-hide-count*)
+    (let ((hide (-> *coop-hides* i)))
+      (if (and (= (-> hide reg) reg) (= (-> hide player) player) (!= (-> hide exit?) exit?))
+          (coop-drop-hide i)
+          )
       )
+    )
+  (none)
+  )
+
+(defun coop-hide-now? ((script pair) (reg region) (exit? symbol))
+  "The current player crosses a line that hides a level. Is the other one past it too, or gone? Else it is kept for later."
+  (let ((name (coop-script-level script)))
+    (countdown (i *coop-hide-count*)
+      (let ((hide (-> *coop-hides* i)))
+        (when (and (= (-> hide script) script) (= (-> hide level-name) name))
+          (if (= (-> hide player) *coop-player*)
+              (return #f)
+              )
+          (coop-drop-hide i)
+          (return #t)
+          )
+        )
+      )
+    (when (and name
+               (< *coop-hide-count* 8)
+               (< (-> *coop-hold* solo) 0)
+               (coop-in-play? (- 1 *coop-player*))
+               )
+      (let ((hide (-> *coop-hides* *coop-hide-count*)))
+        (set! (-> hide reg) reg)
+        (set! (-> hide script) script)
+        (set! (-> hide level-name) name)
+        (set! (-> hide player) *coop-player*)
+        (set! (-> hide exit?) exit?)
+        )
+      (+! *coop-hide-count* 1)
+      (return #f)
+      )
+    )
+  #t
+  )
+
+;; og:preserve-this coop: a loaded level is shown for the first player at the line, or the one ahead falls through it, and hidden
+;; behind the last one, or the one who is still in it sees nothing.
+(defun-recursive coop-display-script symbol ((script object))
+  "'show for a script that only shows levels which are wanted anyway, (want-display 'name 'display), 'hide for one that only hides
+   levels, #f for all others."
+  (let ((result (the-as symbol #f)))
+    (when (and (pair? script) (not (null? script)))
+      (case (car script)
+        (('begin)
+         (let ((rest (cdr script)))
+           (set! result (if (null? rest) (the-as symbol #f) (coop-display-script (car rest))))
+           (while (not (null? rest))
+             (if (!= result (coop-display-script (car rest)))
+                 (return #f)
+                 )
+             (set! rest (cdr rest))
+             )
+           )
+         )
+        (('want-display)
+         (let ((name (car (cdr script)))
+               (mode (car (cdr (cdr script))))
+               )
+           (cond
+             ((not (pair? name))
+              )
+             ((or (not mode) (and (pair? mode) (!= (car (cdr mode)) 'display)))
+              (set! result 'hide)
+              )
+             ((pair? mode)
+              (dotimes (i LEVEL_MAX)
+                (if (= (-> *load-state* want i name) (car (cdr name)))
+                    (set! result 'show)
+                    )
+                )
+              )
+             )
+           )
+         )
+        )
+      )
+    result
     )
   )
 
-(defun coop-region-script ((script pair) (exit-region region))
-  "The script a region is to run in this pass, or #f: player 2 loads no levels (but shows loaded ones), and a region is not left while the
-   other player is in it (exit-region, #f for the other scripts)."
+(defun coop-region-script ((script pair) (reg region) (exit? symbol))
+  "The script a region is to run in this pass, or #f: player 2 loads no levels, and a region is not left while the
+   other player is in it (exit?)."
   (let ((other (if (coop-active?) (coop-player-target (- 1 *coop-player*))))
-        (skip? (and *coop-region-partner?* script (coop-script-loads? script) (not (coop-script-only-shows? script))))
+        (skip? (and *coop-region-partner?* script (coop-script-loads? script)))
         (missed (if script (coop-missed-index script) -1))
         )
+    ;; og:preserve-this coop
+    (when other
+      (coop-forget-hide reg *coop-player* exit?) ;; they may have turned back
+      (case (coop-display-script script)
+        (('show)
+         (return script)
+         )
+        (('hide)
+         (return (if (or (not reg) (coop-hide-now? script reg exit?)) script (the-as pair #f)))
+         )
+        )
+      )
     (cond
       (skip?
         (coop-note-load script)
@@ -1125,14 +1217,14 @@
        )
       )
     (if (or skip?
-            (and exit-region
+            (and exit?
                  script
                  other
                  (not (focus-test? other dead teleporting))
                  (< (-> *coop-hold* solo) 0)
                  ;; og:preserve-this coop: only the first pass can run load, display and sound scripts.
                  (not (coop-script-loads? script))
-                 (point-in-region-debug! exit-region (-> other control trans))
+                 (point-in-region-debug! reg (-> other control trans))
                  )
             )
         (the-as pair #f)
@@ -1361,6 +1453,7 @@
 
 (defun coop-start-player2 ()
   "Called by start, which has made player 1 anew: player 2 appears beside them when they have arrived."
+  (set! *coop-hide-count* 0) ;; og:preserve-this coop
   (let ((prev (coop-switch-context 1)))
     (cam-stop)
     (coop-switch-context prev)
